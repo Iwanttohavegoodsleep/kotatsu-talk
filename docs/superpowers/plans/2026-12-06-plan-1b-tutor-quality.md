@@ -18,14 +18,14 @@
 - Create: `.github/workflows/test.yml`
 - Modify: `AGENTS.md` (replace the "How we work" bullet about pushing; add a "Workflow" and a "Verify" section; point the "Current plan" line at this plan file)
 
-- [ ] **Step 1: Write `.github/workflows/test.yml`.** Runs on `pull_request` and on `push` to `master`. One job on `ubuntu-latest`:
+- [x] **Step 1: Write `.github/workflows/test.yml`.** Runs on `pull_request` and on `push` to `master`. One job on `ubuntu-latest`:
   1. `actions/checkout@v4`
-  2. `astral-sh/setup-uv@v6` (with `enable-cache: true`), then `uv sync`
+  2. `astral-sh/setup-uv@v6` (with `enable-cache: true`), then `uv sync --locked` (fails if `uv.lock` is stale instead of quietly rewriting it)
   3. `uv run pytest -v`
   4. `actions/setup-node@v4` with `node-version: 22`, then `node --test web/*.test.js`
 
   No secrets, no Ollama: the tests never call the real model.
-- [ ] **Step 2: Update `AGENTS.md`.** Replace the bullet "Never push, merge, rebase, or touch other branches unless the developer asks." with:
+- [x] **Step 2: Update `AGENTS.md`.** Replace the bullet "Never push, merge, rebase, or touch other branches unless the developer asks." with:
   - "Work only on your own task branch. You may push it and open its pull request into `master` (`gh pr create`). Never merge, rebase, force-push, or touch other branches."
 
   Also change the "Current plan:" line to `docs/superpowers/plans/2026-12-06-plan-1b-tutor-quality.md`.
@@ -46,8 +46,8 @@
   - Changed the tutor prompt, the model or reply cleanup: run `uv run python experiments/model_check.py <model>` (needs Ollama) and paste the score table into the PR. A check's pass rate must not drop by more than 15 percentage points without a written reason (single replies are noisy).
   ```
   (Until Task 9 lands, the last bullet's script doesn't exist yet; that's expected.)
-- [ ] **Step 3: Run all tests locally.** `uv run pytest -v && node --test web/*.test.js`. Expected: 29 + 9 pass.
-- [ ] **Step 4: Commit, push, open the PR.** `git commit -m "chore: CI for tests on every PR; workflow and verify rules in AGENTS.md"`. Then check the PR shows a ✅ from the "test" check. If CI fails, fix it on the branch (a CI-only failure usually means a missing dependency or path).
+- [x] **Step 3: Run all tests locally.** `uv run pytest -v && node --test web/*.test.js`. Expected: 29 + 9 pass.
+- [x] **Step 4: Commit, push, open the PR.** `git commit -m "chore: CI for tests on every PR; workflow and verify rules in AGENTS.md"`. Then check the PR shows a ✅ from the "test" check. If CI fails, fix it on the branch (a CI-only failure usually means a missing dependency or path).
 - [ ] **Step 5 (developer, after merge, optional):** turn on branch protection for `master` on GitHub: Settings → Branches → Add rule → `master` → "Require status checks to pass" → pick the `test` check. Claude can walk you through it.
 
 ---
