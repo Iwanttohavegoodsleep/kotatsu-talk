@@ -5,7 +5,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 
 ## Where things are
 - Spec (the authority): `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md`
-- Current plan: `docs/superpowers/plans/2026-12-05-plan-1-text-chat.md`
+- Current plan: `docs/superpowers/plans/2026-12-06-plan-1b-tutor-quality.md`
 - Decisions: `docs/decisions/` (e.g. which LLM and why)
 - Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` Ollama client, `config.py` settings, `furigana.py`)
 - Tests: `tests/`. Page: `web/`. Throwaway experiments: `experiments/`
@@ -22,8 +22,20 @@ The developer is learning to code with AI: keep explanations plain and short.
 - Run the whole suite before every commit. Never commit with failing tests.
 - Follow the plan's names and interfaces exactly; later tasks depend on them. If the plan is wrong, make the smallest fix and say so.
 - Tests never call the real Ollama or the network; use `httpx.MockTransport`.
-- Never push, merge, rebase, or touch other branches unless the developer asks.
+- Work only on your own task branch. You may push it and open its pull request into `master` (`gh pr create`). Never merge, rebase, force-push, or touch other branches.
 - Commit messages: `feat:` / `fix:` / `chore:` / `docs:` / `experiment:` + short summary.
+
+## Workflow (every task)
+1. Branch from the latest `master` (one task = one branch = one PR).
+2. Build the task with tests first; tick its plan checkboxes as you go.
+3. Run everything in "Verify" below, then commit, push the branch and open a PR into `master`. Paste the test output into the PR description.
+4. CI must be ✅. The Grok PR bot and Claude review the PR; fix findings on the same branch and push again.
+5. The developer (or the PR bot after its review) merges. Then the branch is deleted.
+
+## Verify (before calling a task done)
+- Always: `uv run pytest -v && node --test web/*.test.js`.
+- Changed anything in `web/`: run the app and click through what you changed in a real browser, including the failure case (Ollama stopped, slow reply, End while waiting). Say what you checked in the PR.
+- Changed the tutor prompt, the model or reply cleanup: run `uv run python experiments/model_check.py <model>` (needs Ollama) and paste the score table into the PR. A check's pass rate must not drop by more than 15 percentage points without a written reason (single replies are noisy).
 
 ## Hard rules (from the spec)
 - Everything local: no paid or cloud APIs; nothing the learner says leaves the computer.
