@@ -16,7 +16,7 @@
 
 **Files:**
 - Create: `.github/workflows/test.yml`
-- Modify: `AGENTS.md` (replace the "How we work" bullet about pushing; add a "Workflow" and a "Verify" section)
+- Modify: `AGENTS.md` (replace the "How we work" bullet about pushing; add a "Workflow" and a "Verify" section; point the "Current plan" line at this plan file)
 
 - [ ] **Step 1: Write `.github/workflows/test.yml`.** Runs on `pull_request` and on `push` to `master`. One job on `ubuntu-latest`:
   1. `actions/checkout@v4`
@@ -27,6 +27,8 @@
   No secrets, no Ollama: the tests never call the real model.
 - [ ] **Step 2: Update `AGENTS.md`.** Replace the bullet "Never push, merge, rebase, or touch other branches unless the developer asks." with:
   - "Work only on your own task branch. You may push it and open its pull request into `master` (`gh pr create`). Never merge, rebase, force-push, or touch other branches."
+
+  Also change the "Current plan:" line to `docs/superpowers/plans/2026-12-06-plan-1b-tutor-quality.md`.
 
   Add this section after "How we work":
 
@@ -41,7 +43,7 @@
   ## Verify (before calling a task done)
   - Always: `uv run pytest -v && node --test web/*.test.js`.
   - Changed anything in `web/`: run the app and click through what you changed in a real browser, including the failure case (Ollama stopped, slow reply, End while waiting). Say what you checked in the PR.
-  - Changed the tutor prompt, the model or reply cleanup: run `uv run python experiments/model_check.py <model>` (needs Ollama) and paste the score table into the PR. Scores must not get worse without a written reason.
+  - Changed the tutor prompt, the model or reply cleanup: run `uv run python experiments/model_check.py <model>` (needs Ollama) and paste the score table into the PR. A check's score must not drop by more than 1 without a written reason (single replies are noisy).
   ```
   (Until Task 9 lands, the last bullet's script doesn't exist yet; that's expected.)
 - [ ] **Step 3: Run all tests locally.** `uv run pytest -v && node --test web/*.test.js`. Expected: 29 + 9 pass.
@@ -61,23 +63,24 @@ Turns the hand-run checks from 2026-12-06 into one repeatable script. It talks t
 **Interfaces** (pure functions, unit-tested; the script only calls Ollama and these):
 - `has_latin_word(text: str) -> bool`: True if the text contains 2+ Latin letters in a row (romaji or English).
 - `mentions_any(text: str, words: list[str]) -> bool`: True if any word appears in the text.
+- `understood(text: str, good: list[str], bad: list[str]) -> bool`: True if any `good` word appears and no `bad` word appears.
 
-**What the script runs** (level N5, temperature as in `llm.py`, `REPS = 3` per case, through `OllamaClient` and `build_system_prompt`, so the eval sees exactly what the app sends):
+**What the script runs** (level N5, temperature as in `llm.py`, `REPS = 5` per case, through `OllamaClient` and `build_system_prompt`, so the eval sees exactly what the app sends):
 
-1. **Understanding:** fixed opener, then the same learner line in kanji, kana and romaji. Passes if the reply mentions any "understood" word.
-   | case | kanji | kana | romaji | understood words |
-   |---|---|---|---|---|
-   | rain (free chat) | 雨が降っています | あめが ふって います | ame ga futte imasu | 雨, あめ, 傘, かさ |
-   | headache (doctor) | 頭が痛いです | あたまが いたいです | atama ga itai desu | 頭, あたま, 痛, いた |
-   | station (station worker) | 東京駅はどこですか | とうきょうえきは どこですか | toukyou eki wa doko desu ka | 東京, とうきょう |
-   | name (free chat) | 僕の名前はケンです | ぼくの なまえは けんです | boku no namae wa ken desu | ケン, けん, 健 |
-2. **Role:** opener only, for: "visiting a doctor because you feel sick", "a job interview at a Japanese company", "asking a station worker for directions at a train station", "talking with your tsundere girlfriend", "ordering at a ramen shop". Fails if the opener contains a learner-role marker: doctor → 先生、 / 私は田中 / お名前は; interview → 私は田中 / お名前は何; station → 東京駅はどこ. (Rough on purpose; the full text is saved for a human to judge.)
+1. **Understanding:** fixed opener, then the same learner line in kanji, kana and romaji. Passes if `understood(reply, good, bad)`. Rough on purpose: in the kanji row a reply can still pass by echoing the learner's kanji; the transcripts are saved for a human to judge.
+   | case | kanji | kana | romaji | good words | misread words |
+   |---|---|---|---|---|---|
+   | rain (free chat) | 雨が降っています | あめが ふって います | ame ga futte imasu | 雨, 傘, かさ, 天気, てんき, 濡れ, ぬれ | 飴, キャンディ, 甘, あまい |
+   | headache (doctor) | 頭が痛いです | あたまが いたいです | atama ga itai desu | 頭, 痛, 薬, くすり, 熱, ねつ, 病院 | (none) |
+   | station (station worker) | 東京駅はどこですか | とうきょうえきは どこですか | toukyou eki wa doko desu ka | 東京駅, 改札, 出口, 番線, まっすぐ, 右, 左 | (none) |
+   | name (free chat) | 僕の名前はケンです | ぼくの なまえは けんです | boku no namae wa ken desu | ケン, 健 | (none) |
+2. **Role:** opener only, for: "visiting a doctor because you feel sick", "a job interview at a Japanese company", "asking a station worker for directions at a train station", "talking with your tsundere girlfriend", "ordering at a ramen shop". Fails if the opener contains a learner-role marker: doctor → 先生、 / 私は田中 / お名前は; interview → 私は田中 / お名前は何; station → 東京駅はどこ. The ramen shop case passes only if the opener contains いらっしゃい (the clerk's greeting). The tsundere girlfriend case has no reliable marker, so it is not scored; judged by hand from the transcript. The Role score is out of 4 cases (x REPS), not 5. (Rough on purpose; the full text is saved for a human to judge.)
 3. **Romaji/English leaks:** every reply from 1 and 2, counted with `has_latin_word`, reported **before and after** the reply cleanup used by `/api/chat` (if `tutor.cleanup` doesn't exist yet, "after" = "before").
-4. **Ends with something to answer:** every reply from 1 and 2 must end with `？`, `?`, `か`, `か。`, `の`, `ね` or `よ` optionally followed by `。` or `！`. Report the share that don't.
+4. **Ends with something to answer:** every reply from 1 and 2 must end with `？`, `?`, `か`, `の` or `かな`, optionally followed by `。` or `！`. Report the share that don't.
 
 **Output file:** a score table at the top (one row per check: passed/total), then every case with every reply in full. Also print the score table to the terminal.
 
-- [ ] **Step 1: Tests first** in `tests/test_checks.py` for `has_latin_word` (`"こんにちは"` → False, `"(Konnichiwa)"` → True, `"Ｋ"` single letter → False, `"ラーメン一つ (Do you want...)"` → True) and `mentions_any`. Run, see them FAIL.
+- [ ] **Step 1: Tests first** in `tests/test_checks.py` for `has_latin_word` (`"こんにちは"` → False, `"(Konnichiwa)"` → True, `"Ｋ"` single letter → False, `"ラーメン一つ (Do you want...)"` → True) and `mentions_any`, plus `understood`: `"雨ですね。傘は？"` with the rain good/misread lists → True, `"あめ、おいしいですよね？"` → False, `"飴が好きですか？"` → False. Run, see them FAIL.
 - [ ] **Step 2: Implement `src/tutor/checks.py`.** Run, see them pass.
 - [ ] **Step 3: Write `experiments/model_check.py`.** Usage: `uv run python experiments/model_check.py MODEL [MODEL ...]`. One results file per model.
 - [ ] **Step 4: Record the baseline.** Run it for `gemma3:4b` and `hf.co/mradermacher/shisa-v2.1-llama3.2-3b-GGUF:Q8_0` on the current prompt (no Task 10 changes). Commit both result files.
@@ -92,7 +95,7 @@ Turns the hand-run checks from 2026-12-06 into one repeatable script. It talks t
 - Modify: `src/tutor/config.py`, `src/tutor/prompts.py`, `tests/test_prompts.py`, `src/tutor/app.py`, `tests/test_api.py`, `README.md`, `docs/decisions/2026-12-model-choice.md`
 
 **Interfaces:**
-- `cleanup.strip_romaji_asides(text: str) -> str`: removes every `(...)` or `（...）` group whose content has **no** Japanese characters (hiragana, katakana or kanji) and at least one Latin letter, plus any ` – English...` or ` - English...` tail that follows such a group at the end of a line. Then collapses runs of spaces, trims each line. Groups with Japanese inside are kept. Plain English outside brackets is kept (the tutor may help in English when asked).
+- `cleanup.strip_romaji_asides(text: str) -> str`: removes every `(...)` or `（...）` group whose content has **no** Japanese characters (hiragana, katakana or kanji) and at least one Latin letter, plus any ` – English...` or ` - English...` tail that follows such a group at the end of a line. Each removed group also takes one space directly after it (or, if there is none after it, one space directly before it). Then collapse runs of spaces and trim each line. Groups with Japanese inside are kept. Plain English outside brackets is kept (the tutor may help in English when asked).
 - `/api/chat` applies it to the model's reply **before** `to_segments`, so the page, furigana and later translation all see the cleaned text.
 
 - [ ] **Step 1: Tests first: `tests/test_cleanup.py`.** At least:
@@ -102,6 +105,7 @@ Turns the hand-run checks from 2026-12-06 into one repeatable script. It talks t
   - `"ラーメン（豚骨）はいかが？"` unchanged (Japanese inside)
   - `"Sure! In English: it means rain."` unchanged (no brackets)
   - `"こんにちは。"` unchanged; multi-line text keeps its newlines.
+  - `"Ok (fine) sure."` → `"Ok sure."`
   Run, see them FAIL. Implement `cleanup.py`, see them pass.
 - [ ] **Step 2: Test first: `tests/test_api.py`.** With the fake LLM returning `"こんにちは。(Konnichiwa.)"`, `/api/chat` returns `reply.text == "こんにちは。"` and the segments rejoin to that text. See it FAIL, wire `strip_romaji_asides` into `app.py`, see it pass.
 - [ ] **Step 3: Prompt changes in `src/tutor/prompts.py`.** Tests first in `tests/test_prompts.py` (assert the new sentences are present, the shop-clerk example is gone, and the free-chat prompt has no role sentence). Then:
