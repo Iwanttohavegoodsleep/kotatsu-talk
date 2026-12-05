@@ -1,0 +1,36 @@
+"""Request and response shapes for the JSON API."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from tutor.furigana import Segment
+from tutor.prompts import Level
+
+
+class Message(BaseModel):
+    role: Literal["user", "assistant"]
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class ChatRequest(BaseModel):
+    level: Level
+    scenario: str = Field(default="", max_length=500)
+    messages: list[Message] = Field(default_factory=list, max_length=400)
+
+
+class TutorReply(BaseModel):
+    text: str
+    segments: list[Segment]
+
+
+class ChatResponse(BaseModel):
+    reply: TutorReply
+
+
+class TranslateRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class TranslateResponse(BaseModel):
+    english: str
