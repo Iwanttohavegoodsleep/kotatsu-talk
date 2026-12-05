@@ -122,19 +122,25 @@ function addTutorTurn(reply) {
   toggle.addEventListener("click", async () => {
     if (translation === null) {
       toggle.disabled = true;
-      const res = await fetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: reply.text }),
-      });
-      const body = await res.json();
-      toggle.disabled = false;
-      if (!res.ok) {
-        addError(body.detail || "Translation failed.");
+      try {
+        const res = await fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: reply.text }),
+        });
+        const body = await res.json();
+        if (!res.ok) {
+          addError(body.detail || "Translation failed.");
+          return;
+        }
+        translation = body.english;
+        english.textContent = translation; // textContent: never HTML
+      } catch {
+        addError("Could not reach the server. Is it running?");
         return;
+      } finally {
+        toggle.disabled = false;
       }
-      translation = body.english;
-      english.textContent = translation; // textContent: never HTML
     }
     english.hidden = !english.hidden;
     toggle.textContent = english.hidden ? "Show English" : "Hide English";
