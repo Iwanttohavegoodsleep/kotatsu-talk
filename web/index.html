@@ -2,9 +2,40 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Japanese Tutor</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Japanese Tutor</h1>
+  <main id="app">
+    <h1>Japanese Tutor</h1>
+
+    <section id="setup-view">
+      <label for="level">Your JLPT level</label>
+      <select id="level">
+        <option value="N5">N5</option>
+        <option value="N4">N4</option>
+        <option value="N3">N3</option>
+        <option value="N2">N2</option>
+        <option value="N1">N1</option>
+      </select>
+
+      <label for="scenario">Scenario</label>
+      <textarea id="scenario" maxlength="500" rows="3"
+        placeholder="e.g. ordering at a ramen shop (leave empty for free chat)"></textarea>
+
+      <button id="start-btn" type="button">Start</button>
+    </section>
+
+    <section id="chat-view" hidden>
+      <div id="messages" aria-live="polite"></div>
+      <form id="send-form">
+        <input id="message-input" type="text" autocomplete="off" placeholder="Type your Japanese here">
+        <button id="send-btn" type="submit">Send</button>
+        <button id="end-btn" type="button">End conversation</button>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
