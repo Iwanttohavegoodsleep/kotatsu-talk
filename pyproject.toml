@@ -1,0 +1,34 @@
+[project]
+name = "tutor"
+version = "0.1.0"
+description = "A local, spoken Japanese conversation tutor"
+readme = "README.md"
+authors = [
+    { name = "Iwanttohavegoodsleep" }
+]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.165.2",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[project.scripts]
+japanese-tutor = "tutor.app:main"
+
+[build-system]
+requires = ["uv_build>=0.11.26,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
