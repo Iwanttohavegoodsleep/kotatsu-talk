@@ -1,4 +1,12 @@
 import { renderRuby } from "./ruby.js";
+import {
+  createChatState,
+  startConversation,
+  endConversation,
+  currentConversation,
+  isStale,
+  commitTurn,
+} from "./chat-state.js";
 
 const LEVEL_KEY = "tutor.level";
 
@@ -13,22 +21,25 @@ const messageInput = document.getElementById("message-input");
 const sendBtn = document.getElementById("send-btn");
 const endBtn = document.getElementById("end-btn");
 
-let history = []; // [{role: "user"|"assistant", content: string}]
+const state = createChatState();
+let abortController = null;
 
 levelSelect.value = localStorage.getItem(LEVEL_KEY) || "N5";
 levelSelect.addEventListener("change", () => localStorage.setItem(LEVEL_KEY, levelSelect.value));
 
 startBtn.addEventListener("click", () => {
-  history = [];
+  abortController?.abort();
+  startConversation(state);
   messagesEl.replaceChildren();
   setupView.hidden = true;
   chatView.hidden = false;
   messageInput.focus();
-  requestReply();
+  requestReply(null);
 });
 
 endBtn.addEventListener("click", () => {
-  history = [];
+  abortController?.abort();
+  endConversation(state);
   messagesEl.replaceChildren();
   chatView.hidden = true;
   setupView.hidden = false;
@@ -40,13 +51,19 @@ sendForm.addEventListener("submit", (e) => {
   if (!text) return;
   messageInput.value = "";
   addLearnerTurn(text);
-  history.push({ role: "user", content: text });
-  requestReply();
+  requestReply(text);
 });
 
-async function requestReply() {
+async function requestReply(userText) {
   setWaiting(true);
   const waiting = addTutorBubble("…");
+  const conversationId = currentConversation(state);
+  abortController = new AbortController();
+  // The just-typed message goes into the request but not yet into history;
+  // history is only updated after a successful reply (commitTurn).
+  const messages = userText === null
+    ? state.history
+    : [...state.history, { role: "user", content: userText }];
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
@@ -54,24 +71,42 @@ async function requestReply() {
       body: JSON.stringify({
         level: levelSelect.value,
         scenario: scenarioInput.value,
-        messages: history,
+        messages,
       }),
+      signal: abortController.signal,
     });
-    const body = await res.json();
     if (!res.ok) {
+      const detail = await errorDetail(res);
+      if (isStale(state, conversationId)) return; // old conversation: drop silently
       waiting.remove();
-      addError(body.detail || "Something went wrong. Please try again.");
+      addError(detail);
+      if (userText !== null) messageInput.value = userText; // let the learner retry
       return;
     }
+    const body = await res.json();
+    if (isStale(state, conversationId)) return; // old conversation: drop silently
     waiting.remove();
     addTutorTurn(body.reply);
-    history.push({ role: "assistant", content: body.reply.text });
-  } catch {
+    commitTurn(state, userText, body.reply.text);
+  } catch (err) {
+    if (err.name === "AbortError" || isStale(state, conversationId)) return;
     waiting.remove();
     addError("Could not reach the server. Is it running?");
+    if (userText !== null) messageInput.value = userText;
   } finally {
-    setWaiting(false);
+    if (!isStale(state, conversationId)) setWaiting(false);
   }
+}
+
+// Reads an error body; non-JSON error responses get a generic message.
+async function errorDetail(res) {
+  try {
+    const body = await res.json();
+    if (body && typeof body.detail === "string") return body.detail;
+  } catch {
+    // not JSON
+  }
+  return `Server error (${res.status}). Please try again.`;
 }
 
 function setWaiting(waiting) {
@@ -93,12 +128,12 @@ function addLearnerTurn(text) {
   scrollDown();
 }
 
-function addTutorBubble(html) {
+function addTutorBubble(text) {
   const entry = document.createElement("div");
   entry.className = "message tutor";
   const body = document.createElement("div");
   body.className = "body";
-  body.innerHTML = html;
+  body.textContent = text;
   entry.append(body);
   messagesEl.append(entry);
   scrollDown();
@@ -128,11 +163,11 @@ function addTutorTurn(reply) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: reply.text }),
         });
-        const body = await res.json();
         if (!res.ok) {
-          addError(body.detail || "Translation failed.");
+          addError(await errorDetail(res));
           return;
         }
+        const body = await res.json();
         translation = body.english;
         english.textContent = translation; // textContent: never HTML
       } catch {
