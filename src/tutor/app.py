@@ -3,17 +3,57 @@
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+
+from tutor.config import load_settings
+from tutor.furigana import to_segments
+from tutor.llm import LLMError, OllamaClient
+from tutor.prompts import OPENING_CUE, TRANSLATE_SYSTEM_PROMPT, build_system_prompt
+from tutor.schemas import ChatRequest, ChatResponse, TranslateRequest, TranslateResponse, TutorReply
 
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
 
 app = FastAPI(title="Japanese Tutor")
 
+_client: OllamaClient | None = None
+
+
+def get_llm() -> OllamaClient:
+    # One client for the app's lifetime; tests replace this with a fake via dependency_overrides.
+    global _client
+    if _client is None:
+        s = load_settings()
+        _client = OllamaClient(s.ollama_url, s.model, s.timeout_s)
+    return _client
+
+
+@app.exception_handler(LLMError)
+async def llm_error_handler(_req, exc: LLMError) -> JSONResponse:
+    # str(LLMError) is already a plain English message saying what to do.
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+async def chat(req: ChatRequest, llm: OllamaClient = Depends(get_llm)) -> ChatResponse:
+    system = build_system_prompt(req.level, req.scenario)
+    # The opening cue always starts the list; only the last 40 messages are sent.
+    messages = [{"role": "user", "content": OPENING_CUE}]
+    messages += [m.model_dump() for m in req.messages[-40:]]
+    text = await llm.chat(system, messages)
+    return ChatResponse(reply=TutorReply(text=text, segments=to_segments(text)))
+
+
+@app.post("/api/translate", response_model=TranslateResponse)
+async def translate(req: TranslateRequest, llm: OllamaClient = Depends(get_llm)) -> TranslateResponse:
+    english = await llm.chat(TRANSLATE_SYSTEM_PROMPT, [{"role": "user", "content": req.text}])
+    return TranslateResponse(english=english)
 
 
 # Mounted last so it doesn't shadow the /api routes.
