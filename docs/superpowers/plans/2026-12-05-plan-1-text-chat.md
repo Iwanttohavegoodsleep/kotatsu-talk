@@ -46,7 +46,7 @@
 **Interfaces:**
 - Produces: `tutor.app.app` (FastAPI instance); `tutor.app.main()` runs uvicorn on `127.0.0.1:8000`; console script `japanese-tutor = "tutor.app:main"`; `GET /api/health` → `{"status": "ok"}`; `web/` served at `/` (`StaticFiles(directory=..., html=True)`, mounted **after** the API routes).
 
-- [ ] **Step 1: Create the project**
+- [x] **Step 1: Create the project**
 
 ```bash
 uv init --package --name tutor --python 3.12 .   # if it creates src/tutor already, keep it
@@ -56,7 +56,7 @@ uv add --dev pytest pytest-asyncio
 ```
 In `pyproject.toml` set `[tool.pytest.ini_options] asyncio_mode = "auto"`, `testpaths = ["tests"]`, and the console script above. `.gitignore`: `.venv/`, `__pycache__/`, `.pytest_cache/`, `experiments/results/`.
 
-- [ ] **Step 2: Write the failing tests** in `tests/test_app.py`
+- [x] **Step 2: Write the failing tests** in `tests/test_app.py`
 
 ```python
 from fastapi.testclient import TestClient
@@ -75,13 +75,13 @@ def test_index_served():
     assert "Japanese Tutor" in r.text
 ```
 
-- [ ] **Step 3: Run and see them fail.** Run: `uv run pytest tests/test_app.py -v`. Expected: FAIL (import error or 404).
+- [x] **Step 3: Run and see them fail.** Run: `uv run pytest tests/test_app.py -v`. Expected: FAIL (import error or 404).
 
-- [ ] **Step 4: Implement `app`, `GET /api/health`, the static mount and `main()` in `src/tutor/app.py`.** Find the `web/` directory relative to the repo root: `Path(__file__).resolve().parents[2] / "web"`.
+- [x] **Step 4: Implement `app`, `GET /api/health`, the static mount and `main()` in `src/tutor/app.py`.** Find the `web/` directory relative to the repo root: `Path(__file__).resolve().parents[2] / "web"`.
 
-- [ ] **Step 5: Run the tests.** `uv run pytest -v`. Expected: 2 passed. Also run `uv run japanese-tutor` and open http://127.0.0.1:8000. You should see the heading. Stop the server.
+- [x] **Step 5: Run the tests.** `uv run pytest -v`. Expected: 2 passed. Also run `uv run japanese-tutor` and open http://127.0.0.1:8000. You should see the heading. Stop the server.
 
-- [ ] **Step 6: Commit.** `git add -A && git commit -m "chore: project skeleton with health check"`
+- [x] **Step 6: Commit.** `git add -A && git commit -m "chore: project skeleton with health check"`
 
 ---
 
@@ -107,7 +107,7 @@ The system prompt must tell the model to:
 - correct mistakes only by naturally repeating the correct form (recasting), never by explaining grammar mid-conversation;
 - never use romaji, markdown or emoji (plain text, because it is spoken aloud in Plan 2).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 from tutor.prompts import build_system_prompt, LEVEL_GUIDES, OPENING_CUE, TRANSLATE_SYSTEM_PROMPT
@@ -131,10 +131,10 @@ def test_constants_nonempty():
     assert OPENING_CUE.strip() and TRANSLATE_SYSTEM_PROMPT.strip()
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `uv run pytest tests/test_prompts.py -v`. Expected: FAIL (ImportError).
-- [ ] **Step 3: Implement `src/tutor/prompts.py`** to the interface above.
-- [ ] **Step 4: Run them and see them pass.** `uv run pytest -v`. Expected: all pass.
-- [ ] **Step 5: Commit.** `git add src/tutor/prompts.py tests/test_prompts.py && git commit -m "feat: tutor system prompt builder"`
+- [x] **Step 2: Run them and see them fail.** `uv run pytest tests/test_prompts.py -v`. Expected: FAIL (ImportError).
+- [x] **Step 3: Implement `src/tutor/prompts.py`** to the interface above.
+- [x] **Step 4: Run them and see them pass.** `uv run pytest -v`. Expected: all pass.
+- [x] **Step 5: Commit.** `git add src/tutor/prompts.py tests/test_prompts.py && git commit -m "feat: tutor system prompt builder"`
 
 ---
 
@@ -151,14 +151,14 @@ This experiment is meant to be thrown away, so it has no unit tests. It is finis
 - Consumes: `build_system_prompt`, `OPENING_CUE` from Task 2.
 - Produces: the chosen Standard-tier model name, recorded in the decision doc. Task 4 uses it as `DEFAULT_MODEL`.
 
-- [ ] **Step 1: Pull the candidates** (each must leave about 2 GB of the 8 GB VRAM free for Whisper in Plan 3):
+- [x] **Step 1: Pull the candidates** (each must leave about 2 GB of the 8 GB VRAM free for Whisper in Plan 3):
 
 ```bash
 ollama pull qwen3:8b && ollama pull gemma3:4b && ollama pull qwen2.5:7b
 ```
 If newer Japanese-capable models of 4–8B exist on ollama.com by the time this runs, a third candidate may be swapped in. Note the swap in the decision doc.
 
-- [ ] **Step 2: Write `experiments/model_test.py`**: `uv run python experiments/model_test.py MODEL [MODEL ...]`. For each model and each case, POST to `/api/chat` with `stream: true`. Record time to first token and total time. Then GET `/api/ps` and record that model's `size_vram`. Write one Markdown file with a table (model, case, TTFT s, total s, VRAM GB) followed by every reply in full. Strip `<think>…</think>` before printing. Cases (system prompt from `build_system_prompt`; messages = `OPENING_CUE` + the turns shown):
+- [x] **Step 2: Write `experiments/model_test.py`**: `uv run python experiments/model_test.py MODEL [MODEL ...]`. For each model and each case, POST to `/api/chat` with `stream: true`. Record time to first token and total time. Then GET `/api/ps` and record that model's `size_vram`. Write one Markdown file with a table (model, case, TTFT s, total s, VRAM GB) followed by every reply in full. Strip `<think>…</think>` before printing. Cases (system prompt from `build_system_prompt`; messages = `OPENING_CUE` + the turns shown):
   1. N5, "ordering at a ramen shop": opening only
   2. N5, same: learner says `ラーメンをください。みず　も　ほしいです。`
   3. N4, "visiting a friend's house": learner makes a particle mistake: `ともだちの家を行きました。`, so we can see whether it recasts (に) without lecturing
@@ -167,11 +167,11 @@ If newer Japanese-capable models of 4–8B exist on ollama.com by the time this 
 
   Run each model once to warm it up before timing.
 
-- [ ] **Step 3: Run it.** `uv run python experiments/model_test.py qwen3:8b gemma3:4b qwen2.5:7b`. Expected: a results file path is printed, and the table has 15 rows.
+- [x] **Step 3: Run it.** `uv run python experiments/model_test.py qwen3:8b gemma3:4b qwen2.5:7b`. Expected: a results file path is printed, and the table has 15 rows.
 
-- [ ] **Step 4: HUMAN DECISION.** Show the developer the table and the replies. Ask them to judge: natural Japanese? right level? stays in character? recasts instead of lecturing? speed? Do **not** pick for them. Write their choice and reasons into `docs/decisions/2026-12-model-choice.md` (models tested, numbers, chosen model, why).
+- [x] **Step 4: HUMAN DECISION.** Show the developer the table and the replies. Ask them to judge: natural Japanese? right level? stays in character? recasts instead of lecturing? speed? Do **not** pick for them. Write their choice and reasons into `docs/decisions/2026-12-model-choice.md` (models tested, numbers, chosen model, why).
 
-- [ ] **Step 5: Commit.** `git add experiments/model_test.py docs/decisions/ && git commit -m "experiment: compare local LLMs for tutoring; choose Standard model"`
+- [x] **Step 5: Commit.** `git add experiments/model_test.py docs/decisions/ && git commit -m "experiment: compare local LLMs for tutoring; choose Standard model"`
 
 ---
 
@@ -189,7 +189,7 @@ If newer Japanese-capable models of 4–8B exist on ollama.com by the time this 
   - `llm.OllamaClient(base_url: str, model: str, timeout_s: float, transport: httpx.AsyncBaseTransport | None = None)`
   - `async OllamaClient.chat(system: str, messages: list[dict[str, str]]) -> str` sends `POST {base_url}/api/chat` with `{"model", "messages": [{"role":"system","content":system}, *messages], "stream": false, "options": {"temperature": 0.7, "num_ctx": 8192}}` and returns `message.content` with any `<think>…</think>` block removed and outer whitespace stripped.
 
-- [ ] **Step 1: Write the failing tests.** Use `httpx.MockTransport` and no real Ollama:
+- [x] **Step 1: Write the failing tests.** Use `httpx.MockTransport` and no real Ollama:
 
 ```python
 import httpx, pytest, json
@@ -229,10 +229,10 @@ async def test_timeout_message():
         await client_with(h).chat("S", [])
 ```
 
-- [ ] **Step 2: Run them and see them fail.** `uv run pytest tests/test_llm.py -v`. Expected: FAIL (ImportError).
-- [ ] **Step 3: Implement `config.py` and `llm.py`.** Error messages: connect error → `"Can't reach Ollama at {url}. Start it with: ollama serve"`; 404 → `"Model '{model}' isn't installed. Run: ollama pull {model}"`; timeout → `"The tutor took too long to answer (over {t:.0f}s)."`; any other non-200 → `"Ollama error: {body.error or status}"`. Remove think blocks with `re.sub(r"<think>.*?</think>", "", text, flags=re.S)`.
-- [ ] **Step 4: Run them and see them pass.** `uv run pytest -v`. Expected: all pass.
-- [ ] **Step 5: Commit.** `git add src/tutor/config.py src/tutor/llm.py tests/test_llm.py && git commit -m "feat: Ollama client with learner-friendly errors"`
+- [x] **Step 2: Run them and see them fail.** `uv run pytest tests/test_llm.py -v`. Expected: FAIL (ImportError).
+- [x] **Step 3: Implement `config.py` and `llm.py`.** Error messages: connect error → `"Can't reach Ollama at {url}. Start it with: ollama serve"`; 404 → `"Model '{model}' isn't installed. Run: ollama pull {model}"`; timeout → `"The tutor took too long to answer (over {t:.0f}s)."`; any other non-200 → `"Ollama error: {body.error or status}"`. Remove think blocks with `re.sub(r"<think>.*?</think>", "", text, flags=re.S)`.
+- [x] **Step 4: Run them and see them pass.** `uv run pytest -v`. Expected: all pass.
+- [x] **Step 5: Commit.** `git add src/tutor/config.py src/tutor/llm.py tests/test_llm.py && git commit -m "feat: Ollama client with learner-friendly errors"`
 
 ---
 
@@ -247,9 +247,9 @@ async def test_timeout_message():
   - `Segment` (pydantic `BaseModel`): `text: str`, `reading: str | None` (hiragana; `None` when no furigana is needed)
   - `to_segments(text: str) -> list[Segment]`. Joining every `segment.text` must give back `text` exactly. Adjacent segments with no reading are merged into one.
 
-- [ ] **Step 1: Add the dependencies.** `uv add fugashi unidic-lite`
+- [x] **Step 1: Add the dependencies.** `uv add fugashi unidic-lite`
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 ```python
 import pytest
@@ -283,9 +283,9 @@ def test_no_adjacent_plain_segments():
     assert len(segs) == 1 and segs[0].reading is None
 ```
 
-- [ ] **Step 3: Run them and see them fail.** `uv run pytest tests/test_furigana.py -v`. Expected: FAIL (ImportError).
+- [x] **Step 3: Run them and see them fail.** `uv run pytest tests/test_furigana.py -v`. Expected: FAIL (ImportError).
 
-- [ ] **Step 4: Implement `to_segments`.** Use one module-level `fugashi.Tagger()`. For each token, first emit `word.white_space` as a plain segment, so spaces are never lost. If the surface has no kanji (`[一-鿿々]`), or `word.feature.kana` is empty or `*`, emit it plain. Otherwise convert the kana to hiragana (katakana code point − 0x60) and strip okurigana:
+- [x] **Step 4: Implement `to_segments`.** Use one module-level `fugashi.Tagger()`. For each token, first emit `word.white_space` as a plain segment, so spaces are never lost. If the surface has no kanji (`[一-鿿々]`), or `word.feature.kana` is empty or `*`, emit it plain. Otherwise convert the kana to hiragana (katakana code point − 0x60) and strip okurigana:
 
 ```python
 # s = surface, r = hiragana reading
@@ -297,9 +297,9 @@ while suf < len(s)-pre and suf < len(r)-pre and is_kana(s[-1-suf]) and hira(s[-1
 ```
 After the loop, append anything left over in `text` that the tokens didn't cover, as a plain segment (this guards the rejoin rule). Finally, merge adjacent plain segments.
 
-- [ ] **Step 5: Run them and see them pass.** `uv run pytest -v`. Expected: all pass. If `test_segments_rejoin_to_input` fails on the newline or full-width-space case, the tokenizer is putting that character in neither the surface nor `white_space`. Fix it by walking along `text` with a cursor and emitting any gap before each token's surface as plain, instead of trusting `white_space`.
+- [x] **Step 5: Run them and see them pass.** `uv run pytest -v`. Expected: all pass. If `test_segments_rejoin_to_input` fails on the newline or full-width-space case, the tokenizer is putting that character in neither the surface nor `white_space`. Fix it by walking along `text` with a cursor and emitting any gap before each token's surface as plain, instead of trusting `white_space`.
 
-- [ ] **Step 6: Commit.** `git add pyproject.toml uv.lock src/tutor/furigana.py tests/test_furigana.py && git commit -m "feat: furigana segments with okurigana stripping"`
+- [x] **Step 6: Commit.** `git add pyproject.toml uv.lock src/tutor/furigana.py tests/test_furigana.py && git commit -m "feat: furigana segments with okurigana stripping"`
 
 ---
 
@@ -319,7 +319,7 @@ After the loop, append anything left over in `text` that the tokens didn't cover
   - `app.get_llm()`: a FastAPI dependency that returns a cached `OllamaClient` built from `load_settings()`. Tests override it.
 - LLM call for chat: `chat(build_system_prompt(level, scenario), [{"role":"user","content":OPENING_CUE}, *last_40_messages])`. For translate: `chat(TRANSLATE_SYSTEM_PROMPT, [{"role":"user","content":text}])`.
 
-- [ ] **Step 1: Write the failing tests** using `app.dependency_overrides[get_llm] = lambda: fake`:
+- [x] **Step 1: Write the failing tests** using `app.dependency_overrides[get_llm] = lambda: fake`:
 
 ```python
 from fastapi.testclient import TestClient
@@ -379,11 +379,11 @@ def test_translate():
 ```
 Add an autouse fixture that clears `app.dependency_overrides` after each test.
 
-- [ ] **Step 2: Run them and see them fail.** `uv run pytest tests/test_api.py -v`. Expected: FAIL (404 / ImportError).
-- [ ] **Step 3: Implement `schemas.py` and the two routes, `get_llm` and an `LLMError` → 503 exception handler in `app.py`.** The routes must be registered before the static mount.
-- [ ] **Step 4: Run them and see them pass.** `uv run pytest -v`. Expected: all pass.
-- [ ] **Step 5: Try it against the real Ollama.** Run `uv run japanese-tutor`, then in another terminal: `curl -s localhost:8000/api/chat -H 'content-type: application/json' -d '{"level":"N5","scenario":"ordering ramen","messages":[]}'`. Expected: JSON with an in-character Japanese greeting and its segments. Stop Ollama (`systemctl stop ollama` or quit it) and repeat. Expected: 503 with the "ollama serve" message. Restart Ollama.
-- [ ] **Step 6: Commit.** `git add src/tutor tests/test_api.py && git commit -m "feat: chat and translate endpoints"`
+- [x] **Step 2: Run them and see them fail.** `uv run pytest tests/test_api.py -v`. Expected: FAIL (404 / ImportError).
+- [x] **Step 3: Implement `schemas.py` and the two routes, `get_llm` and an `LLMError` → 503 exception handler in `app.py`.** The routes must be registered before the static mount.
+- [x] **Step 4: Run them and see them pass.** `uv run pytest -v`. Expected: all pass.
+- [x] **Step 5: Try it against the real Ollama.** Run `uv run japanese-tutor`, then in another terminal: `curl -s localhost:8000/api/chat -H 'content-type: application/json' -d '{"level":"N5","scenario":"ordering ramen","messages":[]}'`. Expected: JSON with an in-character Japanese greeting and its segments. Stop Ollama (`systemctl stop ollama` or quit it) and repeat. Expected: 503 with the "ollama serve" message. Restart Ollama.
+- [x] **Step 6: Commit.** `git add src/tutor tests/test_api.py && git commit -m "feat: chat and translate endpoints"`
 
 ---
 
