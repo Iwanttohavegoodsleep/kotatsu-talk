@@ -406,7 +406,7 @@ Page behavior (layout and styling are up to the implementer, but keep it simple 
 - While waiting for a reply: disable Send and show a "…" tutor bubble. On a non-200 response, show `detail` as an error line in the chat and keep the history unchanged, so the learner can retry.
 - History lives in a JS array of `{role, content}`. It is sent in full with each request; the server trims it.
 
-- [ ] **Step 1: Write the failing test** `web/ruby.test.js`:
+- [x] **Step 1: Write the failing test** `web/ruby.test.js`:
 
 ```js
 import { test } from "node:test";
@@ -429,11 +429,11 @@ test("newlines become <br>", () => {
 test("escapeHtml", () => assert.equal(escapeHtml("a<b"), "a&lt;b"));
 ```
 
-- [ ] **Step 2: Run it and see it fail.** `node --test web/`. Expected: FAIL (cannot find module).
-- [ ] **Step 3: Implement `web/ruby.js`.** Escape first, then replace `\n` with `<br>`.
-- [ ] **Step 4: Run it and see it pass.** `node --test web/`. Expected: 4 passing.
-- [ ] **Step 5: Build `index.html`, `app.js` and `style.css`** to the behavior above. `index.html` loads `app.js` with `<script type="module">`. Every learner text and error goes in with `textContent`. Tutor text goes in only through `renderRuby`.
-- [ ] **Step 6: Check it by hand in the browser** (`uv run japanese-tutor`, open http://127.0.0.1:8000):
+- [x] **Step 2: Run it and see it fail.** `node --test web/*.test.js`. Expected: FAIL (cannot find module).
+- [x] **Step 3: Implement `web/ruby.js`.** Escape first, then replace `\n` with `<br>`.
+- [x] **Step 4: Run it and see it pass.** `node --test web/*.test.js`. Expected: 4 passing.
+- [x] **Step 5: Build `index.html`, `app.js` and `style.css`** to the behavior above. `index.html` loads `app.js` with `<script type="module">`. Every learner text and error goes in with `textContent`. Tutor text goes in only through `renderRuby`.
+- [x] **Step 6: Check it by hand in the browser** (`uv run japanese-tutor`, open http://127.0.0.1:8000):
   1. Choose N4, scenario "visiting a friend's house", click Start. The tutor greets you in character with furigana over the kanji.
   2. Type `ともだちの家を行きました`. The reply recasts naturally (に) with no grammar lecture.
   3. Type `What does that mean?`. The tutor answers in English.
@@ -441,6 +441,6 @@ test("escapeHtml", () => assert.equal(escapeHtml("a<b"), "a&lt;b"));
   5. Click End conversation, then reload. The level is still N4.
   6. Stop Ollama and send a message. A readable error appears and the page still works after Ollama is restarted.
   7. Ask the tutor to reply with `<b>hi</b>`. It shows as literal text, not bold.
-- [ ] **Step 7: Write `README.md`.** One paragraph on what the app is; requirements (Linux, Ollama, uv, Node 22 for tests only); `ollama pull <DEFAULT_MODEL>`; `uv sync`; `uv run japanese-tutor`; running tests (`uv run pytest`, `node --test web/`); the env vars from Task 4. Add a "Credits" heading with a note that VOICEVOX voice and avatar credits will be listed there (Plans 2 and 5).
-- [ ] **Step 8: Run all tests.** `uv run pytest -v && node --test web/`. Expected: all pass.
-- [ ] **Step 9: Commit.** `git add web README.md && git commit -m "feat: text chat page with furigana and English toggle"`
+- [x] **Step 7: Write `README.md`.** One paragraph on what the app is; requirements (Linux, Ollama, uv, Node 22 for tests only); `ollama pull <DEFAULT_MODEL>`; `uv sync`; `uv run japanese-tutor`; running tests (`uv run pytest`, `node --test web/*.test.js`); the env vars from Task 4. Add a "Credits" heading with a note that VOICEVOX voice and avatar credits will be listed there (Plans 2 and 5).
+- [x] **Step 8: Run all tests.** `uv run pytest -v && node --test web/*.test.js`. Expected: all pass.
+- [x] **Step 9: Commit.** `git add web README.md && git commit -m "feat: text chat page with furigana and English toggle"`

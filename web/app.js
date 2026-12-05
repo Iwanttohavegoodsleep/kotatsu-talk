@@ -1,0 +1,198 @@
+import { renderRuby } from "./ruby.js";
+import {
+  createChatState,
+  startConversation,
+  endConversation,
+  currentConversation,
+  isStale,
+  commitTurn,
+} from "./chat-state.js";
+
+const LEVEL_KEY = "tutor.level";
+
+const setupView = document.getElementById("setup-view");
+const chatView = document.getElementById("chat-view");
+const levelSelect = document.getElementById("level");
+const scenarioInput = document.getElementById("scenario");
+const startBtn = document.getElementById("start-btn");
+const messagesEl = document.getElementById("messages");
+const sendForm = document.getElementById("send-form");
+const messageInput = document.getElementById("message-input");
+const sendBtn = document.getElementById("send-btn");
+const endBtn = document.getElementById("end-btn");
+
+const state = createChatState();
+let abortController = null;
+
+levelSelect.value = localStorage.getItem(LEVEL_KEY) || "N5";
+levelSelect.addEventListener("change", () => localStorage.setItem(LEVEL_KEY, levelSelect.value));
+
+startBtn.addEventListener("click", () => {
+  abortController?.abort();
+  startConversation(state);
+  messagesEl.replaceChildren();
+  setupView.hidden = true;
+  chatView.hidden = false;
+  messageInput.focus();
+  requestReply(null);
+});
+
+endBtn.addEventListener("click", () => {
+  abortController?.abort();
+  endConversation(state);
+  messagesEl.replaceChildren();
+  chatView.hidden = true;
+  setupView.hidden = false;
+});
+
+sendForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = messageInput.value.trim();
+  if (!text) return;
+  messageInput.value = "";
+  addLearnerTurn(text);
+  requestReply(text);
+});
+
+async function requestReply(userText) {
+  setWaiting(true);
+  const waiting = addTutorBubble("…");
+  const conversationId = currentConversation(state);
+  abortController = new AbortController();
+  // The just-typed message goes into the request but not yet into history;
+  // history is only updated after a successful reply (commitTurn).
+  const messages = userText === null
+    ? state.history
+    : [...state.history, { role: "user", content: userText }];
+  try {
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        level: levelSelect.value,
+        scenario: scenarioInput.value,
+        messages,
+      }),
+      signal: abortController.signal,
+    });
+    if (!res.ok) {
+      const detail = await errorDetail(res);
+      if (isStale(state, conversationId)) return; // old conversation: drop silently
+      waiting.remove();
+      addError(detail);
+      if (userText !== null) messageInput.value = userText; // let the learner retry
+      return;
+    }
+    const body = await res.json();
+    if (isStale(state, conversationId)) return; // old conversation: drop silently
+    waiting.remove();
+    addTutorTurn(body.reply);
+    commitTurn(state, userText, body.reply.text);
+  } catch (err) {
+    if (err.name === "AbortError" || isStale(state, conversationId)) return;
+    waiting.remove();
+    addError("Could not reach the server. Is it running?");
+    if (userText !== null) messageInput.value = userText;
+  } finally {
+    if (!isStale(state, conversationId)) setWaiting(false);
+  }
+}
+
+// Reads an error body; non-JSON error responses get a generic message.
+async function errorDetail(res) {
+  try {
+    const body = await res.json();
+    if (body && typeof body.detail === "string") return body.detail;
+  } catch {
+    // not JSON
+  }
+  return `Server error (${res.status}). Please try again.`;
+}
+
+function setWaiting(waiting) {
+  sendBtn.disabled = waiting;
+  messageInput.disabled = waiting;
+}
+
+function addLearnerTurn(text) {
+  const entry = document.createElement("div");
+  entry.className = "message learner";
+  const label = document.createElement("div");
+  label.className = "label";
+  label.textContent = "What I heard";
+  const body = document.createElement("div");
+  body.className = "body";
+  body.textContent = text; // textContent: learner text is never HTML
+  entry.append(label, body);
+  messagesEl.append(entry);
+  scrollDown();
+}
+
+function addTutorBubble(text) {
+  const entry = document.createElement("div");
+  entry.className = "message tutor";
+  const body = document.createElement("div");
+  body.className = "body";
+  body.textContent = text;
+  entry.append(body);
+  messagesEl.append(entry);
+  scrollDown();
+  return entry;
+}
+
+function addTutorTurn(reply) {
+  const entry = document.createElement("div");
+  entry.className = "message tutor";
+  const body = document.createElement("div");
+  body.className = "body";
+  body.innerHTML = renderRuby(reply.segments); // tutor text only via renderRuby
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "english-toggle";
+  toggle.textContent = "Show English";
+  const english = document.createElement("div");
+  english.className = "english";
+  english.hidden = true;
+  let translation = null;
+  toggle.addEventListener("click", async () => {
+    if (translation === null) {
+      toggle.disabled = true;
+      try {
+        const res = await fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: reply.text }),
+        });
+        if (!res.ok) {
+          addError(await errorDetail(res));
+          return;
+        }
+        const body = await res.json();
+        translation = body.english;
+        english.textContent = translation; // textContent: never HTML
+      } catch {
+        addError("Could not reach the server. Is it running?");
+        return;
+      } finally {
+        toggle.disabled = false;
+      }
+    }
+    english.hidden = !english.hidden;
+    toggle.textContent = english.hidden ? "Show English" : "Hide English";
+  });
+  entry.append(body, toggle, english);
+  messagesEl.append(entry);
+  scrollDown();
+}
+
+function addError(text) {
+  const entry = document.createElement("div");
+  entry.className = "message error";
+  entry.textContent = text; // textContent: error text is never HTML
+  messagesEl.append(entry);
+  scrollDown();
+}
+
+function scrollDown() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
