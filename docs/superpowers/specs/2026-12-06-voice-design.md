@@ -1,7 +1,7 @@
 # Voice: the tutor speaks, the learner talks (design)
 
 Date: 2026-12-06
-Status: draft, waiting for the developer's approval
+Status: approved by the developer 2026-12-06. Build order unchanged: voice → review screen → avatar (spec §7).
 Parent spec: `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md` (build steps 3 "Voice out" and 4 "Voice in"; goals 4 and 5)
 
 ## 1. Intent and why
