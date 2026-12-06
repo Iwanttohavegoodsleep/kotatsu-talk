@@ -74,3 +74,10 @@ def test_read_wav_rejects_empty_or_cut_off_data():
         with pytest.raises(AudioError) as e:
             read_wav(data)
         assert str(e.value) == FORMAT_MSG
+
+
+def test_read_wav_rejects_odd_byte_data_chunk():
+    # A cut-off data chunk with an odd number of bytes must give the plain format message, not a ValueError (500).
+    with pytest.raises(AudioError) as e:
+        read_wav(wav_bytes(1.0)[:1001])
+    assert str(e.value) == FORMAT_MSG
