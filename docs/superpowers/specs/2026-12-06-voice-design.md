@@ -25,7 +25,7 @@ The app's main feature is a **spoken** conversation. Today the learner can only 
 5. After letting go, "What I heard" shows the recognized text, and the turn is sent to the tutor automatically (as the spec's flow says).
 6. If nothing was recognized: "I didn't catch that. Hold the button and try again." Nothing is sent.
 7. The typing box stays, as the fallback (spec §7 calls).
-8. Turn time (letting go → tutor starts speaking) is around **1.5 s** on the dev machine, and always under the spec's ~3 s target. It is measured, not just estimated.
+8. Turn time (letting go → tutor starts speaking) is around **1.5 s** (median) on the dev machine, and the slowest of 10 measured turns (short and long replies) is under the spec's ~3 s target. It is measured, not just estimated.
 
 **Non-goals (later steps or versions)**
 - Avatar and lip sync (build step 6). But keep VOICEVOX's timing data reachable (see §6.2), because lip sync needs it.
@@ -107,9 +107,11 @@ Typed turns use the same path from `/api/chat` on (they get spoken replies too).
 - Playback: one audio player for the page. A new reply, Replay, End or Start stops whatever is playing. Replay re-uses the audio already fetched (no new VOICEVOX call).
 - **Speed** select (Slow / Normal) on the setup view, saved in `localStorage` like the level.
 - **Credit line** for the voice (e.g. "Voice: VOICEVOX:<name>") in a small footer.
-- Talk and Send are disabled while waiting for the tutor (as Send is today).
+- Talk and Send are disabled from the moment Talk is released until the tutor's reply arrives or fails (this covers the transcription wait too, so two turns can't overlap).
+- *(From the PR review)* When the tutor helps in English (the prompt allows it when the learner is stuck), only the sentences containing Japanese are spoken; the English is shown but not read by the Japanese voice.
+- *(From the PR review)* Until the learner picks a speed, the speed follows the level: changing N5 → N3 on the setup view switches Slow → Normal.
 - *(Builder's call, from the design review)* Pressing Talk while a reply is **playing** stops the audio, then records. A beginner shouldn't have to sit through a slow reply, and the speakers must not feed the tutor's voice into the microphone.
-- *(Builder's call)* Record at the browser's own sample rate and downsample to 16 kHz in the pure WAV module (forcing a 16 kHz audio context fails in some browsers, e.g. Firefox). Tested with `node --test`.
+- *(Builder's call)* Record at the browser's own sample rate and downsample to 16 kHz in the pure WAV module (forcing a 16 kHz audio context fails in some browsers, e.g. Firefox). Tested with `node --test` at 48 kHz and 44.1 kHz (non-whole ratio).
 - *(Builder's call)* If `/api/chat` fails after a spoken turn, put the recognized text into the text box (as typed turns do today), so the learner can resend without speaking again. Stale replies from an old conversation are still dropped (existing `chat-state.js`).
 - If `/api/speak` fails, the reply text still shows, with the error message; the conversation continues.
 
@@ -130,7 +132,7 @@ Typed turns use the same path from `/api/chat` on (they get spoken replies too).
 
 - Unit tests: VOICEVOX client (fake transport), `/api/speak` and `/api/transcribe` (fake engine/recognizer: padding applied, empty result, errors, size limits), WAV encoder (node), page state for recording/playing where it's pure logic.
 - `experiments/model_check.py` is unaffected (no prompt change).
-- **End-to-end timing on the dev machine:** measure letting go → audio starts for ~5 spoken turns; report the numbers in the PR. Target ~1.5 s, must be under 3 s.
+- **End-to-end timing on the dev machine:** measure letting go → audio starts for 10 spoken turns (short and long replies); report each, the median and the slowest in the PR. Target median ~1.5 s; slowest must be under 3 s.
 - **Real browser check** (AGENTS.md "Verify", `web/` changes; the developer's browser, plus Firefox if available): hold-to-talk with the real mic, Replay, Slow/Normal, typing still works, VOICEVOX stopped (message shown, text still works), mic permission denied, End while the tutor is speaking.
 
 ## Sources
