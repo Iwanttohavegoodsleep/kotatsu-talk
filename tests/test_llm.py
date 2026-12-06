@@ -107,3 +107,9 @@ async def test_chat_json_missing_model_behaves_like_chat():
     h = lambda req: httpx.Response(404, json={"error": "model 'm:1' not found"})
     with pytest.raises(LLMError, match="ollama pull m:1"):
         await client_with(h).chat_json("S", [], {}, 5)
+
+
+async def test_chat_json_non_object_is_unreadable():
+    h = lambda req: httpx.Response(200, json={"message": {"content": "[1, 2]"}})
+    with pytest.raises(LLMError, match="The review couldn't be read"):
+        await client_with(h).chat_json("S", [], {}, 5)

@@ -267,3 +267,17 @@ async def test_until_disconnected_returns_result_when_work_finishes_first():
         return False
 
     assert await until_disconnected(work(), is_disconnected, poll_s=0.01) == 42
+
+
+async def test_until_disconnected_returns_as_soon_as_work_finishes():
+    import time
+
+    async def quick():
+        return "done"
+
+    async def never():
+        return False
+
+    t = time.perf_counter()
+    assert await until_disconnected(quick(), never, poll_s=5) == "done"
+    assert time.perf_counter() - t < 0.5  # doesn't wait for the next poll

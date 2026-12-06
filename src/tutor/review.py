@@ -22,8 +22,10 @@ async def until_disconnected(
     """Run work, but cancel it (closing the httpx request makes Ollama stop
     generating) and return None once the client is gone."""
     task = asyncio.ensure_future(work)
-    while not task.done():
-        await asyncio.sleep(poll_s)
+    while True:
+        done, _ = await asyncio.wait({task}, timeout=poll_s)  # returns as soon as work finishes
+        if done:
+            break
         if await is_disconnected():
             task.cancel()
             try:

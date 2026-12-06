@@ -77,6 +77,9 @@ class OllamaClient:
         self._check_status(r)
         content = _strip_think(r.json()["message"]["content"])
         try:
-            return json.loads(content)
+            data = json.loads(content)
         except ValueError as e:
             raise LLMError(REVIEW_UNREADABLE_MSG) from e
+        if not isinstance(data, dict):
+            raise LLMError(REVIEW_UNREADABLE_MSG)
+        return data
