@@ -145,8 +145,9 @@ hardware and leaves room for v3's audio analysis.
 3. **Voice out:** tutor replies are spoken with VOICEVOX.
 4. **Voice in:** hold-to-talk with speech-to-text and "what I heard."
 5. **Review** after the conversation.
-6. **Avatar** with lip sync.
-7. **Setup script** with hardware detection and tiers.
+6. **Avatar** with lip sync (design: `2026-12-07-avatar-design.md`).
+7. **UI:** layout and look of the whole page (added by the developer, 2026-12-07).
+8. **Setup script** with hardware detection and tiers.
 
 ### Calls made during design (not explicitly decided by the learner)
 - The app's interface (buttons, menus, review explanations) is in English.
