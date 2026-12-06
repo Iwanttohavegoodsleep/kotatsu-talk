@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from tutor.asr import MAX_SECONDS, SAMPLE_RATE, TOO_LONG_MSG, AudioError, Recognizer, ReazonRecognizer, SpeechModelMissing, pad, read_wav
+from tutor.asr import MAX_SECONDS, SAMPLE_RATE, TOO_LONG_MSG, AudioError, Recognizer, ReazonRecognizer, SpeechModelMissing, clean_transcript, is_silent, pad, read_wav
 from tutor.cleanup import strip_romaji_asides
 from tutor.config import VOICE_CREDIT, load_settings
 from tutor.furigana import to_segments
@@ -142,10 +142,13 @@ async def transcribe(request: Request, rec: Recognizer = Depends(get_recognizer)
     # Reject oversized uploads before parsing: 30 s of 16 kHz 16-bit mono plus the WAV header.
     if len(body) > MAX_SECONDS * SAMPLE_RATE * 2 + 1024:
         raise AudioError(TOO_LONG_MSG)
-    audio = pad(read_wav(body))
+    audio = read_wav(body)
+    if is_silent(audio):
+        return TranscribeResponse(text="")  # the model would make up a word on silence
+    audio = pad(audio)
     # Recognition blocks the event loop, so it runs in a worker thread; the LLM keeps the GPU, ASR stays on the CPU.
     text = await run_in_threadpool(rec.transcribe, audio)
-    return TranscribeResponse(text=text.strip())
+    return TranscribeResponse(text=clean_transcript(text))
 
 
 # Mounted last so it doesn't shadow the /api routes.
