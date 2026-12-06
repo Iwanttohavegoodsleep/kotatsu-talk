@@ -101,7 +101,7 @@
   - `review.until_disconnected(work: Awaitable[T], is_disconnected: Callable[[], Awaitable[bool]], poll_s: float = 0.5) -> T | None`: runs `work`, checks `is_disconnected` every `poll_s`, and when it turns true, cancels `work` (closing the httpx request makes Ollama stop generating) and returns `None`.
   - `POST /api/review` (`ReviewRequest` → `ReviewResponse`): if `select_lines` is empty, it returns `{"fixes": [], "phrases": []}` without calling the model. Otherwise one `chat_json` call, run through `until_disconnected(…, request.is_disconnected)` (a disconnected client gets no response): system = `build_review_prompt(level, scenario, fix_limit(level))`, one user message = `format_transcript(lines)`. Then `apply_rules`.
 
-- [ ] **Step 1: Tests first:**
+- [x] **Step 1: Tests first:**
   - `tests/test_llm.py`: `chat_json` sends `format` = the given schema and `think: false`, and returns the parsed dict. Content `"not json"` → `LLMError` with the "couldn't be read" text. A timeout → the timeout text.
   - `tests/test_api.py` (fake Ollama via `dependency_overrides` / `MockTransport`):
     - `test_review_returns_rules_applied`: a fake raw answer with 1 valid fix, 1 invented `said` and 2 phrases → 200 with 1 fix (segments present) and 2 phrases;
@@ -112,7 +112,7 @@
     - `test_chat_unchanged_by_review_messages`: the existing `/api/chat` is unchanged (its messages sent to Ollama have only `role` and `content`).
 
   Run: `uv run pytest -v`. Expected: the new tests FAIL.
-- [ ] **Step 2: Implement** `chat_json`, the setting, the endpoint, and a README env row for `TUTOR_REVIEW_TIMEOUT`. Run `uv run pytest -v`. Expected: PASS.
+- [x] **Step 2: Implement** `chat_json`, the setting, the endpoint, and a README env row for `TUTOR_REVIEW_TIMEOUT`. Run `uv run pytest -v`. Expected: PASS.
 - [ ] **Step 3: Real smoke check** (needs Ollama). With the app running, `curl -s -X POST 127.0.0.1:8000/api/review -H 'Content-Type: application/json' -d '{"level":"N5","scenario":"ラーメン屋","messages":[{"role":"assistant","content":"いらっしゃいませ。ごちゅうもんは？"},{"role":"user","content":"ラーメンを一つください です","spoken":true}]}'` returns JSON with at most 3 fixes. Paste the output and the time into the PR.
   Then the **leave-early check**: start the same request with ~20 lines and kill curl after 1 s (`timeout 1 curl …`), then immediately time a normal `/api/chat` opening request. It must take about as long as a normal opening line, not wait for the abandoned review. Also check with `ollama ps` that nothing is still generating. Paste both times.
 - [ ] **Step 4: Verify and commit.** Full suite green. Commit `feat: /api/review with a structured Ollama call`.

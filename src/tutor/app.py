@@ -14,10 +14,13 @@ from tutor.cleanup import strip_romaji_asides
 from tutor.config import VOICE_CREDIT, load_settings
 from tutor.furigana import to_segments
 from tutor.llm import LLMError, OllamaClient
-from tutor.prompts import OPENING_CUE, TRANSLATE_SYSTEM_PROMPT, build_system_prompt
+from tutor.prompts import OPENING_CUE, TRANSLATE_SYSTEM_PROMPT, build_review_prompt, build_system_prompt
+from tutor.review import REVIEW_SCHEMA, apply_rules, fix_limit, format_transcript, select_lines, until_disconnected
 from tutor.schemas import (
     ChatRequest,
     ChatResponse,
+    ReviewRequest,
+    ReviewResponse,
     SpeakRequest,
     TranscribeResponse,
     TranslateRequest,
@@ -117,6 +120,23 @@ async def chat(req: ChatRequest, llm: OllamaClient = Depends(get_llm)) -> ChatRe
     # Cleaned before furigana, so the page, furigana and later translation all see the same text.
     text = strip_romaji_asides(await llm.chat(system, messages))
     return ChatResponse(reply=TutorReply(text=text, segments=to_segments(text)))
+
+
+@app.post("/api/review", response_model=ReviewResponse)
+async def review(request: Request, req: ReviewRequest, llm: OllamaClient = Depends(get_llm)) -> ReviewResponse:
+    lines = select_lines(req.messages)
+    if not lines:
+        return ReviewResponse(fixes=[], phrases=[])  # nothing reviewable: no model call
+    system = build_review_prompt(req.level, req.scenario, fix_limit(req.level))
+    messages = [{"role": "user", "content": format_transcript(lines)}]
+    raw = await until_disconnected(
+        llm.chat_json(system, messages, REVIEW_SCHEMA, load_settings().review_timeout_s),
+        request.is_disconnected,
+    )
+    if raw is None:
+        # The learner left; the client is gone, so nobody reads this response.
+        raise LLMError("The review was cancelled because you left. Start a new conversation to try again.")
+    return apply_rules(raw, lines, req.level)
 
 
 @app.post("/api/translate", response_model=TranslateResponse)
