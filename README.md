@@ -53,6 +53,7 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_MODEL` | `qwen3.5:9b` | The tutor model (`ollama pull <name>` first) |
 | `TUTOR_LLM_TIMEOUT` | `60` | Seconds to wait for a tutor reply |
 | `TUTOR_REVIEW_TIMEOUT` | `120` | Seconds to wait for the end-of-conversation review |
+| `TUTOR_MOOD_TIMEOUT` | `5` | Seconds to wait for the avatar mood call (a failed mood call just shows a neutral face) |
 | `TUTOR_VOICEVOX_URL` | `http://127.0.0.1:50021` | Where the VOICEVOX engine is listening |
 | `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
 | `TUTOR_VOICE_TIMEOUT` | `30` | Seconds to wait for the voice engine |

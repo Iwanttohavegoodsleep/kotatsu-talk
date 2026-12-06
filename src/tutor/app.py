@@ -15,11 +15,14 @@ from tutor.cleanup import strip_romaji_asides
 from tutor.config import VOICE_CREDIT, load_settings
 from tutor.furigana import to_segments
 from tutor.llm import LLMError, OllamaClient
-from tutor.prompts import OPENING_CUE, TRANSLATE_SYSTEM_PROMPT, build_review_prompt, build_system_prompt
+from tutor.mood import MOOD_SCHEMA, format_mood_input, pick_mood
+from tutor.prompts import OPENING_CUE, TRANSLATE_SYSTEM_PROMPT, build_mood_prompt, build_review_prompt, build_system_prompt
 from tutor.review import REVIEW_SCHEMA, apply_rules, fix_limit, format_transcript, select_lines, until_disconnected
 from tutor.schemas import (
     ChatRequest,
     ChatResponse,
+    MoodRequest,
+    MoodResponse,
     ReviewRequest,
     ReviewResponse,
     SpeakRequest,
@@ -138,6 +141,18 @@ async def review(request: Request, req: ReviewRequest, llm: OllamaClient = Depen
         # The learner left; the client is gone, so nobody reads this response.
         raise LLMError("The review was cancelled because you left. Start a new conversation to try again.")
     return apply_rules(raw, lines, req.level)
+
+
+@app.post("/api/mood", response_model=MoodResponse)
+async def mood(req: MoodRequest, llm: OllamaClient = Depends(get_llm)) -> MoodResponse:
+    # A mood call never fails in a way the learner sees: any error or bad answer is neutral.
+    system = build_mood_prompt(req.level, req.scenario)
+    messages = [{"role": "user", "content": format_mood_input(req.messages, req.reply)}]
+    try:
+        raw = await llm.chat_json(system, messages, MOOD_SCHEMA, load_settings().mood_timeout_s)
+    except LLMError:
+        return MoodResponse(mood="neutral")
+    return MoodResponse(mood=pick_mood(raw))
 
 
 @app.post("/api/translate", response_model=TranslateResponse)

@@ -332,6 +332,98 @@ def test_chat_unchanged_by_review_messages():
         assert set(m) == {"role", "content"}
 
 
+def _mood_body(n=8):
+    msgs = [{"role": "user" if i % 2 else "assistant", "content": f"m{i}"} for i in range(n)]
+    return {"level": "N5", "scenario": "ramen shop", "messages": msgs, "reply": "おいしいですね！"}
+
+
+def test_mood_returns_model_mood():
+    fake = FakeLLM(raw_review={"mood": "happy"})
+    r = make(fake).post("/api/mood", json=_mood_body())
+    assert r.status_code == 200 and r.json() == {"mood": "happy"}
+
+
+def test_mood_garbage_is_neutral():
+    fake = FakeLLM(raw_review="not json")
+    r = make(fake).post("/api/mood", json=_mood_body())
+    assert r.status_code == 200 and r.json() == {"mood": "neutral"}
+    fake2 = FakeLLM(raw_review={"mood": "furious"})
+    r = make(fake2).post("/api/mood", json=_mood_body())
+    assert r.status_code == 200 and r.json() == {"mood": "neutral"}
+
+
+def test_mood_ollama_down_is_neutral():
+    fake = FakeLLM(error=LLMError("Can't reach Ollama at http://x. Start it with: ollama serve"))
+    r = make(fake).post("/api/mood", json=_mood_body())
+    assert r.status_code == 200 and r.json() == {"mood": "neutral"}
+
+
+def test_mood_sends_schema_and_last_6():
+    fake = FakeLLM(raw_review={"mood": "sad"})
+    r = make(fake).post("/api/mood", json=_mood_body(n=10))
+    assert r.status_code == 200
+    assert len(fake.json_calls) == 1
+    system, messages, schema, timeout_s = fake.json_calls[0]
+    assert "N5" in system and "ramen shop" in system
+    assert len(messages) == 1 and messages[0]["role"] == "user"
+    content = messages[0]["content"]
+    assert content.splitlines()[-1] == "Tutor's new reply: おいしいですね！"
+    assert "m4" in content and "m9" in content and "m3" not in content
+    assert schema["properties"]["mood"]["enum"] == ["happy", "surprised", "sad", "relaxed", "angry", "neutral"]
+    assert timeout_s == 5
+
+
+def test_mood_rejects_bad_request():
+    client = make(FakeLLM())
+    assert client.post("/api/mood", json={"level": "N6", "messages": [], "reply": "x"}).status_code == 422
+    assert client.post("/api/mood", json={"level": "N5", "messages": [], "reply": "  "}).status_code == 422
+
+
+# Snapshot taken before Plan 4 Task 3; build_system_prompt must not change.
+SNAPSHOT_N5_RAMEN = (
+    "You are a Japanese conversation partner helping a learner practise speaking.\n\n"
+    "The learner chose this situation: ramen shop\n"
+    "The situation describes what the learner is doing. You play the other person in it, "
+    "the one the learner is talking to, and stay in that role the whole time. "
+    "Never speak as the learner, and never give the learner a name they didn't give you.\n\n"
+    "Language level: JLPT N5. Use only very basic vocabulary and grammar: short simple sentences, "
+    "です/ます form, mostly hiragana with only the most common kanji. "
+    "Keep each sentence under about 10 words. Even when your character would talk in a harder way, "
+    "use the easiest words that still fit the character.\n\n"
+    "Rules:\n"
+    "- Reply in Japanese, in 1 to 3 short sentences. Always end with a question or something "
+    "the learner can easily answer. Never end the conversation yourself.\n"
+    "- If the learner asks for English or is clearly stuck, help briefly in English, then go back to Japanese.\n"
+    "- When the learner makes a mistake, do not explain it. Just use the correct form naturally in your reply, "
+    "the way a friendly native speaker would.\n"
+    "- Never use romaji, never add readings or translations in brackets, and never use markdown, "
+    "lists or emoji. Write plain text only, because your reply is spoken aloud."
+)
+SNAPSHOT_N4_FREE = (
+    "You are a Japanese conversation partner helping a learner practise speaking.\n\n"
+    "This is a free conversation with no set situation. Be a friendly "
+    "conversation partner and talk about whatever the learner likes.\n\n"
+    "Language level: JLPT N4. Use basic everyday vocabulary and grammar: polite form, て-form, "
+    "simple connected sentences, common kanji. Even when your character would talk in a harder way, "
+    "use the easiest words that still fit the character.\n\n"
+    "Rules:\n"
+    "- Reply in Japanese, in 1 to 3 short sentences. Always end with a question or something "
+    "the learner can easily answer. Never end the conversation yourself.\n"
+    "- If the learner asks for English or is clearly stuck, help briefly in English, then go back to Japanese.\n"
+    "- When the learner makes a mistake, do not explain it. Just use the correct form naturally in your reply, "
+    "the way a friendly native speaker would.\n"
+    "- Never use romaji, never add readings or translations in brackets, and never use markdown, "
+    "lists or emoji. Write plain text only, because your reply is spoken aloud."
+)
+
+
+def test_chat_prompt_unchanged():
+    from tutor.prompts import build_system_prompt
+
+    assert build_system_prompt("N5", "ramen shop") == SNAPSHOT_N5_RAMEN
+    assert build_system_prompt("N4", "") == SNAPSHOT_N4_FREE
+
+
 def test_startup_without_speech_model_still_serves(tmp_path, monkeypatch):
     # Startup warms the recognizer, but a missing model folder must not break
     # the app: the lifespan ignores SpeechModelMissing and /api/health works.

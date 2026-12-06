@@ -115,7 +115,7 @@
   - `Settings.mood_timeout_s: float` (env `TUTOR_MOOD_TIMEOUT`, default `5`);
   - `POST /api/mood` (`MoodRequest` → `MoodResponse`): one `chat_json(build_mood_prompt(...), [{"role":"user","content": format_mood_input(...)}], MOOD_SCHEMA, settings.mood_timeout_s)`. Any `LLMError` or bad answer → `{"mood": "neutral"}` with status 200.
 
-- [ ] **Step 1: Tests first.**
+- [x] **Step 1: Tests first.**
   - `tests/test_mood.py`:
     - `pick_mood({"mood": "angry"}) == "angry"`;
     - `pick_mood({"mood": "furious"}) == "neutral"`;
@@ -131,14 +131,14 @@
     - `test_chat_prompt_unchanged`: `build_system_prompt` output equals a snapshot taken before this task.
 
   Run: `uv run pytest -v`. Expected: the new tests FAIL.
-- [ ] **Step 2: Implement** the pieces and the README env row. Run `uv run pytest -v`. Expected: PASS.
-- [ ] **Step 3: Scored check.** `experiments/mood_check.py [--label] [--reps 3] [MODEL]` runs the same steps as `/api/mood` on fixed N5 conversations, in the style of `review_check.py` (a results file with the time in its name, and every answer listed).
+- [x] **Step 2: Implement** the pieces and the README env row. Run `uv run pytest -v`. Expected: PASS.
+- [x] **Step 3: Scored check.** `experiments/mood_check.py [--label] [--reps 3] [MODEL]` runs the same steps as `/api/mood` on fixed N5 conversations, in the style of `review_check.py` (a results file with the time in its name, and every answer listed).
   - **Mistakes, nothing upsetting in the story** (8 conversations; the learner makes particle and conjugation slips in a friendly scene): **angry ≤ 5%** of replies (24 replies: at most 1 angry). This is the gate.
   - **The character has a reason** (4: the learner insults the food, is an hour late, cancels plans, is rude): report how often angry or sad comes up.
   - **Going well** (4): report how often happy or relaxed comes up.
   - Also report the seconds per mood call (median / slowest) and errors.
-- [ ] **Step 4: Run** `uv run python experiments/mood_check.py --label baseline`. If the gate fails, tune only `build_mood_prompt` (keep a `--label` per try). After 3 tries, stop, commit the results, and report to the developer in the PR. Don't ship angry without the developer's go-ahead.
-- [ ] **Step 5: Verify and commit.** Full suite green. Commit `feat: /api/mood with a scored mood check`, and paste the final table into the PR.
+- [x] **Step 4: Run** `uv run python experiments/mood_check.py --label baseline`. If the gate fails, tune only `build_mood_prompt` (keep a `--label` per try). After 3 tries, stop, commit the results, and report to the developer in the PR. Don't ship angry without the developer's go-ahead.
+- [x] **Step 5: Verify and commit.** Full suite green. Commit `feat: /api/mood with a scored mood check`, and paste the final table into the PR.
 
 ### Task 4: The avatar on the chat screen: lip sync, idle, moods
 

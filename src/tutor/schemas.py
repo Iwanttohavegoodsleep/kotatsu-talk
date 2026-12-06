@@ -55,6 +55,17 @@ class ReviewResponse(BaseModel):
     phrases: list[Phrase]
 
 
+class MoodRequest(BaseModel):
+    level: Level
+    scenario: str = Field(default="", max_length=500)
+    messages: list[Message] = Field(default_factory=list, max_length=400)
+    reply: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class MoodResponse(BaseModel):
+    mood: Literal["happy", "surprised", "sad", "relaxed", "angry", "neutral"]
+
+
 class TranslateRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
 

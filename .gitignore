@@ -6,4 +6,5 @@ experiments/results/*
 !experiments/results/*-spike.md
 !experiments/results/*-timing.md
 !experiments/results/*-review-check*.md
+!experiments/results/*-mood-check*.md
 .superpowers/
