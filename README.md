@@ -52,6 +52,8 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
 | `TUTOR_VOICE_TIMEOUT` | `30` | Seconds to wait for the voice engine |
 
+Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style has an `id`); check that character's terms and credit before switching.
+
 ## Credits
 
 - Voice: VOICEVOX:四国めたん (speaker 2, ノーマル; see `docs/decisions/2026-12-voice-choice.md` for the terms)
