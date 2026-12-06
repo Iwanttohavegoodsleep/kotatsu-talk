@@ -52,7 +52,7 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
 | `TUTOR_VOICE_TIMEOUT` | `30` | Seconds to wait for the voice engine |
 
-Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style has an `id`); check that character's terms and credit before switching.
+Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style has an `id`); use your `TUTOR_VOICEVOX_URL` instead of `http://127.0.0.1:50021` if you changed it. Check that character's terms and credit before switching.
 
 ## Credits
 
