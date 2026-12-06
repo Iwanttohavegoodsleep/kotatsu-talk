@@ -48,7 +48,10 @@ def read_wav(data: bytes) -> np.ndarray:
             raw = w.readframes(n)
     except (wave.Error, EOFError) as e:  # EOFError: empty or cut-off upload
         raise AudioError(FORMAT_MSG) from e
-    return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    try:
+        return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    except ValueError as e:  # data chunk cut off at an odd byte
+        raise AudioError(FORMAT_MSG) from e
 
 
 def pad(audio: np.ndarray) -> np.ndarray:

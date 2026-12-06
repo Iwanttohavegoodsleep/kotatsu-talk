@@ -177,6 +177,12 @@ def test_transcribe_bad_audio_is_422():
     assert r.json()["detail"] == "The recording isn't in the expected format (16 kHz mono WAV)."
 
 
+def test_transcribe_odd_byte_wav_is_422():
+    r = post_wav(make_recognizer(FakeRecognizer()), wav_bytes(1.0)[:1001])
+    assert r.status_code == 422
+    assert r.json()["detail"] == "The recording isn't in the expected format (16 kHz mono WAV)."
+
+
 def test_transcribe_too_long_is_422():
     r = post_wav(make_recognizer(FakeRecognizer()), wav_bytes(31))
     assert r.status_code == 422

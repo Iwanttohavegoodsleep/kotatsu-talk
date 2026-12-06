@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from tutor.asr import MAX_SECONDS, SAMPLE_RATE, TOO_LONG_MSG, AudioError, ReazonRecognizer, SpeechModelMissing, pad, read_wav
+from tutor.asr import MAX_SECONDS, SAMPLE_RATE, TOO_LONG_MSG, AudioError, Recognizer, ReazonRecognizer, SpeechModelMissing, pad, read_wav
 from tutor.cleanup import strip_romaji_asides
 from tutor.config import VOICE_CREDIT, load_settings
 from tutor.furigana import to_segments
@@ -53,7 +53,7 @@ def get_voice() -> VoicevoxClient:
     return _voice
 
 
-def get_recognizer() -> ReazonRecognizer:
+def get_recognizer() -> Recognizer:
     # Loaded once, lazily; tests replace this with a fake via dependency_overrides.
     global _recognizer
     if _recognizer is None:
@@ -120,7 +120,7 @@ def voice_credit() -> VoiceResponse:
 
 
 @app.post("/api/transcribe", response_model=TranscribeResponse)
-async def transcribe(request: Request, rec: ReazonRecognizer = Depends(get_recognizer)) -> TranscribeResponse:
+async def transcribe(request: Request, rec: Recognizer = Depends(get_recognizer)) -> TranscribeResponse:
     body = await request.body()
     # Reject oversized uploads before parsing: 30 s of 16 kHz 16-bit mono plus the WAV header.
     if len(body) > MAX_SECONDS * SAMPLE_RATE * 2 + 1024:
