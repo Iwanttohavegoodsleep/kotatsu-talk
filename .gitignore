@@ -3,4 +3,5 @@ __pycache__/
 .pytest_cache/
 experiments/results/*
 !experiments/results/*-model-check-*.md
+!experiments/results/*-spike.md
 .superpowers/
