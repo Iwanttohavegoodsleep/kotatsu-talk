@@ -32,7 +32,10 @@ export function createRecorder() {
     mute.connect(context.destination);
   }
 
+  // Safe to call when nothing is recording (never started, or already
+  // stopped): returns an empty WAV instead of throwing.
   async function stop() {
+    if (!stream && !context) return encodeWav(new Float32Array(0));
     processor?.disconnect();
     source?.disconnect();
     stream?.getTracks().forEach((t) => t.stop()); // mic off after each turn

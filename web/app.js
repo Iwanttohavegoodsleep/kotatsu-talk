@@ -2,7 +2,7 @@ import { renderRuby } from "./ruby.js";
 import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText, playbackErrorMessage } from "./speech.js";
 import { createPlayer } from "./player.js";
 import { createRecorder } from "./recorder.js";
-import { isTalkKey, holdResult } from "./talk.js";
+import { isTalkKey, holdResult, talkKeyInput } from "./talk.js";
 import {
   createChatState,
   startConversation,
@@ -34,6 +34,7 @@ const recorder = createRecorder();
 let abortController = null;
 let lastTutorEntry = null; // the reply bubble speakReply attaches audio to
 let recording = false;
+let starting = null; // the pending recorder.start() promise, so endTalk can wait it out
 let pressedAt = 0;
 let voiceTurnStart = null; // performance.now() when a spoken turn was released
 
@@ -56,6 +57,7 @@ fetch("/api/voice")
 startBtn.addEventListener("click", () => {
   abortController?.abort();
   player.stop();
+  cancelRecording(); // a hold in progress stops the mic; no turn is sent
   startConversation(state);
   messagesEl.replaceChildren();
   setupView.hidden = true;
@@ -67,6 +69,7 @@ startBtn.addEventListener("click", () => {
 endBtn.addEventListener("click", () => {
   abortController?.abort();
   player.stop();
+  cancelRecording(); // a hold in progress stops the mic; no turn is sent
   endConversation(state);
   messagesEl.replaceChildren();
   chatView.hidden = true;
@@ -94,24 +97,25 @@ talkBtn.addEventListener("pointercancel", endTalk);
 
 // Space bar works the same when the cursor is not in a text field.
 window.addEventListener("keydown", (e) => {
-  if (isTalkKey(e)) {
+  if (isTalkKey(talkKeyInput(e))) {
     e.preventDefault(); // keep the page from scrolling
     startTalk();
   }
 });
 window.addEventListener("keyup", (e) => {
-  if (e.code === "Space" && recording) endTalk();
+  if (talkKeyInput(e).code === "Space" && recording) endTalk();
 });
 
 async function startTalk() {
-  if (recording || talkBtn.disabled) return; // a turn is already in flight
+  if (recording || talkBtn.disabled || chatView.hidden) return; // a turn is in flight, or no chat yet
   recording = true;
   pressedAt = performance.now();
   player.stop(); // talking over the tutor stops its voice (and keeps it out of the mic)
   talkBtn.textContent = "Recording… release to send";
   talkBtn.classList.add("recording");
+  starting = recorder.start();
   try {
-    await recorder.start();
+    await starting;
   } catch {
     recording = false;
     talkBtn.textContent = "Hold to talk";
@@ -120,15 +124,37 @@ async function startTalk() {
   }
 }
 
-async function endTalk() {
-  if (!recording) return;
+// Resets the hold UI and waits out a pending recorder.start() (slow on first
+// use: permission prompt). Returns false when the start failed, so the mic
+// never came on and there is nothing to stop.
+async function settleRecording() {
   recording = false;
   talkBtn.textContent = "Hold to talk";
   talkBtn.classList.remove("recording");
+  if (starting) {
+    try {
+      await starting;
+    } catch {
+      return false; // startTalk already reported the failure
+    }
+  }
+  return true;
+}
+
+async function endTalk() {
+  if (!recording) return;
   const releasedAt = performance.now();
+  if (!(await settleRecording())) return;
   const wav = await recorder.stop(); // also stops the mic track
   if (holdResult(pressedAt, releasedAt) === "ignore") return; // mis-click
   await sendSpokenTurn(wav, releasedAt);
+}
+
+// End/Start pressed mid-hold: stop the mic and send no turn.
+async function cancelRecording() {
+  if (!recording) return;
+  if (!(await settleRecording())) return;
+  await recorder.stop();
 }
 
 // Sends one recorded turn: WAV -> /api/transcribe -> chat. Talk and Send stay

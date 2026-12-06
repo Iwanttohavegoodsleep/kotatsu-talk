@@ -2,6 +2,12 @@
 
 export const MIN_HOLD_MS = 300;
 
+// Maps a DOM KeyboardEvent (or a test double) to the plain object isTalkKey
+// takes: the raw event has no targetTag, so the form-field check needs this.
+export function talkKeyInput(e) {
+  return { code: e.code, repeat: e.repeat, targetTag: e.target?.tagName ?? "" };
+}
+
 // Space starts recording only on a fresh keydown outside form fields, so a
 // space typed in the text box stays a space and a held key (repeat: true)
 // never restarts or stacks a recording.
