@@ -113,9 +113,9 @@
 
   Run: `uv run pytest -v`. Expected: the new tests FAIL.
 - [x] **Step 2: Implement** `chat_json`, the setting, the endpoint, and a README env row for `TUTOR_REVIEW_TIMEOUT`. Run `uv run pytest -v`. Expected: PASS.
-- [ ] **Step 3: Real smoke check** (needs Ollama). With the app running, `curl -s -X POST 127.0.0.1:8000/api/review -H 'Content-Type: application/json' -d '{"level":"N5","scenario":"ラーメン屋","messages":[{"role":"assistant","content":"いらっしゃいませ。ごちゅうもんは？"},{"role":"user","content":"ラーメンを一つください です","spoken":true}]}'` returns JSON with at most 3 fixes. Paste the output and the time into the PR.
+- [x] **Step 3: Real smoke check** (needs Ollama). With the app running, `curl -s -X POST 127.0.0.1:8000/api/review -H 'Content-Type: application/json' -d '{"level":"N5","scenario":"ラーメン屋","messages":[{"role":"assistant","content":"いらっしゃいませ。ごちゅうもんは？"},{"role":"user","content":"ラーメンを一つください です","spoken":true}]}'` returns JSON with at most 3 fixes. Paste the output and the time into the PR.
   Then the **leave-early check**: start the same request with ~20 lines and kill curl after 1 s (`timeout 1 curl …`), then immediately time a normal `/api/chat` opening request. It must take about as long as a normal opening line, not wait for the abandoned review. Also check with `ollama ps` that nothing is still generating. Paste both times.
-- [ ] **Step 4: Verify and commit.** Full suite green. Commit `feat: /api/review with a structured Ollama call`.
+- [x] **Step 4: Verify and commit.** Full suite green. Commit `feat: /api/review with a structured Ollama call`.
 
 ### Task 3: Scored review test (gate)
 
