@@ -6,12 +6,19 @@ from dataclasses import dataclass
 # Chosen in Plan 1b Task 10 from scored candidates: see docs/decisions/2026-12-model-choice.md
 DEFAULT_MODEL = "qwen3.5:9b"
 
+# Chosen in Plan 2 Task 1 from the official terms: see docs/decisions/2026-12-voice-choice.md
+# 四国めたん (ノーマル) = speaker 2; credit required by her voice terms.
+DEFAULT_VOICE = 2
+VOICE_CREDIT = "VOICEVOX:四国めたん"
+
 
 @dataclass(frozen=True)
 class Settings:
     ollama_url: str
     model: str
     timeout_s: float
+    voicevox_url: str
+    voice_speaker: int
 
 
 def load_settings() -> Settings:
@@ -19,4 +26,6 @@ def load_settings() -> Settings:
         ollama_url=os.environ.get("TUTOR_OLLAMA_URL", "http://127.0.0.1:11434"),
         model=os.environ.get("TUTOR_MODEL", DEFAULT_MODEL),
         timeout_s=float(os.environ.get("TUTOR_LLM_TIMEOUT", "60")),
+        voicevox_url=os.environ.get("TUTOR_VOICEVOX_URL", "http://127.0.0.1:50021"),
+        voice_speaker=int(os.environ.get("TUTOR_VOICE", str(DEFAULT_VOICE))),
     )

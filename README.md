@@ -10,6 +10,7 @@ nothing you say leaves your machine.
 
 - Linux
 - [Ollama](https://ollama.com) installed and running (`ollama serve`)
+- [VOICEVOX ENGINE](https://github.com/VOICEVOX/voicevox_engine/releases) (CPU build, see below)
 - [uv](https://docs.astral.sh/uv/) (manages the pinned Python 3.12)
 - Node 22 (only to run the JavaScript tests)
 
@@ -18,6 +19,11 @@ nothing you say leaves your machine.
 ```bash
 ollama pull qwen3.5:9b   # the default tutor model (6.6 GB)
 uv sync
+
+# VOICEVOX ENGINE (the voice), CPU build: download the linux-cpu-x64 .7z.001
+# file from the GitHub releases page linked above, unpack it, then run:
+#   ./run --host 127.0.0.1 --port 50021
+# Keep it running while you use the app.
 ```
 
 ## Run
@@ -42,7 +48,10 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama is listening |
 | `TUTOR_MODEL` | `qwen3.5:9b` | The tutor model (`ollama pull <name>` first) |
 | `TUTOR_LLM_TIMEOUT` | `60` | Seconds to wait for a tutor reply |
+| `TUTOR_VOICEVOX_URL` | `http://127.0.0.1:50021` | Where the VOICEVOX engine is listening |
+| `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
 
 ## Credits
 
-VOICEVOX voice and avatar credits will be listed here (Plans 2 and 5).
+- Voice: VOICEVOX:四国めたん (speaker 2, ノーマル; see `docs/decisions/2026-12-voice-choice.md` for the terms)
+- Avatar credits will be listed here (Plan 5).

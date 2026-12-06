@@ -34,3 +34,12 @@ class TranslateRequest(BaseModel):
 
 class TranslateResponse(BaseModel):
     english: str
+
+
+class SpeakRequest(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    speed: Literal["slow", "normal"]
+
+
+class VoiceResponse(BaseModel):
+    credit: str
