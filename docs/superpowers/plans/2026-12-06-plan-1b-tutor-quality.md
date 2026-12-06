@@ -80,11 +80,11 @@ Turns the hand-run checks from 2026-12-06 into one repeatable script. It talks t
 
 **Output file:** a score table at the top (one row per check: passed/total), then every case with every reply in full. Also print the score table to the terminal.
 
-- [ ] **Step 1: Tests first** in `tests/test_checks.py` for `has_latin_word` (`"こんにちは"` → False, `"(Konnichiwa)"` → True, `"Ｋ"` single letter → False, `"ラーメン一つ (Do you want...)"` → True) and `mentions_any`, plus `understood`: `"雨ですね。傘は？"` with the rain good/misread lists → True, `"あめ、おいしいですよね？"` → False, `"飴が好きですか？"` → False, `"あたまが いたいんですね。だいじょうぶですか？"` with the headache lists → True, `"けんさん、よろしく おねがいします。"` with the name lists → True. Run, see them FAIL.
-- [ ] **Step 2: Implement `src/tutor/checks.py`.** Run, see them pass.
-- [ ] **Step 3: Write `experiments/model_check.py`.** Usage: `uv run python experiments/model_check.py MODEL [MODEL ...]`. One results file per model.
-- [ ] **Step 4: Record the baseline.** Run it for `gemma3:4b` and `hf.co/mradermacher/shisa-v2.1-llama3.2-3b-GGUF:Q8_0` on the current prompt (no Task 10 changes). Commit both result files.
-- [ ] **Step 5: Verify, commit, PR.** `uv run pytest -v && node --test web/*.test.js`. Commit: `experiment: model_check eval with baseline for gemma3:4b and Shisa 3B`. Paste both score tables into the PR. Do **not** judge the Japanese; Claude reviews the transcripts.
+- [x] **Step 1: Tests first** in `tests/test_checks.py` for `has_latin_word` (`"こんにちは"` → False, `"(Konnichiwa)"` → True, `"Ｋ"` single letter → False, `"ラーメン一つ (Do you want...)"` → True) and `mentions_any`, plus `understood`: `"雨ですね。傘は？"` with the rain good/misread lists → True, `"あめ、おいしいですよね？"` → False, `"飴が好きですか？"` → False, `"あたまが いたいんですね。だいじょうぶですか？"` with the headache lists → True, `"けんさん、よろしく おねがいします。"` with the name lists → True. Run, see them FAIL.
+- [x] **Step 2: Implement `src/tutor/checks.py`.** Run, see them pass.
+- [x] **Step 3: Write `experiments/model_check.py`.** Usage: `uv run python experiments/model_check.py MODEL [MODEL ...]`. One results file per model.
+- [x] **Step 4: Record the baseline.** Run it for `gemma3:4b` and `hf.co/mradermacher/shisa-v2.1-llama3.2-3b-GGUF:Q8_0` on the current prompt (no Task 10 changes). Commit both result files.
+- [x] **Step 5: Verify, commit, PR.** `uv run pytest -v && node --test web/*.test.js`. Commit: `experiment: model_check eval with baseline for gemma3:4b and Shisa 3B`. Paste both score tables into the PR. Do **not** judge the Japanese; Claude reviews the transcripts.
 
 ---
 
