@@ -5,8 +5,8 @@ The archive is downloaded once into the user's cache folder; only the four
 int8/tokens files the recognizer needs are extracted.
 """
 
-import io
 import tarfile
+import tempfile
 from pathlib import Path
 
 import httpx
@@ -25,23 +25,29 @@ def download(dest_parent: Path, transport: httpx.BaseTransport | None = None) ->
     dest = dest_parent / MODEL_FOLDER
     if all((dest / f).is_file() for f in MODEL_FILES):
         return dest
-    dest.mkdir(parents=True, exist_ok=True)
-    with httpx.Client(transport=transport, timeout=300, follow_redirects=True) as client:
-        r = client.get(MODEL_URL)
-    r.raise_for_status()
+    dest_parent.mkdir(parents=True, exist_ok=True)
     wanted = {f"{MODEL_FOLDER}/{name}": name for name in MODEL_FILES}
-    with tarfile.open(fileobj=io.BytesIO(r.content), mode="r:bz2") as t:
-        for member in t.getmembers():
-            name = wanted.get(member.name)
-            if name is not None and member.isfile():
-                with t.extractfile(member) as src, open(dest / name, "wb") as out:
-                    out.write(src.read())
+    # The archive is ~700 MB: stream it to a temporary file instead of holding it in memory.
+    with tempfile.TemporaryFile(dir=dest_parent) as archive:
+        with httpx.Client(transport=transport, timeout=300, follow_redirects=True) as client:
+            with client.stream("GET", MODEL_URL) as r:
+                r.raise_for_status()
+                for chunk in r.iter_bytes(1 << 20):
+                    archive.write(chunk)
+        archive.seek(0)
+        dest.mkdir(exist_ok=True)
+        with tarfile.open(fileobj=archive, mode="r:bz2") as t:
+            for member in t.getmembers():
+                name = wanted.get(member.name)
+                if name is not None and member.isfile():
+                    with t.extractfile(member) as src, open(dest / name, "wb") as out:
+                        out.write(src.read())
     return dest
 
 
 def main() -> None:
     dest_parent = load_settings().asr_model_dir.parent
-    print(f"Downloading the speech model (~150 MB) from\n  {MODEL_URL}")
+    print(f"Downloading the speech model (~700 MB download, ~150 MB kept) from\n  {MODEL_URL}")
     folder = download(dest_parent)
     print(f"Done. Model files are in {folder}")
     print("Start the app with: uv run japanese-tutor")

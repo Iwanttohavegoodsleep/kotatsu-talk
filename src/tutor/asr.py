@@ -46,7 +46,7 @@ def read_wav(data: bytes) -> np.ndarray:
             if n / SAMPLE_RATE > MAX_SECONDS:
                 raise AudioError(TOO_LONG_MSG)
             raw = w.readframes(n)
-    except wave.Error as e:
+    except (wave.Error, EOFError) as e:  # EOFError: empty or cut-off upload
         raise AudioError(FORMAT_MSG) from e
     return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
 

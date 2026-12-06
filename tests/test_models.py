@@ -60,3 +60,17 @@ def test_download_again_after_first_download_makes_no_request(tmp_path):
     dest = download(tmp_path, transport=httpx.MockTransport(lambda req: calls.append(req)))
     assert dest == tmp_path / MODEL_FOLDER
     assert calls == []
+
+
+def test_download_leaves_no_archive_behind(tmp_path):
+    # The ~700 MB archive is streamed to a temporary file, not held in memory, and removed afterwards.
+    download(tmp_path, transport=httpx.MockTransport(lambda req: httpx.Response(200, content=make_tar_bz2())))
+    assert [p.name for p in tmp_path.iterdir()] == [MODEL_FOLDER]
+
+
+def test_download_failure_raises_and_keeps_no_partial_model(tmp_path):
+    import pytest
+
+    with pytest.raises(httpx.HTTPStatusError):
+        download(tmp_path, transport=httpx.MockTransport(lambda req: httpx.Response(404)))
+    assert not (tmp_path / MODEL_FOLDER / MODEL_FILES[0]).exists()

@@ -27,7 +27,7 @@ uv sync
 #   ./run --host 127.0.0.1 --port 50021
 # Keep it running while you use the app.
 
-uv run japanese-tutor-models   # the speech-to-text model (~150 MB, downloaded once into ~/.cache/japanese-tutor/)
+uv run japanese-tutor-models   # the speech-to-text model (~700 MB download, ~150 MB kept; once, into ~/.cache/japanese-tutor/)
 ```
 
 ## Run

@@ -66,3 +66,11 @@ def test_missing_model_dir(tmp_path):
         match=r"The speech model isn't downloaded yet\. Run: uv run japanese-tutor-models",
     ):
         ReazonRecognizer(tmp_path)
+
+
+def test_read_wav_rejects_empty_or_cut_off_data():
+    # An empty upload or a cut-off header must give the plain format message, not a crash (500).
+    for data in (b"", b"RIFF", wav_bytes(0.1)[:30]):
+        with pytest.raises(AudioError) as e:
+            read_wav(data)
+        assert str(e.value) == FORMAT_MSG
