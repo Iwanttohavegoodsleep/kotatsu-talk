@@ -1,4 +1,5 @@
 import io
+import json
 import math
 import wave
 
@@ -32,14 +33,21 @@ class FakeLLM:
 
 
 class FakeVoice:
-    def __init__(self, wav=b"RIFF...", error=None):
+    def __init__(self, wav=b"RIFF...", error=None, mouth=None):
         self.wav, self.error, self.calls = wav, error, []
+        self.mouth = mouth if mouth is not None else [(0, "-")]
 
     async def speak(self, text, speed):
         self.calls.append((text, speed))
         if self.error:
             raise self.error
         return self.wav
+
+    async def speak_with_mouth(self, text, speed):
+        self.calls.append((text, speed))
+        if self.error:
+            raise self.error
+        return self.wav, self.mouth
 
 
 def make(fake):
@@ -148,6 +156,20 @@ def test_speak_returns_wav():
     assert r.headers["content-type"].startswith("audio/wav")
     assert r.content == b"RIFF....WAVE"
     assert fake.calls == [("こんにちは。", "slow")]
+
+
+def test_speak_sends_mouth_header():
+    mouth = [(0, "a"), (120, "o"), (240, "-")]
+    fake = FakeVoice(wav=b"RIFF....WAVE", mouth=mouth)
+    r = make_voice(fake).post("/api/speak", json={"text": "こんにちは。", "speed": "normal"})
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("audio/wav")
+    assert r.content == b"RIFF....WAVE"
+    header = r.headers["x-mouth"]
+    assert header.isascii()
+    assert json.loads(header) == [[0, "a"], [120, "o"], [240, "-"]]
+    assert header == json.dumps(json.loads(header), separators=(",", ":"), ensure_ascii=True)
+    assert fake.calls == [("こんにちは。", "normal")]
 
 
 def test_speak_rejects_empty_and_bad_speed():

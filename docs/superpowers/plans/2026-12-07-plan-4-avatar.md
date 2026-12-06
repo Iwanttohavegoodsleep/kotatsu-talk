@@ -84,7 +84,7 @@
   - `VoicevoxClient.speak_with_mouth(text: str, speed: Literal["slow","normal"]) -> tuple[bytes, list[tuple[int, str]]]`: one `audio_query` and one `synthesis`, as `speak` does today. `speak` stays.
   - `/api/speak` response: the WAV body as today, plus the header `X-Mouth` = compact JSON of `[[ms, "v"], …]` (ASCII only).
 
-- [ ] **Step 1: Tests first** (`tests/test_voice.py`, using a fixed `audio_query` dict shaped like VOICEVOX's for 「こんにちは、ラーメン。」):
+- [x] **Step 1: Tests first** (`tests/test_voice.py`, using a fixed `audio_query` dict shaped like VOICEVOX's for 「こんにちは、ラーメン。」):
   - `test_mouth_timeline_vowels_and_times`: exact list for a hand-built query (prePhonemeLength 0.1, two moras `ko`/`N`, a pause_mora 0.3, speedScale 1). Expected `[(100, "o"), (…, "-"), …, (end, "-")]`, with times written out in the test;
   - `test_mouth_timeline_slow_speed_stretches`: the same query with `speedScale` 0.8 → every time is the 1.0 time ÷ 0.8 (±1 ms);
   - `test_mouth_timeline_devoiced_and_cl`: `U` → `u`, and `cl` → `-`;
@@ -94,9 +94,9 @@
   - `test_speak_sends_mouth_header`: the fake VOICEVOX returns a query and a WAV. The response is a 200 WAV, `json.loads(headers["x-mouth"])` is a non-empty list of `[int, str]`, and the header is ASCII.
 
   Run: `uv run pytest -v`. Expected: the new tests FAIL.
-- [ ] **Step 2: Implement** `mouth_timeline`, `speak_with_mouth` and the header. Run `uv run pytest -v`. Expected: PASS.
-- [ ] **Step 3: Real check** (VOICEVOX running): `curl -si -X POST 127.0.0.1:8000/api/speak -H 'Content-Type: application/json' -d '{"text":"こんにちは。ラーメンをください。","speed":"normal"}' -o /dev/null -D -`. Its `X-Mouth` last time must be within ±150 ms of the WAV's length. Paste both numbers into the PR.
-- [ ] **Step 4: Verify and commit.** Full suite green. Commit `feat: mouth timeline from VOICEVOX on /api/speak`.
+- [x] **Step 2: Implement** `mouth_timeline`, `speak_with_mouth` and the header. Run `uv run pytest -v`. Expected: PASS.
+- [x] **Step 3: Real check** (VOICEVOX running): `curl -si -X POST 127.0.0.1:8000/api/speak -H 'Content-Type: application/json' -d '{"text":"こんにちは。ラーメンをください。","speed":"normal"}' -o /dev/null -D -`. Its `X-Mouth` last time must be within ±150 ms of the WAV's length. Paste both numbers into the PR.
+- [x] **Step 4: Verify and commit.** Full suite green. Commit `feat: mouth timeline from VOICEVOX on /api/speak`.
 
 ### Task 3: `POST /api/mood` and the scored mood check (gate)
 

@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from tutor.config import load_settings
-from tutor.voice import VoiceError, VoicevoxClient
+from tutor.voice import VoiceError, VoicevoxClient, mouth_timeline
 
 
 def client_with(handler, base_url="http://v"):
@@ -132,6 +132,94 @@ async def test_error_body_json_list():
     h = lambda req: httpx.Response(500, json=["oops"])
     with pytest.raises(VoiceError, match="unexpected reply.*Restart VOICEVOX"):
         await client_with(h).speak("はい。", "slow")
+
+
+def mora(text, consonant, consonant_length, vowel, vowel_length):
+    return {
+        "text": text,
+        "consonant": consonant,
+        "consonant_length": consonant_length,
+        "vowel": vowel,
+        "vowel_length": vowel_length,
+        "pitch": 5.0,
+    }
+
+
+# 「こんにちは、ラーメン。」-shaped query: pre 0.1, mora ko (k 0.05, o 0.1), mora N (0.08), pause 0.3.
+KO_N_PAUSE_QUERY = {
+    "accent_phrases": [
+        {
+            "moras": [
+                mora("コ", "k", 0.05, "o", 0.1),
+                mora("ン", None, None, "N", 0.08),
+            ],
+            "accent": 1,
+            "pause_mora": mora("、", None, None, "pau", 0.3),
+        }
+    ],
+    "speedScale": 1.0,
+    "pitchScale": 0.0,
+    "intonationScale": 1.0,
+    "volumeScale": 1.0,
+    "prePhonemeLength": 0.1,
+    "postPhonemeLength": 0.1,
+    "pauseLengthScale": 1.0,
+    "outputSamplingRate": 24000,
+}
+
+
+def test_mouth_timeline_vowels_and_times():
+    # t=0.10 start; +0.05 k -> "o" at 150; +0.10 -> 250; N -> "-" at 250; +0.08 -> 330;
+    # pause -> "-" at 330; +0.30 -> 630; end -> "-" at 630.
+    assert mouth_timeline(KO_N_PAUSE_QUERY) == [(150, "o"), (250, "-"), (330, "-"), (630, "-")]
+
+
+def test_mouth_timeline_slow_speed_stretches():
+    slow = dict(KO_N_PAUSE_QUERY, speedScale=0.8)
+    base = mouth_timeline(KO_N_PAUSE_QUERY)
+    stretched = mouth_timeline(slow)
+    assert [v for _, v in stretched] == [v for _, v in base]
+    for (t_base, _), (t_slow, _) in zip(base, stretched):
+        assert abs(t_slow - t_base / 0.8) <= 1
+
+
+def test_mouth_timeline_devoiced_and_cl():
+    query = {
+        "accent_phrases": [
+            {
+                "moras": [
+                    mora("ス", "s", 0.04, "U", 0.09),  # devoiced u
+                    mora("ッ", "cl", 0.06, "cl", 0.12),  # 促音
+                ],
+                "accent": 1,
+            }
+        ],
+        "speedScale": 1.0,
+        "prePhonemeLength": 0.1,
+    }
+    # t=0.10; +0.04 -> "u" at 140; +0.09 -> 230; +0.06 -> "-" at 290; +0.12 -> 410; end "-" at 410.
+    assert mouth_timeline(query) == [(140, "u"), (290, "-"), (410, "-")]
+
+
+def test_mouth_timeline_empty_query():
+    assert mouth_timeline({"accent_phrases": [], "speedScale": 1.0, "prePhonemeLength": 0.1}) == [(100, "-")]
+    assert mouth_timeline({"speedScale": 1.0, "prePhonemeLength": 0.1}) == [(100, "-")]
+
+
+async def test_speak_with_mouth_returns_wav_and_timeline():
+    seen = {}
+
+    def h(req):
+        if req.url.path == "/audio_query":
+            return httpx.Response(200, json=KO_N_PAUSE_QUERY)
+        assert req.url.path == "/synthesis"
+        seen["body"] = json.loads(req.content)
+        return httpx.Response(200, content=b"RIFF....WAVE")
+
+    wav, timeline = await client_with(h).speak_with_mouth("こんにちは、", "normal")
+    assert wav == b"RIFF....WAVE"
+    assert timeline == [(150, "o"), (250, "-"), (330, "-"), (630, "-")]
+    assert seen["body"]["speedScale"] == 1.0  # one query, reused for synthesis
 
 
 def test_voice_timeout_from_env(monkeypatch):

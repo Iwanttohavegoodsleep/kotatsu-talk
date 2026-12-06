@@ -1,5 +1,6 @@
 """The web server: JSON API under /api, and the web page from web/."""
 
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -147,8 +148,10 @@ async def translate(req: TranslateRequest, llm: OllamaClient = Depends(get_llm))
 
 @app.post("/api/speak")
 async def speak(req: SpeakRequest, voice: VoicevoxClient = Depends(get_voice)) -> Response:
-    wav = await voice.speak(req.text, req.speed)
-    return Response(content=wav, media_type="audio/wav")
+    wav, mouth = await voice.speak_with_mouth(req.text, req.speed)
+    # Compact ASCII JSON: [[start_ms, "vowel"], ...]
+    x_mouth = json.dumps([[ms, v] for ms, v in mouth], separators=(",", ":"), ensure_ascii=True)
+    return Response(content=wav, media_type="audio/wav", headers={"X-Mouth": x_mouth})
 
 
 @app.get("/api/voice", response_model=VoiceResponse)

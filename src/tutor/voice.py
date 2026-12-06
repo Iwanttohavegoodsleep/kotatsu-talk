@@ -6,6 +6,42 @@ import httpx
 
 SPEED_SCALE: dict[str, float] = {"slow": 0.85, "normal": 1.0}
 
+VOWELS = ("a", "i", "u", "e", "o")
+
+
+def _vowel(phoneme: object) -> str:
+    # a i u e o stay; devoiced A I U E O lower-case; N, cl, pau and anything else mean mouth closed.
+    if isinstance(phoneme, str) and phoneme in VOWELS:
+        return phoneme
+    if isinstance(phoneme, str) and phoneme in ("A", "I", "U", "E", "O"):
+        return phoneme.lower()
+    return "-"
+
+
+def mouth_timeline(query: dict) -> list[tuple[int, str]]:
+    """(start_ms, vowel) per syllable from a VOICEVOX audio_query, ending with (end_ms, "-")."""
+    speed = query.get("speedScale") or 1.0
+    pause_scale = query.get("pauseLengthScale") or 1.0
+    t = query.get("prePhonemeLength") or 0.0
+    out: list[tuple[int, str]] = []
+
+    def ms() -> int:
+        return round(t / speed * 1000)
+
+    for phrase in query.get("accent_phrases") or []:
+        for mora in phrase.get("moras") or []:
+            consonant_length = mora.get("consonant_length")
+            if consonant_length is not None:
+                t += consonant_length
+            out.append((ms(), _vowel(mora.get("vowel"))))
+            t += mora.get("vowel_length") or 0.0
+        pause = phrase.get("pause_mora")
+        if pause is not None:
+            out.append((ms(), "-"))
+            t += (pause.get("vowel_length") or 0.0) * pause_scale
+    out.append((ms(), "-"))
+    return out
+
 
 class VoiceError(Exception):
     """A problem with the voice engine. str(error) is a plain message safe to show the learner."""
@@ -80,3 +116,7 @@ class VoicevoxClient:
 
     async def speak(self, text: str, speed: Literal["slow", "normal"]) -> bytes:
         return await self.synthesize(await self.audio_query(text, speed))
+
+    async def speak_with_mouth(self, text: str, speed: Literal["slow", "normal"]) -> tuple[bytes, list[tuple[int, str]]]:
+        query = await self.audio_query(text, speed)
+        return await self.synthesize(query), mouth_timeline(query)
