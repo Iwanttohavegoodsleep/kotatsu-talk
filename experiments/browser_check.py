@@ -12,6 +12,7 @@ Exit code 1 when any check fails. Paste the output into the PR.
 """
 
 import base64
+import contextlib
 import io
 import json
 import re
@@ -21,6 +22,8 @@ import sys
 import wave
 
 import httpx
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
 from tutor.config import load_settings
@@ -135,6 +138,12 @@ with sync_playwright() as p:
 
     def wait_ready(timeout=90):
         page.wait_for_function("!document.getElementById('talk-btn').disabled", timeout=timeout * 1000)
+
+    def end_to_setup():
+        """End; if that opened a review (the chat had a Japanese line), leave it with New."""
+        page.click("#end-btn")
+        if page.is_visible("#review-view"):
+            page.click("#new-btn")
 
     # 10 timed spoken turns
     for i, clip in enumerate(CLIPS, 1):
@@ -268,7 +277,7 @@ with sync_playwright() as p:
         await new Promise(r => setTimeout(r, 4000));
         return new Response(body, { status: res.status, headers: res.headers }); }; }""")
     page.fill("#message-input", "おそいです"); page.keyboard.press("Enter"); page.wait_for_timeout(800)
-    page.click("#end-btn"); page.click("#start-btn")
+    end_to_setup(); page.click("#start-btn")
     page.wait_for_timeout(15000)  # both the old reply and the new opening line have arrived by now
     tutor = page.locator(".message.tutor")
     texts = [tutor.nth(i).inner_text() for i in range(tutor.count())]
@@ -276,7 +285,7 @@ with sync_playwright() as p:
     check("slow reply + End while waiting → only the new opening line after a new Start", ok,
           f"tutor bubbles: {len(texts)}")
     page.evaluate("() => { window.fetch = window.__origFetch; }")
-    page.click("#end-btn")
+    end_to_setup()
 
     # ---------- Review checks (plan 3 task 4) ----------
     # /api/review is faked in the page for these; the real one is checked at the very end.
@@ -298,10 +307,8 @@ with sync_playwright() as p:
     review_bodies = []
     def on_response(r):
         if "/api/review" in r.url and r.ok:
-            try:
+            with contextlib.suppress(ValueError, PlaywrightError):  # body not JSON, or already gone
                 review_bodies.append(r.json())
-            except Exception:
-                pass
     page.on("response", on_response)
     failed_requests = []
     page.on("requestfailed", lambda r: failed_requests.append(r.url))
@@ -474,7 +481,7 @@ with sync_playwright() as p:
     try:
         page.wait_for_function("document.querySelector('.fix') || document.querySelector('.no-fixes')", timeout=120000)
         real_ok = True
-    except Exception:
+    except PlaywrightTimeout:
         real_ok = False
     body = review_bodies[-1] if review_bodies else {}
     check("real review returns within the timeout and shows at most 3 fixes",
