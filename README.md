@@ -50,6 +50,7 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_LLM_TIMEOUT` | `60` | Seconds to wait for a tutor reply |
 | `TUTOR_VOICEVOX_URL` | `http://127.0.0.1:50021` | Where the VOICEVOX engine is listening |
 | `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
+| `TUTOR_VOICE_TIMEOUT` | `30` | Seconds to wait for the voice engine |
 
 ## Credits
 
