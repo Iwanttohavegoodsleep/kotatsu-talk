@@ -195,3 +195,17 @@ def test_build_review_prompt_contents():
 def test_build_review_prompt_free_conversation():
     p = build_review_prompt("N5", "", 3)
     assert "free conversation" in p.lower()
+
+
+def test_apply_rules_survives_odd_model_output():
+    # Structured output should prevent these, but a null list or a non-object item must not crash.
+    lines = [Line("", "ラーメンを一つください です", True)]
+    assert apply_rules({"fixes": None, "phrases": None}, lines, "N5").fixes == []
+    assert apply_rules({}, lines, "N5").phrases == []
+    out = apply_rules({"fixes": ["oops", 3, None], "phrases": ["x"]}, lines, "N5")
+    assert out.fixes == [] and out.phrases == []
+
+
+def test_build_review_prompt_bans_romaji_in_reasons():
+    p = build_review_prompt("N5", "", 3)
+    assert "kana" in p and "romaji" in p.split('"why"')[1]

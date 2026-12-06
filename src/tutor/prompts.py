@@ -85,7 +85,7 @@ Rules:
 - Give at most {max_fixes} fixes, the most useful first.
 - In each fix, "said" is copied exactly from one of the learner lines.
 - "better" is natural Japanese at level {level}, with no romaji.
-- "why" is one or two short plain-English sentences for a learner at level {level}.
+- "why" is one or two short plain-English sentences for a learner at level {level} When it names a Japanese word or particle, write it in kana (に, は), never in romaji.
 - Use kind "wrong" for a grammar, particle, conjugation or word-choice mistake, "awkward" when the line is understandable but not what a Japanese speaker would say, and "misheard" when the line looks like a speech-recognition slip, such as a nonsense word close to a real one.
 - Also give {phrases}.
 

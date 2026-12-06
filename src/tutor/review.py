@@ -107,9 +107,11 @@ def apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse:
     limit = fix_limit(level)
     fixes: list[Fix] = []
     seen: set[int] = set()
-    for item in raw.get("fixes", []):
+    for item in raw.get("fixes") or []:
         if len(fixes) >= limit:
             break
+        if not isinstance(item, dict):
+            continue
         kind = item.get("kind")
         if kind not in ("wrong", "awkward", "misheard"):
             continue
@@ -137,9 +139,11 @@ def apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse:
         )
 
     phrases: list[Phrase] = []
-    for item in raw.get("phrases", []):
+    for item in raw.get("phrases") or []:
         if len(phrases) >= MAX_PHRASES:
             break
+        if not isinstance(item, dict):
+            continue
         text = _clean_japanese(str(item.get("text", "")))
         english = str(item.get("english", "")).strip()
         if not text or not english or has_latin_word(text):
