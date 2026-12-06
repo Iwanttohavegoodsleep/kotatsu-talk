@@ -12,13 +12,20 @@ import {
   commitTurn,
 } from "./chat-state.js";
 import { hasReviewable, reviewRequest } from "./review-logic.js";
+import { parseMouth, acceptMood } from "./mouth.js";
 
 const LEVEL_KEY = "tutor.level";
+const AVATAR_KEY = "tutor.avatar";
+const AVATAR_URL = "/avatars/default.vrm";
+const AVATAR_ERROR = "The avatar couldn't be shown. The conversation works as usual.";
 
 const setupView = document.getElementById("setup-view");
 const chatView = document.getElementById("chat-view");
 const levelSelect = document.getElementById("level");
 const speedSelect = document.getElementById("speed");
+const avatarToggle = document.getElementById("avatar-toggle");
+const avatarPanel = document.getElementById("avatar-panel");
+const avatarStatus = document.getElementById("avatar-status");
 const voiceCreditEl = document.getElementById("voice-credit");
 const scenarioInput = document.getElementById("scenario");
 const startBtn = document.getElementById("start-btn");
@@ -45,6 +52,20 @@ let starting = null; // the pending recorder.start() promise, so endTalk can wai
 let pressedAt = 0;
 let voiceTurnStart = null; // performance.now() when a spoken turn was released
 
+// Avatar and moods. Every tutor reply gets a turn number; a mood answer is kept
+// only for the current turn, before that turn's speech has finished (acceptMood).
+let avatar = null; // createAvatar(...) result while the avatar is on and working
+let avatarStarting = null; // the pending start (import + load), so it runs once
+let avatarFailed = false; // a load or WebGL error: don't try again this visit
+let tutorTurn = 0;
+let turnFinished = true;
+let speakingTurn = null; // the turn whose audio the player is playing
+let turnMood = "neutral"; // the accepted mood of the current turn (shown once the model has loaded)
+player.onFinish(() => {
+  if (speakingTurn !== null && speakingTurn === tutorTurn) turnFinished = true;
+  speakingTurn = null;
+});
+
 // Review state: the pending /api/review fetch, a review id (bumped when a
 // review starts and when the learner leaves, so a late answer is dropped,
 // like isStale), and the "Hold to talk" try of the fix being shown.
@@ -67,6 +88,66 @@ levelSelect.addEventListener("change", () => {
   speedSelect.value = chosenSpeed(localStorage.getItem(SPEED_KEY), levelSelect.value);
 });
 speedSelect.addEventListener("change", () => localStorage.setItem(SPEED_KEY, speedSelect.value));
+avatarToggle.value = localStorage.getItem(AVATAR_KEY) === "off" ? "off" : "on"; // on by default
+avatarToggle.addEventListener("change", () => localStorage.setItem(AVATAR_KEY, avatarToggle.value));
+
+// The avatar draws only while the chat screen shows. It is created (and its
+// model loaded) the first time the chat shows with the avatar on, and thrown
+// away when the chat shows with it off.
+new MutationObserver(syncAvatar).observe(chatView, { attributes: true, attributeFilter: ["hidden"] });
+
+function syncAvatar() {
+  const showing = !chatView.hidden;
+  if (avatarToggle.value === "off") {
+    if (avatar && showing) {
+      avatar.dispose();
+      avatar = null;
+      avatarPanel.querySelector("#avatar-canvas")?.remove();
+    }
+    avatarPanel.hidden = true;
+    return;
+  }
+  if (avatarFailed) return;
+  if (avatar) {
+    avatar.setActive(showing);
+    return;
+  }
+  if (showing && !avatarStarting) avatarStarting = startAvatar().finally(() => (avatarStarting = null));
+}
+
+async function startAvatar() {
+  const canvas = document.createElement("canvas");
+  canvas.id = "avatar-canvas";
+  avatarPanel.prepend(canvas);
+  avatarPanel.hidden = false;
+  avatarStatus.hidden = true;
+  let made = null;
+  try {
+    const { createAvatar } = await import("./avatar.js");
+    made = createAvatar(canvas, { player });
+    await made.load(AVATAR_URL);
+  } catch (err) {
+    console.warn("avatar:", err);
+    made?.dispose();
+    canvas.remove();
+    avatarFailed = true;
+    avatarStatus.textContent = AVATAR_ERROR; // textContent only
+    avatarStatus.hidden = false;
+    return;
+  }
+  avatar = made;
+  if (!turnFinished) avatar.setMood(turnMood); // a mood that came while the model was loading
+  syncAvatar(); // active only if the chat still shows and the avatar is still on
+}
+
+// For experiments/browser_check.py only: read the face and load other test models.
+window.__avatar = {
+  weights: () => (avatar ? avatar.weights() : null),
+  expressions: () => (avatar ? avatar.expressions() : null),
+  load: async (source) => (avatar ? [...(await avatar.load(source))] : null),
+  headPosition: () => (avatar ? avatar.headPosition() : null),
+  ready: () => avatar !== null,
+};
 
 fetch("/api/voice")
   .then((res) => (res.ok ? res.json() : null))
@@ -78,6 +159,7 @@ fetch("/api/voice")
 startBtn.addEventListener("click", () => {
   abortController?.abort();
   player.stop();
+  turnFinished = true;
   cancelRecording(); // a hold in progress stops the mic; no turn is sent
   startConversation(state);
   messagesEl.replaceChildren();
@@ -90,6 +172,8 @@ startBtn.addEventListener("click", () => {
 endBtn.addEventListener("click", () => {
   abortController?.abort();
   player.stop();
+  turnFinished = true;
+  avatar?.setMood("neutral");
   cancelRecording(); // a hold in progress stops the mic; no turn is sent
   const history = [...state.history]; // copy before endConversation clears it
   endConversation(state);
@@ -139,6 +223,7 @@ async function startTalk() {
   recording = true;
   pressedAt = performance.now();
   player.stop(); // talking over the tutor stops its voice (and keeps it out of the mic)
+  turnFinished = true; // and ends her turn: a late mood for it is dropped
   talkBtn.textContent = "Recording… release to send";
   talkBtn.classList.add("recording");
   starting = recorder.start();
@@ -266,8 +351,18 @@ async function requestReply(userText, spoken = false) {
     waiting.remove();
     addTutorTurn(body.reply);
     commitTurn(state, userText, body.reply.text, spoken);
+    tutorTurn += 1;
+    turnFinished = false;
+    turnMood = "neutral";
+    lastTutorEntry.turn = tutorTurn;
     const speakable = speakableText(body.reply.text);
-    if (speakable) speakReply(speakable, conversationId);
+    // Speech never waits for the mood. The mood is asked for once the speech audio
+    // has arrived (or failed): run at the same time, Qwen and VOICEVOX share the CPU
+    // and /api/speak took 0.8 s → 1.4 s (measured 2026-12-07). It still lands ~0.5 s in.
+    const mood = () => requestMood(messages, body.reply.text, turn, conversationId);
+    const turn = tutorTurn;
+    if (speakable) speakReply(speakable, conversationId, mood);
+    else mood();
   } catch (err) {
     if (err.name === "AbortError" || isStale(state, conversationId)) return;
     waiting.remove();
@@ -278,14 +373,37 @@ async function requestReply(userText, spoken = false) {
   }
 }
 
+// Asks /api/mood for the face to show with this reply. Any failure is silent
+// (the face stays as it is); a late answer is dropped by acceptMood.
+async function requestMood(messages, reply, turn, conversationId) {
+  if (avatarToggle.value === "off" || avatarFailed || !reply) return;
+  try {
+    const res = await fetch("/api/mood", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ level: levelSelect.value, scenario: scenarioInput.value, messages, reply }),
+    });
+    if (!res.ok) return;
+    const body = await res.json();
+    if (isStale(state, conversationId) || !acceptMood(turn, tutorTurn, turnFinished)) return;
+    if (body && typeof body.mood === "string") {
+      turnMood = body.mood;
+      avatar?.setMood(body.mood);
+    }
+  } catch {
+    // no mood: the face stays as it is
+  }
+}
+
 // Speaks a tutor reply. The blob is stored on the reply entry captured when
 // the request started, so Replay can re-play it without another /api/speak
 // call — even if a newer reply has appeared since. Only the newest reply is
 // auto-played. A reply from an old conversation (isStale) is never spoken.
-async function speakReply(text, conversationId) {
+async function speakReply(text, conversationId, onAudio = () => {}) {
   if (!text) return;
   const entry = lastTutorEntry; // the bubble this audio belongs to, fixed now
   let blob;
+  let mouth = [];
   try {
     const res = await fetch("/api/speak", {
       method: "POST",
@@ -293,13 +411,17 @@ async function speakReply(text, conversationId) {
       body: JSON.stringify({ text, speed: speedSelect.value }),
     });
     if (!res.ok) {
+      onAudio();
       const detail = await errorDetail(res);
       if (isStale(state, conversationId)) return; // old conversation: drop silently
       addError(detail);
       return;
     }
+    mouth = parseMouth(res.headers.get("X-Mouth"));
     blob = await res.blob();
+    onAudio();
   } catch (err) {
+    onAudio();
     if (isStale(state, conversationId)) return;
     addError("Could not reach the server. Is it running?");
     return;
@@ -307,23 +429,26 @@ async function speakReply(text, conversationId) {
   if (isStale(state, conversationId)) return; // old conversation: drop silently
   if (entry) {
     entry.audio = blob;
+    entry.mouth = mouth;
     const replay = entry.querySelector(".replay-btn");
     if (replay) replay.disabled = false;
   }
-  if (entry === lastTutorEntry) await playEntry(blob, conversationId); // play stops any audio already playing
+  if (entry === lastTutorEntry) await playEntry(blob, conversationId, mouth, entry?.turn ?? null); // play stops any audio already playing
 }
 
 // Plays a blob and reports playback failures plainly. AbortError (interrupted
 // by stop()/a newer play) stays silent; only a current conversation shows an
 // error, and Replay stays available on the entry either way.
-async function playEntry(blob, conversationId) {
+async function playEntry(blob, conversationId, mouth = [], turn = null) {
   try {
     if (voiceTurnStart !== null) {
       // Step 6 timing: letting go of Talk -> this turn's reply audio starts.
       console.info("voice turn: release → reply audio", Math.round(performance.now() - voiceTurnStart), "ms");
       voiceTurnStart = null;
     }
-    await player.play(blob);
+    const playing = player.play(blob, mouth); // stops the old clip first (its onFinish runs now)
+    speakingTurn = turn;
+    await playing;
   } catch (err) {
     if (isStale(state, conversationId)) return;
     const message = playbackErrorMessage(err);
@@ -428,7 +553,7 @@ function addTutorTurn(reply) {
     replay.disabled = true; // enabled when the audio has arrived
     replay.addEventListener("click", () => {
       // stored blob: no new /api/speak call; playEntry catches rejections
-      if (entry.audio) playEntry(entry.audio, currentConversation(state));
+      if (entry.audio) playEntry(entry.audio, currentConversation(state), entry.mouth || [], entry.turn ?? null);
     });
     entry.append(replay);
   }

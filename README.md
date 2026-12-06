@@ -38,6 +38,10 @@ uv run japanese-tutor
 
 Then open http://127.0.0.1:8000 (the server binds to localhost only).
 
+The tutor is shown as an avatar that moves her mouth as she speaks and shows a mood with each reply. On a slower computer, set **Avatar: Off** on the setup screen: nothing is drawn or loaded then.
+
+The page check (`uv run python experiments/browser_check.py`) also needs the test avatars once: `uv run python experiments/fetch_test_avatars.py`.
+
 ## Tests
 
 ```bash

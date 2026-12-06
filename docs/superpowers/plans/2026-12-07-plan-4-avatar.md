@@ -163,7 +163,7 @@
     - `setActive(false)` pauses rendering.
     - `weights()` returns the current expression weights, which the browser check reads through `window.__avatar`.
 
-- [ ] **Step 1: Tests first** (`web/mouth.test.js`), one test per export above, with the exact numbers from the Interfaces block. Also include:
+- [x] **Step 1: Tests first** (`web/mouth.test.js`), one test per export above, with the exact numbers from the Interfaces block. Also include:
   - `vowelAt` across a timeline's boundaries (exact start time, between entries, past the end);
   - `mouthTargets("i", new Set(["aa"]))` → `aa` at 0.8 (only-one-shape fallback);
   - `mouthTargets("a", new Set())` and `moodTargets("happy", new Set())` → `{}`, so nothing is written to a model with no expressions (Review Focus 3);
@@ -171,8 +171,8 @@
   - `acceptMood(4, 4, false) === true` (arrived before or during speech), `acceptMood(4, 4, true) === false` (that reply already finished) and `acceptMood(3, 4, false) === false` (a newer turn started).
 
   Run: `node --test web/*.test.js`. Expected: the new tests FAIL.
-- [ ] **Step 2: Implement `mouth.js`.** `node --test web/*.test.js` → PASS.
-- [ ] **Step 3: Page.**
+- [x] **Step 2: Implement `mouth.js`.** `node --test web/*.test.js` → PASS.
+- [x] **Step 3: Page.**
   - **Avatar code (`avatar.js`):**
     - Load with GLTFLoader + `VRMLoaderPlugin`.
     - Frame the camera on the humanoid `head` bone (head and shoulders), with soft light.
@@ -189,7 +189,7 @@
     - The avatar is active only while the chat screen shows.
     - On any load or WebGL error, `#avatar-status` gets "The avatar couldn't be shown. The conversation works as usual." and the panel collapses.
   - **Import map:** the same as Task 1's, in `index.html`.
-- [ ] **Step 4: Browser checks** in `experiments/browser_check.py`. The page exposes `window.__avatar = { weights, expressions, load }` (load = `createAvatar().load`, for the check only). **Run the avatar checks for each of the 3 test avatars** (load each through `window.__avatar.load`), not just the default. For each one, also check that the head is in the canvas's upper half (framing by the head bone) and that only the expressions it has get weights.
+- [x] **Step 4: Browser checks** in `experiments/browser_check.py`. The page exposes `window.__avatar = { weights, expressions, load }` (load = `createAvatar().load`, for the check only). **Run the avatar checks for each of the 3 test avatars** (load each through `window.__avatar.load`), not just the default. For each one, also check that the head is in the canvas's upper half (framing by the head bone) and that only the expressions it has get weights.
   - The canvas draws (some non-background pixels) on the chat screen.
   - While the tutor speaks, the sum of the mouth weights goes above 0.2 at some point. Within 300 ms of the audio ending, it is below 0.05.
   - End, or talking over her, closes the mouth within 300 ms (Review Focus 1).
@@ -198,13 +198,13 @@
   - The avatar file returns 404: `#avatar-status` shows the message, and the chat works.
   - A separate browser context with WebGL disabled: the chat works and the status shows.
   - The existing timing checks still pass.
-- [ ] **Step 5: Verify:** `uv run pytest -v && node --test web/*.test.js`, plus the browser check. Paste its output into the PR.
-- [ ] **Step 6: Avatar on/off and texture cap** (developer's decision after Task 1, 2026-12-07: option 1).
+- [x] **Step 5: Verify:** `uv run pytest -v && node --test web/*.test.js`, plus the browser check. Paste its output into the PR.
+- [x] **Step 6: Avatar on/off and texture cap** (developer's decision after Task 1, 2026-12-07: option 1).
   - A setup-screen "Avatar: on/off" select (`#avatar-toggle`), remembered like `#speed`, **on by default**. When off, no canvas is created and nothing is loaded.
   - When a model loads, every texture larger than **1024** px on its longer side is redrawn at 1024 before upload, to save GPU memory.
   - Browser checks: with it off, no WebGL context is created; with it on, a test avatar's largest uploaded texture is ≤ 1024 px.
   - **The gate:** the existing timing checks (median ≤ 2000 ms, slowest < 3000 ms) must pass with the avatar drawn on the real GPU. Launch the check's Chromium with `--ignore-gpu-blocklist --enable-gpu --use-angle=gl-egl` (Task 1 showed this draws on the RTX 3050), and load the heaviest test avatar. If it fails, stop and report to the developer.
-- [ ] **Step 7: Commit** `feat: avatar on the chat screen with lip sync, idle and moods`.
+- [x] **Step 7: Commit** `feat: avatar on the chat screen with lip sync, idle and moods`.
 
 ### Task 5: Load your own `.vrm`, credits, swap check
 

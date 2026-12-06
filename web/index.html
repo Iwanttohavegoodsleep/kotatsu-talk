@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Japanese Tutor</title>
   <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "/vendor/three/build/three.module.js",
+    "three/addons/": "/vendor/three/examples/jsm/",
+    "@pixiv/three-vrm": "/vendor/three-vrm/three-vrm.module.min.js"
+  } }
+  </script>
 </head>
 <body>
   <main id="app">
@@ -26,6 +33,12 @@
         <option value="normal">Normal</option>
       </select>
 
+      <label for="avatar-toggle">Avatar</label>
+      <select id="avatar-toggle">
+        <option value="on">On</option>
+        <option value="off">Off (for slower computers)</option>
+      </select>
+
       <label for="scenario">Scenario</label>
       <textarea id="scenario" maxlength="500" rows="3"
         placeholder="e.g. ordering at a ramen shop (leave empty for free chat)"></textarea>
@@ -34,6 +47,9 @@
     </section>
 
     <section id="chat-view" hidden>
+      <div id="avatar-panel" hidden>
+        <p id="avatar-status" hidden></p>
+      </div>
       <div id="messages" aria-live="polite"></div>
       <form id="send-form">
         <input id="message-input" type="text" autocomplete="off" placeholder="Type your Japanese here">

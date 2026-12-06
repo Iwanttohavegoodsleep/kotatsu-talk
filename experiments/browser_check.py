@@ -4,9 +4,13 @@ The mic plays Japanese sentences that VOICEVOX speaks, so spoken turns are repea
 and nobody has to click through by hand. It checks hold to talk, What I heard, the
 tutor's voice, End/Start, speed, the mic-blocked and silence messages, and that the
 mic is always turned off; it also times 10 spoken turns (letting go -> reply audio).
+The avatar (Plan 4 Task 4) is drawn on the real GPU during the timed turns, with the
+heaviest test avatar loaded, and its mouth, moods, framing and failure cases are
+checked on all 3 test avatars.
 
 Needs the app (uv run japanese-tutor), Ollama and VOICEVOX running, and once:
-  uv run playwright install chromium-headless-shell
+  uv run playwright install chromium chromium-headless-shell
+  uv run python experiments/fetch_test_avatars.py
 Usage: uv run python experiments/browser_check.py [URL]   (default http://127.0.0.1:8000/)
 Exit code 1 when any check fails. Paste the output into the PR.
 """
@@ -20,6 +24,7 @@ import statistics
 import time
 import sys
 import wave
+from pathlib import Path
 
 import httpx
 from playwright.sync_api import Error as PlaywrightError
@@ -59,6 +64,30 @@ def secs(data: bytes) -> float:
         return w.getnframes() / w.getframerate()
 
 
+# The 3 test avatars (experiments/avatars.json), served to the page at /test-avatars/<n>.vrm.
+# The heaviest is loaded for the timed turns (Step 6 gate).
+ROOT = Path(__file__).resolve().parent.parent
+GPU_ARGS = ["--ignore-gpu-blocklist", "--enable-gpu", "--use-angle=gl-egl"]  # draws on the real GPU (Task 1)
+AVATARS = [(e["name"], ROOT / Path(e["file"]).expanduser())
+           for e in json.loads((ROOT / "experiments" / "avatars.json").read_text(encoding="utf-8"))]
+_missing = [str(f) for _, f in AVATARS if not f.is_file()]
+if _missing:
+    sys.exit("Test avatar missing: " + ", ".join(_missing) + "\nFetch them with: uv run python experiments/fetch_test_avatars.py")
+HEAVIEST = max(range(len(AVATARS)), key=lambda i: AVATARS[i][1].stat().st_size)
+
+
+def fulfil_with(kwargs):
+    """A route handler that answers with route.fulfill(**kwargs). (Playwright also passes the request.)"""
+    return lambda route: route.fulfill(**kwargs)
+
+
+def serve_avatars(page_or_ctx):
+    def handler(route):
+        n = int(route.request.url.rsplit("/", 1)[1].split(".")[0])
+        route.fulfill(path=str(AVATARS[n][1]), content_type="model/gltf-binary")
+    page_or_ctx.route("**/test-avatars/*.vrm", handler)
+
+
 try:
     CLIPS = [synthesize(s) for s in SENTENCES]
 except httpx.HTTPError as e:
@@ -92,17 +121,78 @@ navigator.mediaDevices.getUserMedia = async function () {
   const origStop = t.stop.bind(t); t.stop = () => { if (!done) { done = true; window.__liveMics--; } origStop(); ctx.close(); };
   return s;
 };
+// Avatar: count WebGL contexts (none when the avatar is off), refuse them when __noWebGL is
+// set (the WebGL-disabled check), and record the largest texture uploaded to the GPU.
+window.__glContexts = 0;
+window.__maxTexture = 0;
+const origGetContext = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+  const gl = /webgl/.test(type);
+  if (gl && window.__noWebGL) return null;
+  const c = origGetContext.call(this, type, ...rest);
+  if (gl && c && !this.__glCounted) { this.__glCounted = true; window.__glContexts++; }
+  return c;
+};
+for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+  const size = (w, h) => { window.__maxTexture = Math.max(window.__maxTexture, w || 0, h || 0); };
+  const ti = C.prototype.texImage2D;
+  C.prototype.texImage2D = function (...a) {
+    if (a.length >= 8) size(a[3], a[4]); else { const src = a[a.length - 1]; if (src) size(src.width, src.height); }
+    return ti.apply(this, a);
+  };
+  if (C.prototype.texStorage2D) {
+    const ts = C.prototype.texStorage2D;
+    C.prototype.texStorage2D = function (...a) { size(a[3], a[4]); return ts.apply(this, a); };
+  }
+}
 """
+
+# Samples the avatar while the next reply is spoken: largest mouth and happy weights,
+# every expression name written, and the mouth 300 ms after the audio ended.
+SAMPLE_SPEECH = """() => { window.__sample = (async () => {
+  const mouth = w => ['aa','ih','ou','ee','oh'].reduce((s, k) => s + (w[k] || 0), 0);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const t0 = performance.now();
+  while (!(window.__lastAudio && !window.__lastAudio.paused)) {
+    if (performance.now() - t0 > 60000) return null;
+    await sleep(15);
+  }
+  const a = window.__lastAudio; let maxMouth = 0, maxHappy = 0; const keys = new Set();
+  while (!a.paused && !a.ended) {
+    const w = window.__avatar.weights() || {};
+    maxMouth = Math.max(maxMouth, mouth(w)); maxHappy = Math.max(maxHappy, w.happy || 0);
+    Object.keys(w).forEach(k => keys.add(k)); await sleep(15);
+  }
+  await sleep(300);
+  return { maxMouth, maxHappy, after: mouth(window.__avatar.weights() || {}), keys: [...keys] };
+})(); }"""
+
+MOUTH_NOW = "(() => { const w = window.__avatar.weights() || {}; return ['aa','ih','ou','ee','oh'].reduce((s, k) => s + (w[k] || 0), 0); })()"
+
+# Share of canvas pixels that differ from its background (the most common colour), decoded by the browser.
+DRAWN_SHARE = """async (b64) => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  const counts = new Map();
+  for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 3) << 10 | (d[i+1] >> 3) << 5 | (d[i+2] >> 3); counts.set(k, (counts.get(k) || 0) + 1); }
+  const bg = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const [r0, g0, b0] = [(bg >> 10) << 3, ((bg >> 5) & 31) << 3, (bg & 31) << 3]; let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i]-r0) + Math.abs(d[i+1]-g0) + Math.abs(d[i+2]-b0) > 30) n++;
+  return n / (d.length / 4);
+}"""
 
 results, timings, page_errors, console_errors = [], [], [], []
 def check(name, ok, detail=""):
     results.append((name, bool(ok), detail)); print(("PASS " if ok else "FAIL ") + name + (f" — {detail}" if detail else ""), flush=True)
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+    browser = p.chromium.launch(channel="chromium", args=["--autoplay-policy=no-user-gesture-required", *GPU_ARGS])
     ctx = browser.new_context()
     page = ctx.new_page()
     page.add_init_script(INIT)
+    serve_avatars(page)
     console = []
     page.on("console", lambda m: console.append(m.text))
     page.on("console", lambda m: m.type == "error" and console_errors.append(m.text))
@@ -124,6 +214,17 @@ with sync_playwright() as p:
     if not opening:
         browser.close()
         sys.exit("The opening line was never spoken: is the app, Ollama and VOICEVOX running? Stopping here.")
+
+    # The timed turns run with the heaviest test avatar drawn on the GPU (Step 6 gate).
+    try:
+        page.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+        page.evaluate("u => window.__avatar.load(u)", f"/test-avatars/{HEAVIEST}.vrm")
+        renderer = page.evaluate("""() => { const c = document.createElement('canvas').getContext('webgl2');
+            const x = c && c.getExtension('WEBGL_debug_renderer_info'); return x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : '?'; }""")
+        heavy_ok = True
+    except (PlaywrightError, PlaywrightTimeout) as e:
+        heavy_ok, renderer = False, str(e)[:120]
+    check(f"heaviest test avatar loaded for the timed turns ({AVATARS[HEAVIEST][0]})", heavy_ok, renderer)
 
     def learner_count():
         return page.locator(".message.learner").count()
@@ -179,6 +280,143 @@ with sync_playwright() as p:
           f"median {statistics.median(good):.0f} ms" if good else "no timings")
     check("timing: slowest under 3000 ms (spec)", good and max(good) < 3000, f"slowest {max(good)} ms" if good else "no timings")
     check("no console errors during normal use", not console_errors, "; ".join(console_errors[:3]))
+
+    # ---------- Avatar checks (plan 4 task 4), on each of the 3 test avatars ----------
+    def audio_idle():
+        page.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
+
+    def speak_typed(text):
+        """Type a turn and sample the avatar while the reply is spoken."""
+        wait_ready(); audio_idle()
+        page.evaluate(SAMPLE_SPEECH)
+        page.fill("#message-input", text); page.keyboard.press("Enter")
+        return page.evaluate("window.__sample")
+
+    def wait_speaking():
+        page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0.3", timeout=60000)
+
+    def drawn_share():
+        shot = page.locator("#avatar-canvas").screenshot()
+        return page.evaluate(DRAWN_SHARE, b64(shot))
+
+    page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "happy"}))  # answers at once, before the speech
+    for n, (name, path) in enumerate(AVATARS):
+        page.evaluate("window.__maxTexture = 0")
+        exprs = set(page.evaluate("u => window.__avatar.load(u)", f"/test-avatars/{n}.vrm"))
+        page.wait_for_timeout(700)
+        head = page.evaluate("window.__avatar.headPosition()")
+        check(f"[{name}] framed on the head bone: head in the canvas's upper half",
+              head and 0 < head["y"] < 1 and abs(head["x"]) < 1, f"head at {head}")
+        share = drawn_share()
+        check(f"[{name}] the canvas draws the avatar on the chat screen", share > 0.05, f"{share:.0%} of pixels drawn")
+        biggest = page.evaluate("window.__maxTexture")
+        check(f"[{name}] largest uploaded texture at most 1024 px", 0 < biggest <= 1024, f"{biggest} px")
+        res = speak_typed("すしがすきです。")
+        if res is None:
+            check(f"[{name}] reply spoken", False, "no audio within 60 s")
+            continue
+        has_mouth = bool(exprs & {"aa", "ih", "ou", "ee", "oh"})
+        check(f"[{name}] mouth opens while she speaks (sum > 0.2)", res["maxMouth"] > 0.2 or not has_mouth,
+              f"max {res['maxMouth']:.2f}")
+        check(f"[{name}] mouth closed within 300 ms of the audio ending (< 0.05)", res["after"] < 0.05, f"{res['after']:.3f}")
+        if "happy" in exprs:
+            check(f"[{name}] mood 'happy' (answered before the speech) shows while she speaks (> 0.3)",
+                  res["maxHappy"] > 0.3, f"max {res['maxHappy']:.2f}")
+        else:
+            check(f"[{name}] no happy expression on this model: nothing written for it", "happy" not in res["keys"])
+        extra = set(res["keys"]) - exprs
+        check(f"[{name}] only expressions the model has get weights", not extra, f"extra: {sorted(extra)}" if extra else
+              f"{len(res['keys'])} written of {len(exprs)}")
+    page.unroute("**/api/mood")
+    page.evaluate("u => window.__avatar.load(u)", "/avatars/default.vrm")
+
+    # Talking over her closes the mouth within 300 ms (Review Focus 1)
+    wait_ready(); audio_idle(); page.fill("#message-input", "きょうはなにをしますか。"); page.keyboard.press("Enter")
+    wait_speaking()
+    page.evaluate("window.__clip = null"); page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(300)
+    m = page.evaluate(MOUTH_NOW); page.mouse.up()
+    check("talking over her closes the mouth within 300 ms", m < 0.05, f"mouth {m:.3f}")
+    page.wait_for_timeout(2500)
+
+    # A mood answer for an old turn is dropped once a new turn started (Review Focus 2):
+    # the first /api/mood answer (happy) is held 4 s in the page; later ones are neutral at once.
+    page.evaluate("""() => { window.__origFetch = window.fetch; let n = 0; window.fetch = async (u, o) => {
+        if (!String(u).includes('/api/mood')) return window.__origFetch(u, o);
+        n += 1; const mood = n === 1 ? 'happy' : 'neutral';
+        if (n === 1) await new Promise(r => setTimeout(r, 4000));
+        return new Response(JSON.stringify({ mood }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }; }""")
+    wait_ready(); audio_idle()
+    page.fill("#message-input", "ねこがすきです。"); page.keyboard.press("Enter"); wait_ready()
+    page.fill("#message-input", "いぬもすきです。"); page.keyboard.press("Enter"); wait_ready()
+    happy = page.evaluate("""async () => { let m = 0; const t0 = performance.now();
+        while (performance.now() - t0 < 6000) { m = Math.max(m, (window.__avatar.weights() || {}).happy || 0);
+          await new Promise(r => setTimeout(r, 30)); } return m; }""")
+    check("late mood for an old turn is dropped after a new turn starts", happy < 0.05, f"max happy {happy:.2f}")
+    page.evaluate("() => { window.fetch = window.__origFetch; }")
+
+    # /api/mood broken (503, then garbage): the speech timing is unchanged and no error is shown
+    for label, fulfil in (("503", {"status": 503, "json": {"detail": "TEST MOOD ERROR"}}),
+                          ("garbage", {"status": 200, "body": "not json", "content_type": "application/json"})):
+        page.route("**/api/mood", fulfil_with(fulfil))
+        wait_ready(); audio_idle()
+        errors0 = page.locator(".message.error").count(); before_console = len(console)
+        hold(secs(CLIPS[4]) + 0.4, b64(CLIPS[4]))
+        t0 = time.time()
+        while time.time() - t0 < 90 and not any("voice turn" in c for c in console[before_console:]):
+            page.wait_for_timeout(100)
+        line = next((c for c in console[before_console:] if "voice turn" in c), None)
+        ms = int(re.findall(r"(\d+)\s*ms", line)[0]) if line else None
+        page.wait_for_timeout(1500)
+        check(f"/api/mood {label} → speech on time, no error shown",
+              ms is not None and ms < 3000 and page.locator(".message.error").count() == errors0,
+              f"release → audio {ms} ms")
+        page.unroute("**/api/mood")
+
+    # End while she speaks closes the mouth within 300 ms (Review Focus 1)
+    wait_ready(); audio_idle(); page.fill("#message-input", "ありがとうございます。"); page.keyboard.press("Enter")
+    wait_speaking(); page.click("#end-btn"); page.wait_for_timeout(300)
+    m = page.evaluate(MOUTH_NOW)
+    check("End while she speaks closes the mouth within 300 ms", m < 0.05, f"mouth {m:.3f}")
+    if page.is_visible("#review-view"):
+        page.click("#new-btn")
+    page.click("#start-btn")
+
+    def side_page(init_extra="", storage=None, route_404=False):
+        """A fresh context for one avatar failure case; returns (context, page, page_errors)."""
+        c = browser.new_context()
+        pg = c.new_page(); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.add_init_script(INIT + init_extra)
+        if storage:
+            pg.add_init_script(f"localStorage.setItem('tutor.avatar', '{storage}')")
+        if route_404:
+            pg.route("**/avatars/default.vrm", lambda r: r.fulfill(status=404, body="not found"))
+        pg.goto(URL); pg.select_option("#level", "N5"); pg.click("#start-btn")
+        pg.wait_for_function("window.__plays >= 1", timeout=60000)  # the chat works: opening line spoken
+        return c, pg, errs
+
+    AVATAR_MSG = "The avatar couldn't be shown. The conversation works as usual."
+    # The avatar file returns 404: the status shows and the chat works
+    c, pg, errs = side_page(route_404=True)
+    pg.wait_for_function("document.getElementById('avatar-status').textContent.length > 0", timeout=30000)
+    check("avatar file 404 → status message, the chat works",
+          pg.locator("#avatar-status").inner_text() == AVATAR_MSG and pg.locator("#avatar-canvas").count() == 0
+          and not errs, "; ".join(errs[:2]))
+    c.close()
+    # WebGL disabled: the status shows and the chat works
+    c, pg, errs = side_page(init_extra="window.__noWebGL = true;")
+    pg.wait_for_function("document.getElementById('avatar-status').textContent.length > 0", timeout=30000)
+    check("WebGL disabled → status message, the chat works",
+          pg.locator("#avatar-status").inner_text() == AVATAR_MSG and not errs, "; ".join(errs[:2]))
+    c.close()
+    # Avatar off: no WebGL context is created and nothing is loaded
+    c, pg, errs = side_page(storage="off")
+    pg.wait_for_timeout(2000)
+    loaded = pg.evaluate("performance.getEntriesByType('resource').some(e => e.name.includes('.vrm') || e.name.includes('three'))")
+    check("avatar off → no WebGL context, no model or three.js loaded, the chat works",
+          pg.evaluate("window.__glContexts") == 0 and not loaded and pg.input_value("#avatar-toggle") == "off" and not errs,
+          f"contexts {pg.evaluate('window.__glContexts')}, loaded {loaded}")
+    c.close()
 
     # quick tap does nothing
     wait_ready(); n_req = sum("/api/transcribe" in u for u in requests); before = learner_count()
