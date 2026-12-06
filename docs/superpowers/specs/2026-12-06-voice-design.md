@@ -33,7 +33,7 @@ The app's main feature is a **spoken** conversation. Today the learner can only 
 - Choosing a voice per scenario or character. One voice for now (a setting later is fine).
 - Streaming (speaking the first sentence while the rest is generated). Not needed at ~1.5 s; revisit if the measured turn time is over 3 s.
 - Pronunciation scores (spec anti-goal: no false-confidence grades).
-- The setup script (build step 7). For now the learner downloads VOICEVOX and the speech model by following the README.
+- The setup script (build step 8). For now the learner downloads VOICEVOX and the speech model by following the README.
 
 **Anti-goals (would be a failure even if it works)**
 - The learner's voice or audio leaves the computer, or is saved to disk. Audio lives in memory for one request only.
@@ -96,7 +96,7 @@ Typed turns use the same path from `/api/chat` on (they get spoken replies too).
   - Wrong format or too long → 422 with a plain message.
   - Audio is never written to disk or logged.
 - **Settings** (`config.py`, env vars like today): VOICEVOX URL, voice speaker ID, speech model folder (default in the user's cache folder, e.g. `~/.cache/japanese-tutor/`).
-- **Model download:** a small command (e.g. `uv run japanese-tutor-models`) downloads and unpacks the ReazonSpeech int8 model from the sherpa-onnx release into that folder. Documented in README. (The setup script, build step 7, will call it later.)
+- **Model download:** a small command (e.g. `uv run japanese-tutor-models`) downloads and unpacks the ReazonSpeech int8 model from the sherpa-onnx release into that folder. Documented in README. (The setup script, build step 8, will call it later.)
 - New dependencies: `sherpa-onnx`, `numpy` (via `uv add`).
 
 ### 5.3 Page (`web/`)

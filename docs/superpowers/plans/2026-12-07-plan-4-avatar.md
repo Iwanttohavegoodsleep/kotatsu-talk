@@ -129,7 +129,7 @@
   Run: `uv run pytest -v`. Expected: the new tests FAIL.
 - [ ] **Step 2: Implement** the pieces and the README env row. Run `uv run pytest -v`. Expected: PASS.
 - [ ] **Step 3: Scored check.** `experiments/mood_check.py [--label] [--reps 3] [MODEL]` runs the same steps as `/api/mood` on fixed N5 conversations, in the style of `review_check.py` (a results file with the time in its name, and every answer listed).
-  - **Mistakes, nothing upsetting in the story** (8 conversations; the learner makes particle and conjugation slips in a friendly scene): **angry ≤ 5%** of replies. This is the gate.
+  - **Mistakes, nothing upsetting in the story** (8 conversations; the learner makes particle and conjugation slips in a friendly scene): **angry ≤ 5%** of replies (24 replies: at most 1 angry). This is the gate.
   - **The character has a reason** (4: the learner insults the food, is an hour late, cancels plans, is rude): report how often angry or sad comes up.
   - **Going well** (4): report how often happy or relaxed comes up.
   - Also report the seconds per mood call (median / slowest) and errors.
