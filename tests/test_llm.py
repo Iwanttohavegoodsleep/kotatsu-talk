@@ -61,3 +61,55 @@ async def test_thinking_is_switched_off():
 
     await client_with(h).chat("SYS", [{"role": "user", "content": "hi"}])
     assert seen["think"] is False
+
+
+async def test_chat_json_sends_format_and_returns_parsed_dict():
+    seen = {}
+    schema = {"type": "object", "properties": {"fixes": {"type": "array"}}}
+
+    def h(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": '{"fixes": [], "phrases": []}'}})
+
+    out = await client_with(h).chat_json("SYS", [{"role": "user", "content": "hi"}], schema, 30)
+    assert out == {"fixes": [], "phrases": []}
+    assert seen["format"] == schema
+    assert seen["think"] is False
+    assert seen["options"]["temperature"] == 0.2
+    assert seen["options"]["num_ctx"] == 8192
+    assert seen["messages"][0] == {"role": "system", "content": "SYS"}
+    assert seen["messages"][1] == {"role": "user", "content": "hi"}
+
+
+async def test_chat_json_unreadable_json():
+    h = lambda req: httpx.Response(200, json={"message": {"content": "not json"}})
+    with pytest.raises(LLMError, match="The review couldn't be read"):
+        await client_with(h).chat_json("S", [], {}, 5)
+
+
+async def test_chat_json_timeout_message():
+    def h(req):
+        raise httpx.ReadTimeout("slow")
+
+    with pytest.raises(LLMError, match="The review took too long"):
+        await client_with(h).chat_json("S", [], {}, 5)
+
+
+async def test_chat_json_connect_error_behaves_like_chat():
+    def h(req):
+        raise httpx.ConnectError("refused")
+
+    with pytest.raises(LLMError, match="ollama serve"):
+        await client_with(h).chat_json("S", [], {}, 5)
+
+
+async def test_chat_json_missing_model_behaves_like_chat():
+    h = lambda req: httpx.Response(404, json={"error": "model 'm:1' not found"})
+    with pytest.raises(LLMError, match="ollama pull m:1"):
+        await client_with(h).chat_json("S", [], {}, 5)
+
+
+async def test_chat_json_non_object_is_unreadable():
+    h = lambda req: httpx.Response(200, json={"message": {"content": "[1, 2]"}})
+    with pytest.raises(LLMError, match="The review couldn't be read"):
+        await client_with(h).chat_json("S", [], {}, 5)

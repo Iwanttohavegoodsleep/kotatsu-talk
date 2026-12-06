@@ -1,4 +1,6 @@
-"""Tests for the review rules and prompt (Plan 3, Task 1)."""
+"""Tests for the review rules and prompt (Plan 3, Task 1) and the disconnect watch (Task 2)."""
+
+import asyncio
 
 from tutor.furigana import to_segments
 from tutor.prompts import build_review_prompt
@@ -13,6 +15,7 @@ from tutor.review import (
     is_reviewable,
     match_line,
     select_lines,
+    until_disconnected,
 )
 from tutor.schemas import ReviewMessage
 
@@ -230,3 +233,51 @@ def test_capitals_allowed_in_better_and_phrases_like_in_learner_lines():
 
 def test_review_prompt_sentences_end_properly():
     assert "level N5. When it names" in build_review_prompt("N5", "", 3)
+
+
+async def test_until_disconnected_cancels_work():
+    cancelled = False
+
+    async def work():
+        nonlocal cancelled
+        try:
+            await asyncio.Event().wait()  # never set: work would hang forever
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
+
+    checks = 0
+
+    async def is_disconnected():
+        nonlocal checks
+        checks += 1
+        return checks >= 2  # true on the 2nd check
+
+    out = await until_disconnected(work(), is_disconnected, poll_s=0.01)
+    assert out is None
+    assert cancelled
+
+
+async def test_until_disconnected_returns_result_when_work_finishes_first():
+    async def work():
+        await asyncio.sleep(0.01)
+        return 42
+
+    async def is_disconnected():
+        return False
+
+    assert await until_disconnected(work(), is_disconnected, poll_s=0.01) == 42
+
+
+async def test_until_disconnected_returns_as_soon_as_work_finishes():
+    import time
+
+    async def quick():
+        return "done"
+
+    async def never():
+        return False
+
+    t = time.perf_counter()
+    assert await until_disconnected(quick(), never, poll_s=5) == "done"
+    assert time.perf_counter() - t < 0.5  # doesn't wait for the next poll

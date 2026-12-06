@@ -14,14 +14,21 @@ from tutor.voice import VoiceError
 
 
 class FakeLLM:
-    def __init__(self, reply="いらっしゃいませ！", error=None):
+    def __init__(self, reply="いらっしゃいませ！", error=None, raw_review=None):
         self.reply, self.error, self.calls = reply, error, []
+        self.raw_review, self.json_calls = raw_review, []
 
     async def chat(self, system, messages):
         self.calls.append((system, messages))
         if self.error:
             raise self.error
         return self.reply
+
+    async def chat_json(self, system, messages, schema, timeout_s):
+        self.json_calls.append((system, messages, schema, timeout_s))
+        if self.error:
+            raise self.error
+        return self.raw_review
 
 
 class FakeVoice:
@@ -218,6 +225,89 @@ def test_transcribe_model_missing_is_503():
     r = post_wav(TestClient(app), wav_bytes(0.5))
     assert r.status_code == 503
     assert r.json()["detail"] == "The speech model isn't downloaded yet. Run: uv run japanese-tutor-models"
+
+
+def _review_raw():
+    return {
+        "fixes": [
+            {"kind": "wrong", "said": "ラーメンを一つください です", "better": "ラーメンを一つください", "why": "ください is already polite."},
+            {"kind": "wrong", "said": "きつねうどんください", "better": "ラーメンをください", "why": "invented line"},
+        ],
+        "phrases": [
+            {"text": "いらっしゃいませ", "english": "Welcome"},
+            {"text": "ごちゅうもんは？", "english": "What will you have?"},
+        ],
+    }
+
+
+def test_review_returns_rules_applied():
+    fake = FakeLLM(raw_review=_review_raw())
+    msgs = [
+        {"role": "assistant", "content": "いらっしゃいませ。ごちゅうもんは？"},
+        {"role": "user", "content": "ラーメンを一つください です", "spoken": True},
+    ]
+    r = make(fake).post("/api/review", json={"level": "N5", "scenario": "ラーメン屋", "messages": msgs})
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body["fixes"]) == 1
+    fix = body["fixes"][0]
+    assert fix["kind"] == "wrong"
+    assert fix["said"] == "ラーメンを一つください です"
+    assert fix["better"]["text"] == "ラーメンを一つください"
+    assert isinstance(fix["better"]["segments"], list) and fix["better"]["segments"]
+    assert len(body["phrases"]) == 2
+    assert fake.calls == []  # review never goes through chat()
+    assert len(fake.json_calls) == 1
+    system, messages, schema, timeout_s = fake.json_calls[0]
+    assert "N5" in system and "ラーメン屋" in system
+    assert len(messages) == 1 and messages[0]["role"] == "user"
+    assert "ラーメンを一つください です" in messages[0]["content"]
+    assert schema["properties"]["fixes"]["items"]["properties"]["kind"]["enum"] == ["wrong", "awkward", "misheard"]
+
+
+def test_review_no_reviewable_lines_skips_model():
+    fake = FakeLLM()
+    msgs = [
+        {"role": "assistant", "content": "Hello!"},
+        {"role": "user", "content": "sushi ga suki", "spoken": True},
+        {"role": "user", "content": "OK"},
+    ]
+    r = make(fake).post("/api/review", json={"level": "N5", "messages": msgs})
+    assert r.status_code == 200
+    assert r.json() == {"fixes": [], "phrases": []}
+    assert fake.json_calls == [] and fake.calls == []
+
+
+def test_review_sends_only_last_20_lines():
+    fake = FakeLLM(raw_review={"fixes": [], "phrases": []})
+    msgs = []
+    for i in range(25):
+        msgs.append({"role": "assistant", "content": f"て{i}"})
+        msgs.append({"role": "user", "content": f"ライン{i}"})
+    r = make(fake).post("/api/review", json={"level": "N5", "messages": msgs})
+    assert r.status_code == 200
+    sent = fake.json_calls[0][1][0]["content"]
+    assert "ライン5" in sent and "ライン24" in sent
+    assert "ライン4" not in sent and "ライン25" not in sent
+
+
+def test_review_ollama_down_is_503():
+    fake = FakeLLM(error=LLMError("Can't reach Ollama at http://x. Start it with: ollama serve"))
+    msgs = [{"role": "user", "content": "すしがすきです"}]
+    r = make(fake).post("/api/review", json={"level": "N5", "messages": msgs})
+    assert r.status_code == 503
+    assert "ollama serve" in r.json()["detail"]
+
+
+def test_chat_unchanged_by_review_messages():
+    # /api/chat must keep sending only role and content to Ollama, even when the
+    # page's messages carry the review-only "spoken" flag.
+    fake = FakeLLM()
+    msgs = [{"role": "user", "content": "すしがすきです", "spoken": True}]
+    r = make(fake).post("/api/chat", json={"level": "N5", "messages": msgs})
+    assert r.status_code == 200
+    for m in fake.calls[0][1]:
+        assert set(m) == {"role", "content"}
 
 
 def test_startup_without_speech_model_still_serves(tmp_path, monkeypatch):

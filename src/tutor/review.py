@@ -1,12 +1,39 @@
 """Server-side rules for the end-of-conversation review (pure functions, no I/O)."""
 
+import asyncio
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import TypeVar
 
 from tutor.cleanup import strip_romaji_asides
 from tutor.furigana import to_segments
 from tutor.prompts import Level
 from tutor.schemas import Fix, Phrase, ReviewMessage, ReviewResponse, TutorReply
+
+T = TypeVar("T")
+
+
+async def until_disconnected(
+    work: Awaitable[T],
+    is_disconnected: Callable[[], Awaitable[bool]],
+    poll_s: float = 0.5,
+) -> T | None:
+    """Run work, but cancel it (closing the httpx request makes Ollama stop
+    generating) and return None once the client is gone."""
+    task = asyncio.ensure_future(work)
+    while True:
+        done, _ = await asyncio.wait({task}, timeout=poll_s)  # returns as soon as work finishes
+        if done:
+            break
+        if await is_disconnected():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            return None
+    return task.result()
 
 MAX_LINES = 20
 MAX_CHARS = 150
