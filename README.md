@@ -21,7 +21,9 @@ ollama pull qwen3.5:9b   # the default tutor model (6.6 GB)
 uv sync
 
 # VOICEVOX ENGINE (the voice), CPU build: download the linux-cpu-x64 .7z.001
-# file from the GitHub releases page linked above, unpack it, then run:
+# file from the GitHub releases page linked above, unpack it somewhere
+# permanent outside the project (e.g. ~/opt/voicevox_engine; not /tmp, which
+# is wiped on reboot), then run:
 #   ./run --host 127.0.0.1 --port 50021
 # Keep it running while you use the app.
 ```
