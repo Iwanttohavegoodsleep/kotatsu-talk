@@ -106,6 +106,14 @@ async def test_422_message_without_style_is_generic():
     assert "speaker ID" not in str(excinfo.value)
 
 
+async def test_non_string_detail_falls_back_to_message():
+    h = lambda req: httpx.Response(500, json={"detail": [{"msg": "boom"}], "message": "x"})
+    with pytest.raises(VoiceError) as excinfo:
+        await client_with(h).speak("はい。", "slow")
+    assert "x" in str(excinfo.value)
+    assert "boom" not in str(excinfo.value)
+
+
 async def test_non_string_detail_falls_back_to_status():
     h = lambda req: httpx.Response(500, json={"detail": [{"msg": "boom"}]})
     with pytest.raises(VoiceError) as excinfo:

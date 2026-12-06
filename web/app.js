@@ -1,4 +1,6 @@
 import { renderRuby } from "./ruby.js";
+import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText, playbackErrorMessage } from "./speech.js";
+import { createPlayer } from "./player.js";
 import {
   createChatState,
   startConversation,
@@ -13,6 +15,8 @@ const LEVEL_KEY = "tutor.level";
 const setupView = document.getElementById("setup-view");
 const chatView = document.getElementById("chat-view");
 const levelSelect = document.getElementById("level");
+const speedSelect = document.getElementById("speed");
+const voiceCreditEl = document.getElementById("voice-credit");
 const scenarioInput = document.getElementById("scenario");
 const startBtn = document.getElementById("start-btn");
 const messagesEl = document.getElementById("messages");
@@ -22,13 +26,29 @@ const sendBtn = document.getElementById("send-btn");
 const endBtn = document.getElementById("end-btn");
 
 const state = createChatState();
+const player = createPlayer();
 let abortController = null;
+let lastTutorEntry = null; // the reply bubble speakReply attaches audio to
 
 levelSelect.value = localStorage.getItem(LEVEL_KEY) || "N5";
-levelSelect.addEventListener("change", () => localStorage.setItem(LEVEL_KEY, levelSelect.value));
+speedSelect.value = chosenSpeed(localStorage.getItem(SPEED_KEY), levelSelect.value);
+levelSelect.addEventListener("change", () => {
+  localStorage.setItem(LEVEL_KEY, levelSelect.value);
+  // With no saved speed the select follows the level; a saved speed wins.
+  speedSelect.value = chosenSpeed(localStorage.getItem(SPEED_KEY), levelSelect.value);
+});
+speedSelect.addEventListener("change", () => localStorage.setItem(SPEED_KEY, speedSelect.value));
+
+fetch("/api/voice")
+  .then((res) => (res.ok ? res.json() : null))
+  .then((body) => {
+    if (body && body.credit) voiceCreditEl.textContent = `Voice: ${body.credit}`; // textContent only
+  })
+  .catch(() => {});
 
 startBtn.addEventListener("click", () => {
   abortController?.abort();
+  player.stop();
   startConversation(state);
   messagesEl.replaceChildren();
   setupView.hidden = true;
@@ -39,6 +59,7 @@ startBtn.addEventListener("click", () => {
 
 endBtn.addEventListener("click", () => {
   abortController?.abort();
+  player.stop();
   endConversation(state);
   messagesEl.replaceChildren();
   chatView.hidden = true;
@@ -88,6 +109,8 @@ async function requestReply(userText) {
     waiting.remove();
     addTutorTurn(body.reply);
     commitTurn(state, userText, body.reply.text);
+    const speakable = speakableText(body.reply.text);
+    if (speakable) speakReply(speakable, conversationId);
   } catch (err) {
     if (err.name === "AbortError" || isStale(state, conversationId)) return;
     waiting.remove();
@@ -95,6 +118,53 @@ async function requestReply(userText) {
     if (userText !== null) messageInput.value = userText;
   } finally {
     if (!isStale(state, conversationId)) setWaiting(false);
+  }
+}
+
+// Speaks a tutor reply. The blob is stored on the reply entry captured when
+// the request started, so Replay can re-play it without another /api/speak
+// call — even if a newer reply has appeared since. Only the newest reply is
+// auto-played. A reply from an old conversation (isStale) is never spoken.
+async function speakReply(text, conversationId) {
+  if (!text) return;
+  const entry = lastTutorEntry; // the bubble this audio belongs to, fixed now
+  let blob;
+  try {
+    const res = await fetch("/api/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, speed: speedSelect.value }),
+    });
+    if (!res.ok) {
+      if (isStale(state, conversationId)) return;
+      addError(await errorDetail(res));
+      return;
+    }
+    blob = await res.blob();
+  } catch (err) {
+    if (isStale(state, conversationId)) return;
+    addError("Could not reach the server. Is it running?");
+    return;
+  }
+  if (isStale(state, conversationId)) return; // old conversation: drop silently
+  if (entry) {
+    entry.audio = blob;
+    const replay = entry.querySelector(".replay-btn");
+    if (replay) replay.disabled = false;
+  }
+  if (entry === lastTutorEntry) await playEntry(blob, conversationId); // play stops any audio already playing
+}
+
+// Plays a blob and reports playback failures plainly. AbortError (interrupted
+// by stop()/a newer play) stays silent; only a current conversation shows an
+// error, and Replay stays available on the entry either way.
+async function playEntry(blob, conversationId) {
+  try {
+    await player.play(blob);
+  } catch (err) {
+    if (isStale(state, conversationId)) return;
+    const message = playbackErrorMessage(err);
+    if (message !== null) addError(message);
   }
 }
 
@@ -143,6 +213,7 @@ function addTutorBubble(text) {
 function addTutorTurn(reply) {
   const entry = document.createElement("div");
   entry.className = "message tutor";
+  lastTutorEntry = entry;
   const body = document.createElement("div");
   body.className = "body";
   body.innerHTML = renderRuby(reply.segments); // tutor text only via renderRuby
@@ -181,6 +252,18 @@ function addTutorTurn(reply) {
     toggle.textContent = english.hidden ? "Show English" : "Hide English";
   });
   entry.append(body, toggle, english);
+  if (speakableText(reply.text)) {
+    const replay = document.createElement("button");
+    replay.type = "button";
+    replay.className = "replay-btn";
+    replay.textContent = "Replay";
+    replay.disabled = true; // enabled when the audio has arrived
+    replay.addEventListener("click", () => {
+      // stored blob: no new /api/speak call; playEntry catches rejections
+      if (entry.audio) playEntry(entry.audio, currentConversation(state));
+    });
+    entry.append(replay);
+  }
   messagesEl.append(entry);
   scrollDown();
 }

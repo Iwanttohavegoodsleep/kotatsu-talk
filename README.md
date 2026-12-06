@@ -21,7 +21,9 @@ ollama pull qwen3.5:9b   # the default tutor model (6.6 GB)
 uv sync
 
 # VOICEVOX ENGINE (the voice), CPU build: download the linux-cpu-x64 .7z.001
-# file from the GitHub releases page linked above, unpack it, then run:
+# file from the GitHub releases page linked above, unpack it somewhere
+# permanent outside the project (e.g. ~/opt/voicevox_engine; not /tmp, which
+# is wiped on reboot), then run:
 #   ./run --host 127.0.0.1 --port 50021
 # Keep it running while you use the app.
 ```
@@ -52,7 +54,7 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
 | `TUTOR_VOICE_TIMEOUT` | `30` | Seconds to wait for the voice engine |
 
-Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style has an `id`); check that character's terms and credit before switching.
+Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style has an `id`); use your `TUTOR_VOICEVOX_URL` instead of `http://127.0.0.1:50021` if you changed it. Check that character's terms and credit before switching.
 
 ## Credits
 
