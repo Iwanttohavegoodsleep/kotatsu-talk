@@ -8,7 +8,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 - Current plan: `docs/superpowers/plans/2026-12-06-plan-3-review.md` (design: `docs/superpowers/specs/2026-12-06-review-design.md`)
 - Decisions: `docs/decisions/` (e.g. which LLM and why)
 - Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` Ollama client, `config.py` settings, `furigana.py`)
-- Tests: `tests/`. Page: `web/`. Throwaway experiments: `experiments/`
+- Tests: `tests/`. Page: `web/`. Throwaway experiments: `experiments/`. Agent helpers: `scripts/` (e.g. `watch_pr.sh`)
 
 ## Commands
 - Tests: `uv run pytest -v` (always through `uv run`, never bare `python`/`pip`)
@@ -33,7 +33,12 @@ The developer is learning to code with AI: keep explanations plain and short.
 2. Build the task with tests first; tick its plan checkboxes as you go.
 3. Run everything in "Verify" below, then commit, push the branch and open a PR into `master`. Paste the test output into the PR description.
 4. CI must be ✅. The Grok PR bot and Claude review the PR; fix findings on the same branch and push again.
-5. The developer (or the PR bot after its review) merges. Then the branch is deleted.
+5. **Watch your own PR until it is merged or closed; the developer should not have to tell you a review came in.** Right after opening it, run `scripts/watch_pr.sh <N>` in the background. It wakes you on a new comment or review, a CI result, or merge/close. Then:
+   - CI red → fix and push.
+   - New review → fix every must-fix and should-fix on the same branch, run "Verify" again, push, and reply on the PR saying what changed (commit SHA). Log nits in the ledger; fix them only if they're small.
+   - Start the watcher again after every push. Stop only when the PR is merged or closed.
+   - Ask the developer only for what is theirs to decide: scope or trade-offs, a target missed, a feel test.
+6. The developer (or the PR bot after its review) merges. Then the branch is deleted.
 
 ## Verify (before calling a task done)
 - Always: `uv run pytest -v && node --test web/*.test.js`.
