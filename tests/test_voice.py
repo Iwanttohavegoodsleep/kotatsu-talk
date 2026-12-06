@@ -80,8 +80,38 @@ async def test_engine_error_status_non_json():
 async def test_unknown_speaker_422_message_body():
     # The real engine (0.26.2) answers an unknown speaker ID with 422 and a "message" key.
     h = lambda req: httpx.Response(422, json={"message": "指定されたスタイルが見つかりませんでした。"})
-    with pytest.raises(VoiceError, match=r"no voice with speaker ID 2\. Set TUTOR_VOICE"):
+    with pytest.raises(
+        VoiceError,
+        match=r"no voice with speaker ID 2\. Set TUTOR_VOICE to a valid ID "
+        r"\(list them with: curl http://v/speakers\) or remove it to use the default\.",
+    ):
         await client_with(h).speak("はい。", "slow")
+
+
+async def test_audio_query_422_validation_detail_is_generic():
+    # A FastAPI validation error on /audio_query must not be blamed on the speaker ID.
+    h = lambda req: httpx.Response(422, json={"detail": [{"loc": ["query", "text"], "msg": "field required"}]})
+    with pytest.raises(VoiceError) as excinfo:
+        await client_with(h).speak("はい。", "slow")
+    assert "speaker ID" not in str(excinfo.value)
+    assert "Voice engine error" in str(excinfo.value)
+    assert "Restart VOICEVOX and try again." in str(excinfo.value)
+
+
+async def test_422_message_without_style_is_generic():
+    # Only the engine's own スタイル message counts as a speaker problem.
+    h = lambda req: httpx.Response(422, json={"message": "speaker invalid"})
+    with pytest.raises(VoiceError) as excinfo:
+        await client_with(h).speak("はい。", "slow")
+    assert "speaker ID" not in str(excinfo.value)
+
+
+async def test_non_string_detail_falls_back_to_status():
+    h = lambda req: httpx.Response(500, json={"detail": [{"msg": "boom"}]})
+    with pytest.raises(VoiceError) as excinfo:
+        await client_with(h).speak("はい。", "slow")
+    assert "500" in str(excinfo.value)
+    assert "boom" not in str(excinfo.value)
 
 
 async def test_audio_query_200_non_json():

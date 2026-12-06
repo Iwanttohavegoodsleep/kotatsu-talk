@@ -36,25 +36,25 @@ class VoicevoxClient:
             ) from e
 
         if r.status_code != 200:
-            raise VoiceError(self._error_message(path, r))
+            raise VoiceError(self._error_message(r))
         return r
 
-    def _error_message(self, path: str, r: httpx.Response) -> str:
+    def _error_message(self, r: httpx.Response) -> str:
         try:
             body = r.json()
         except ValueError:
             body = None
         if isinstance(body, dict):
-            detail = body.get("detail") or body.get("message")
             message = body.get("message")
-            if r.status_code == 422 and (
-                path == "/audio_query"
-                or (isinstance(message, str) and ("スタイル" in message or "speaker" in message))
-            ):
+            if r.status_code == 422 and isinstance(message, str) and "スタイル" in message:
                 return (
                     f"The voice engine has no voice with speaker ID {self.speaker}. "
-                    "Set TUTOR_VOICE to a valid ID (see README) or remove it to use the default."
+                    f"Set TUTOR_VOICE to a valid ID (list them with: curl {self.base_url}/speakers) "
+                    "or remove it to use the default."
                 )
+            detail = body.get("detail")
+            if not isinstance(detail, str):
+                detail = message if isinstance(message, str) else None
             if detail:
                 return f"Voice engine error: {detail}. Restart VOICEVOX and try again."
         elif body is not None:
