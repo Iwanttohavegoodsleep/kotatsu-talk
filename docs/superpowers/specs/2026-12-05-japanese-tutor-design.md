@@ -90,7 +90,8 @@ handle audio analysis later (v3).
 - **Linux only** for v1.
 - **Developer's machine:** NVIDIA RTX 3050 (8 GB VRAM), 16 GB RAM, Ollama
   already installed, Python 3.14, Node 22. The Standard tier must run well on
-  this machine. Speech-to-text and the LLM share the 8 GB of VRAM.
+  this machine. Hardware split (decided 2026-12-06): the tutor LLM gets the
+  8 GB of VRAM; speech-to-text and TTS run on the CPU (Ryzen 5 5600X).
 - **Licensing:** the project is public on GitHub, so every bundled asset must
   allow redistribution.
   - VOICEVOX voices each have their own terms (usually "credit the voice").
@@ -120,9 +121,9 @@ hardware and leaves room for v3's audio analysis.
 | Piece | Choice | Notes |
 |---|---|---|
 | Backend | Python, local web server | Serves the web page and talks to the models |
-| Speech-to-text | Whisper family, preferably a Japanese-tuned variant (e.g. kotoba-whisper) | Size depends on tier |
-| Tutor LLM | Local model via Ollama | Exact model per tier chosen by the model test (§8 step 1) |
-| Text-to-speech | VOICEVOX engine, running locally | Anime-style Japanese voices. Its per-syllable (mora) timing drives lip sync. |
+| Speech-to-text | ReazonSpeech (k2 zipformer, via sherpa-onnx) **on the CPU** | Chosen 2026-12-06 by a speech spike: ~0.1 s per utterance on the CPU, as accurate as Whisper large-v3-turbo on the developer's beginner voice, keeps learner mistakes (を for に). Fallback: Whisper large-v3-turbo on the GPU (~0.4 s, but squeezes the LLM). Whisper on the CPU (~5 s) is too slow. See `experiments/results/2026-12-06-speech-spike.md`. |
+| Tutor LLM | Local model via Ollama, **on the GPU** | Standard tier on the dev machine: `qwen3.5:9b` (6.4 GB VRAM, thinking off). See `docs/decisions/2026-12-model-choice.md`. |
+| Text-to-speech | VOICEVOX engine, running locally **on the CPU** (~0.3–1 s per reply) | Anime-style Japanese voices. Its per-syllable (mora) timing drives lip sync. |
 | Avatar | three.js + three-vrm in the browser | Loads `.vrm` files |
 | Turn-taking | Hold-to-talk (button or space bar) | Automatic end-of-speech detection is later |
 

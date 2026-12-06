@@ -6,6 +6,10 @@
 
 **Why this plan exists:** After Plan 1 the developer found problems by using the app that no test caught: the tutor added romaji/English in brackets (about 1 in 3 replies, both models), played the learner's role (e.g. the patient instead of the doctor), spoke far above N5, and ended a turn with nothing to answer. The developer chose Shisa V2.1 3B over gemma3:4b for its natural, in-character Japanese, knowing it misreads typed kana and romaji (fine once voice input arrives in Plan 3; Whisper writes kanji). Evidence: Claude's side-by-side runs on 2026-12-06.
 
+**Outcome (2026-12-06, Tasks 8–10 done):** the developer did **not** switch to Shisa. Task 9 had a wrong role marker (fixed in PR #6), and an online search found newer models the Plan 1 shortlist had missed. The Task 10 eval of 5 models with the new prompt picked **Qwen3.5 9B** (`qwen3.5:9b`): see `docs/decisions/2026-12-model-choice.md`. A speech spike the same day showed speech can run on the CPU (ReazonSpeech + VOICEVOX), so the tutor model gets the whole GPU (spec §7). Mentions of Shisa below are the original plan, kept as written.
+
+**Next:** voice. Write the voice design (voice out with VOICEVOX, voice in with ReazonSpeech, spec build steps 3–4), then its plan.
+
 **Order matters:** CI first (so the next PRs get ✅/❌), then the eval (measure *before* changing), then the fixes (re-run the eval to show the change).
 
 **Spec:** `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md`. **Global constraints from Plan 1 still apply** (local only, `127.0.0.1`, no romaji in tutor output or UI, escape everything, plain-English errors).
@@ -88,7 +92,7 @@ Turns the hand-run checks from 2026-12-06 into one repeatable script. It talks t
 
 ---
 
-### Task 10: Switch to Shisa; fix romaji leaks, roles, level and endings
+### Task 10: Switch to Shisa; fix romaji leaks, roles, level and endings *(done: switched to Qwen3.5 9B instead, PR #8)*
 
 **Files:**
 - Create: `src/tutor/cleanup.py`, `tests/test_cleanup.py`

@@ -14,7 +14,8 @@ The developer is learning to code with AI: keep explanations plain and short.
 - Tests: `uv run pytest -v` (always through `uv run`, never bare `python`/`pip`)
 - Add a library: `uv add <name>` (dev-only: `uv add --dev <name>`)
 - Run the app: `uv run japanese-tutor` → http://127.0.0.1:8000 (it never exits; don't run it in a blocking shell)
-- Ollama must be running (`ollama serve`) for the app, not for tests.
+- Ollama must be running (`ollama serve`) with the tutor model pulled (`ollama pull qwen3.5:9b`) for the app, not for tests.
+- Score a model or prompt change: `uv run python experiments/model_check.py [--label NAME] MODEL` (needs Ollama).
 
 ## How we work
 - Do ONE plan task at a time. Stop after its commit and report: files changed, the failing test you saw first, the final test summary, any deviation from the plan and why.
@@ -36,6 +37,11 @@ The developer is learning to code with AI: keep explanations plain and short.
 - Always: `uv run pytest -v && node --test web/*.test.js`.
 - Changed anything in `web/`: run the app and click through what you changed in a real browser, including the failure case (Ollama stopped, slow reply, End while waiting). Say what you checked in the PR.
 - Changed the tutor prompt, the model or reply cleanup: run `uv run python experiments/model_check.py <model>` (needs Ollama) and paste the score table into the PR. A check's pass rate must not drop by more than 15 percentage points without a written reason (single replies are noisy).
+
+## Hardware budget (dev machine: RTX 3050 8 GB, Ryzen 5 5600X)
+- The tutor LLM gets the GPU. Speech-to-text (ReazonSpeech) and text-to-speech (VOICEVOX) run on the CPU. Don't put anything else on the GPU without measuring: Qwen3.5 9B already fills it, and any squeeze moves part of it to the CPU and slows replies.
+- Keep `"think": false` in `llm.py`: thinking models take over a minute per reply, or reply with nothing.
+- Speed target (spec): the tutor starts speaking within ~3 s of the learner letting go of the button.
 
 ## Hard rules (from the spec)
 - Everything local: no paid or cloud APIs; nothing the learner says leaves the computer.
