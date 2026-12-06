@@ -130,7 +130,7 @@ Review: ordering at a ramen shop                    fix 1 of 3
   - a "misheard" fix on a **typed** line is dropped (a typo isn't a mishearing);
   - only reviewable lines (§2 goal 1) are sent to the model, at most the last 20;
   - no Latin letters in Japanese fields, reusing the existing romaji cleanup and checks.
-  - romaji in the English `why` is turned into kana (added in Task 3, when the scored check found romaji in reasons): a quoted romaji phrase ('masu', 'koohii o kudasai') becomes kana; an unquoted romaji word becomes kana when it spells part of the fix or ends like a verb (masu, desu…); a romaji reading in brackets after Japanese is removed. Kana taken from the fix keep its spelling (コーヒー, not こおひい). Common English words that happen to spell romaji ("use", "fun") are left alone.
+  - romaji in the English `why` is turned into kana (added in Task 3, when the scored check found romaji in reasons): a quoted romaji phrase becomes kana only when it spells part of the fix ('koohii o kudasai' → 'コーヒーをください'), is a lone particle ('wa' → 'は') or a grammar ending ('masu' → 'ます'); other quoted words are never guessed into kana, since a guess can be wrong Japanese ('Kyoto' → きょと); an unquoted romaji word becomes kana when it spells part of the fix or ends like a verb (masu, desu…); a romaji reading in brackets after Japanese is removed. Kana taken from the fix keep its spelling (コーヒー, not こおひい). Common English words that happen to spell romaji ("use", "fun") are left alone.
 - **Prompt:** a new review prompt in `prompts.py`:
   - review only the learner's Japanese lines;
   - list only clear problems, and leave a line out when unsure;

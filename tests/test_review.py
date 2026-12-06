@@ -321,11 +321,19 @@ def test_why_romaji_matches_katakana_in_the_fix():
     assert out.fixes[0].why == "Say 'コーヒーをください' without です."
 
 
-def test_why_quoted_romaji_becomes_kana_even_if_not_in_the_fix():
+def test_why_quoted_grammar_ending_and_particles_become_kana_even_if_not_in_the_fix():
     lines = [Line("", "すしをたべるました。", True)]
-    why = "Just add 'た' and 'masu' becomes 'ました'. Use 'kinou' for yesterday, not 'fun'. Not 'wa' or 'o'."
+    why = "Just add 'た' and 'masu' becomes 'ました'. Not 'fun'. Not 'wa' or 'o'."
     out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしをたべました。", why)]), lines, "N5")
-    assert out.fixes[0].why == "Just add 'た' and 'ます' becomes 'ました'. Use 'きのう' for yesterday, not 'fun'. Not 'は' or 'を'."
+    assert out.fixes[0].why == "Just add 'た' and 'ます' becomes 'ました'. Not 'fun'. Not 'は' or 'を'."
+
+
+def test_why_quoted_words_not_in_the_fix_are_never_guessed_into_kana():
+    # Guessed kana can be wrong Japanese ('Kyoto' → きょと, 'no one' → のおね); romaji left is milder.
+    lines = [Line("", "あした、きょうとへいきました。", True)]
+    why = "Don't say 'no one'. Use 'see you' only when leaving. Use 'kinou' for yesterday. You go to 'Kyoto'."
+    out = apply_rules(_raw([_fix("wrong", "あした、きょうとへいきました。", "あした、きょうとへいきます。", why)]), lines, "N5")
+    assert out.fixes[0].why == why
 
 
 def test_why_unquoted_grammar_ending_becomes_kana():

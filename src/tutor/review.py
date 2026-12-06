@@ -220,13 +220,20 @@ def _from_fix(kana: str, japanese: str) -> str | None:
 
 
 def _quoted_phrase(m: re.Match, japanese: str) -> str:
+    """A quoted romaji phrase becomes kana only when it is sure: it spells part of the fix, or
+    it is a lone particle ('wa' → は) or a grammar ending ('masu' → ます). Anything else is left
+    as it is: guessed kana can be wrong Japanese ('Kyoto' → きょと, 'no one' → のおね)."""
     q1, phrase, q2 = m.groups()
     words = phrase.split()
     kanas = [_PARTICLES.get(w.lower()) or romaji_to_kana(w) for w in words]
-    if any(k is None for k in kanas) or (len(words) == 1 and words[0].lower() in ENGLISH_LOOKALIKES - _PARTICLES.keys()):
+    if any(k is None for k in kanas):
         return m.group(0)
     kana = "".join(kanas)
-    return f"{q1}{_from_fix(kana, japanese) or kana}{q2}"
+    if in_fix := _from_fix(kana, japanese):
+        return f"{q1}{in_fix}{q2}"
+    if len(words) == 1 and (words[0].lower() in _PARTICLES or _GRAMMAR_ENDING.fullmatch(words[0])):
+        return f"{q1}{kana}{q2}"
+    return m.group(0)
 
 
 def _clean_why(why: str, japanese: str) -> str:
