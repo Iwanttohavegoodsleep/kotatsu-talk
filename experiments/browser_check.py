@@ -255,14 +255,23 @@ with sync_playwright() as p:
         page.unroute(f"**/api/{api}")
     page.fill("#message-input", "")
 
-    # Slow reply, End while waiting: nothing from the old conversation appears after a new Start
+    # Slow reply, End while waiting: the old reply really arrives late (the fake ignores
+    # End's abort and holds the answer 4 s), after a new Start. The page must drop it:
+    # exactly one tutor bubble (the new opening line), no "…" placeholder left.
     page.evaluate("""() => { window.__origFetch = window.fetch; window.fetch = async (u, o) => {
-        if (String(u).includes('/api/chat')) await new Promise(r => setTimeout(r, 4000));
-        return window.__origFetch(u, o); }; }""")
+        if (!String(u).includes('/api/chat')) return window.__origFetch(u, o);
+        const res = await window.__origFetch(u, { ...o, signal: undefined });
+        const body = await res.text();
+        await new Promise(r => setTimeout(r, 4000));
+        return new Response(body, { status: res.status, headers: res.headers }); }; }""")
     page.fill("#message-input", "おそいです"); page.keyboard.press("Enter"); page.wait_for_timeout(800)
-    page.click("#end-btn"); page.click("#start-btn"); page.wait_for_timeout(9000)
-    old_shown = "おそいです" in msgs() or page.locator(".message.learner").count() > 0
-    check("slow reply + End while waiting → nothing old after a new Start", not old_shown and page.locator(".message.tutor").count() >= 1)
+    page.click("#end-btn"); page.click("#start-btn")
+    page.wait_for_timeout(15000)  # both the old reply and the new opening line have arrived by now
+    tutor = page.locator(".message.tutor")
+    texts = [tutor.nth(i).inner_text() for i in range(tutor.count())]
+    ok = len(texts) == 1 and not texts[0].startswith("…") and page.locator(".message.learner").count() == 0
+    check("slow reply + End while waiting → only the new opening line after a new Start", ok,
+          f"tutor bubbles: {len(texts)}")
     page.evaluate("() => { window.fetch = window.__origFetch; }")
     page.click("#end-btn")
 
