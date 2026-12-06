@@ -1,5 +1,5 @@
 import { renderRuby } from "./ruby.js";
-import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText } from "./speech.js";
+import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText, playbackErrorMessage } from "./speech.js";
 import { createPlayer } from "./player.js";
 import {
   createChatState,
@@ -121,11 +121,14 @@ async function requestReply(userText) {
   }
 }
 
-// Speaks a tutor reply. The blob is stored on the reply entry so Replay can
-// re-play it without another /api/speak call. A reply from an old conversation
-// (isStale) is never spoken.
+// Speaks a tutor reply. The blob is stored on the reply entry captured when
+// the request started, so Replay can re-play it without another /api/speak
+// call — even if a newer reply has appeared since. Only the newest reply is
+// auto-played. A reply from an old conversation (isStale) is never spoken.
 async function speakReply(text, conversationId) {
   if (!text) return;
+  const entry = lastTutorEntry; // the bubble this audio belongs to, fixed now
+  let blob;
   try {
     const res = await fetch("/api/speak", {
       method: "POST",
@@ -137,17 +140,31 @@ async function speakReply(text, conversationId) {
       addError(await errorDetail(res));
       return;
     }
-    const blob = await res.blob();
-    if (isStale(state, conversationId)) return; // old conversation: drop silently
-    if (lastTutorEntry) {
-      lastTutorEntry.audio = blob;
-      const replay = lastTutorEntry.querySelector(".replay-btn");
-      if (replay) replay.disabled = false;
-    }
-    await player.play(blob); // play stops any audio already playing
+    blob = await res.blob();
   } catch (err) {
     if (isStale(state, conversationId)) return;
     addError("Could not reach the server. Is it running?");
+    return;
+  }
+  if (isStale(state, conversationId)) return; // old conversation: drop silently
+  if (entry) {
+    entry.audio = blob;
+    const replay = entry.querySelector(".replay-btn");
+    if (replay) replay.disabled = false;
+  }
+  if (entry === lastTutorEntry) await playEntry(blob, conversationId); // play stops any audio already playing
+}
+
+// Plays a blob and reports playback failures plainly. AbortError (interrupted
+// by stop()/a newer play) stays silent; only a current conversation shows an
+// error, and Replay stays available on the entry either way.
+async function playEntry(blob, conversationId) {
+  try {
+    await player.play(blob);
+  } catch (err) {
+    if (isStale(state, conversationId)) return;
+    const message = playbackErrorMessage(err);
+    if (message !== null) addError(message);
   }
 }
 
@@ -242,7 +259,8 @@ function addTutorTurn(reply) {
     replay.textContent = "Replay";
     replay.disabled = true; // enabled when the audio has arrived
     replay.addEventListener("click", () => {
-      if (entry.audio) player.play(entry.audio); // stored blob: no new /api/speak call
+      // stored blob: no new /api/speak call; playEntry catches rejections
+      if (entry.audio) playEntry(entry.audio, currentConversation(state));
     });
     entry.append(replay);
   }

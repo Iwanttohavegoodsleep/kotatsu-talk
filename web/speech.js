@@ -23,3 +23,13 @@ export function speakableText(text) {
     .replace(/\s+([。！？!?.,、])/g, "$1")
     .trim();
 }
+
+// Maps an audio.play() rejection to the message the learner should see, or
+// null to stay silent (AbortError: playback was interrupted on purpose).
+export function playbackErrorMessage(err) {
+  if (err && err.name === "AbortError") return null;
+  if (err && err.name === "NotAllowedError") {
+    return "The browser blocked the voice from playing. Press Replay to hear it.";
+  }
+  return "The voice couldn't play. Press Replay to try again.";
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText } from "./speech.js";
+import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText, playbackErrorMessage } from "./speech.js";
 
 test("defaultSpeed is slow at N5/N4 and normal at N3-N1", () => {
   assert.equal(defaultSpeed("N5"), "slow");
@@ -55,5 +55,27 @@ test("speakableText keeps katakana names in a Japanese sentence", () => {
   assert.equal(
     speakableText("わたしは アンナです。よろしく！"),
     "わたしは アンナです。よろしく！",
+  );
+});
+
+test("playbackErrorMessage: AbortError is silent (playback interrupted on purpose)", () => {
+  assert.equal(playbackErrorMessage({ name: "AbortError" }), null);
+});
+
+test("playbackErrorMessage: NotAllowedError tells the learner to press Replay", () => {
+  assert.equal(
+    playbackErrorMessage({ name: "NotAllowedError" }),
+    "The browser blocked the voice from playing. Press Replay to hear it.",
+  );
+});
+
+test("playbackErrorMessage: any other error gets the generic Replay hint", () => {
+  assert.equal(
+    playbackErrorMessage({ name: "NotSupportedError" }),
+    "The voice couldn't play. Press Replay to try again.",
+  );
+  assert.equal(
+    playbackErrorMessage(new Error("boom")),
+    "The voice couldn't play. Press Replay to try again.",
   );
 });
