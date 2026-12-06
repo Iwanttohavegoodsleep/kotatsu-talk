@@ -38,6 +38,7 @@ async def until_disconnected(
 MAX_LINES = 20
 MAX_CHARS = 150
 MAX_PHRASES = 3
+BEGINNER_LEVELS = ("N5", "N4")
 
 _HAS_JAPANESE = re.compile(r"[぀-ヿ一-鿿]")  # hiragana, katakana, kanji
 _HAS_LOWERCASE_LATIN = re.compile(r"[a-zａ-ｚ]")  # romaji or English; capitals are fine
@@ -45,7 +46,7 @@ _MATCH_STRIP = re.compile(r"[。、！？!?.,…　\s]")  # spaces and punctuati
 
 
 def fix_limit(level: Level) -> int:
-    return 3 if level in ("N5", "N4") else 5
+    return 3 if level in BEGINNER_LEVELS else 5
 
 
 def is_reviewable(text: str) -> bool:
@@ -126,6 +127,142 @@ def match_line(said: str, lines: list[Line]) -> Line | None:
     return None
 
 
+# --- romaji in "why" -------------------------------------------------------
+# The reason is English, so it can't be filtered like Japanese text. Instead:
+# - a quoted romaji phrase ('masu', 'koohii o kudasai') becomes kana;
+# - an unquoted romaji word becomes kana when it spells a piece of the fix's own Japanese
+#   or ends like a verb (masu, mashita, desu...);
+# - a bracketed romaji reading after a word is removed.
+# Kana taken from the fix keeps the fix's spelling (katakana, ー).
+
+_KANA = {
+    "a": "あ", "i": "い", "u": "う", "e": "え", "o": "お",
+    "ka": "か", "ki": "き", "ku": "く", "ke": "け", "ko": "こ",
+    "ga": "が", "gi": "ぎ", "gu": "ぐ", "ge": "げ", "go": "ご",
+    "sa": "さ", "shi": "し", "si": "し", "su": "す", "se": "せ", "so": "そ",
+    "za": "ざ", "ji": "じ", "zi": "じ", "zu": "ず", "ze": "ぜ", "zo": "ぞ",
+    "ta": "た", "chi": "ち", "ti": "ち", "tsu": "つ", "tu": "つ", "te": "て", "to": "と",
+    "da": "だ", "de": "で", "do": "ど",
+    "na": "な", "ni": "に", "nu": "ぬ", "ne": "ね", "no": "の",
+    "ha": "は", "hi": "ひ", "fu": "ふ", "hu": "ふ", "he": "へ", "ho": "ほ",
+    "ba": "ば", "bi": "び", "bu": "ぶ", "be": "べ", "bo": "ぼ",
+    "pa": "ぱ", "pi": "ぴ", "pu": "ぷ", "pe": "ぺ", "po": "ぽ",
+    "ma": "ま", "mi": "み", "mu": "む", "me": "め", "mo": "も",
+    "ya": "や", "yu": "ゆ", "yo": "よ",
+    "ra": "ら", "ri": "り", "ru": "る", "re": "れ", "ro": "ろ",
+    "wa": "わ", "wo": "を",
+    "sha": "しゃ", "shu": "しゅ", "sho": "しょ", "cha": "ちゃ", "chu": "ちゅ", "cho": "ちょ",
+    "ja": "じゃ", "ju": "じゅ", "jo": "じょ",
+}
+for _c, _k in [("k", "き"), ("g", "ぎ"), ("n", "に"), ("h", "ひ"), ("b", "び"), ("p", "ぴ"), ("m", "み"), ("r", "り")]:
+    _KANA[_c + "ya"], _KANA[_c + "yu"], _KANA[_c + "yo"] = _k + "ゃ", _k + "ゅ", _k + "ょ"
+_VOWEL_OF = {k[-1]: "あいうえお"["aiueo".index(r[-1])] for r, k in _KANA.items()}  # か→あ, ゃ→あ: for ー
+_PARTICLES = {"o": "を", "wa": "は", "e": "へ"}  # particles, when quoted: 'wa' → は
+
+# English words that are also spelled like romaji: never treated as romaji. Shared with
+# experiments/review_check.py, which counts romaji left in reasons.
+ENGLISH_LOOKALIKES = frozenset({
+    "change", "kanji",
+    "fun", "use", "are", "one", "some", "made", "more", "here", "take", "make", "name", "time",
+    "same", "home", "sure", "game", "see", "nine", "note", "tone", "done", "gone", "none", "hope",
+    "rose", "wake", "bone", "base", "page", "rate", "to", "no", "so", "go", "do", "be", "me", "he",
+    "a", "i", "o", "on", "in", "an", "mine", "tame", "tense", "japanese", "noun", "mean", "seen",
+    "ten", "men", "hen", "den", "pen", "sun", "run", "gun", "nun", "bun", "tune", "zone", "hike",
+    "bike", "mike", "pine", "tire", "hire", "sire", "mere", "ate", "date", "gate", "hate", "kate",
+    "mate", "dose", "nose", "pose", "hose", "rode", "mode", "node", "bode", "robe", "tube", "mute",
+    "rude", "nude", "puma", "sauna", "mango", "banana", "tomato", "potato", "piano", "menu", "data",
+    "idea", "area", "agenda", "panda", "soda", "tuna", "zero", "hero", "too", "you", "into", "onto",
+    "nature", "future", "minute", "inside", "beside", "rope", "dope", "nope", "pope",
+})
+
+_LATIN_WORD = re.compile(r"(\(\s*)?(['\"‘“]?)\b([A-Za-z]+)\b(['\"’”]?)(\s*\))?")
+_QUOTED_LATIN = re.compile(r"(['\"‘“])([A-Za-z]+(?: [A-Za-z]+)*)(['\"’”])")
+_GRAMMAR_ENDING = re.compile(r"(masu|mashita|masen|mashou|desu|deshita|kudasai)$", re.IGNORECASE)
+
+
+def romaji_to_kana(word: str) -> str | None:
+    """Hiragana for a romaji word, or None if it isn't spelled like romaji."""
+    w, out, i = word.lower(), "", 0
+    while i < len(w):
+        if i + 1 < len(w) and w[i] == w[i + 1] and w[i] not in "aiueon":
+            out, i = out + "っ", i + 1  # double consonant: small tsu
+            continue
+        for size in (3, 2, 1):
+            if w[i:i + size] in _KANA:
+                out, i = out + _KANA[w[i:i + size]], i + size
+                break
+        else:
+            if w[i] == "n":
+                out, i = out + "ん", i + 1
+            else:
+                return None
+    return out
+
+
+def hiragana(text: str) -> str:
+    """Katakana turned into hiragana; everything else kept."""
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text)
+
+
+def _spelled(text: str) -> str:
+    """Hiragana with ー written as its vowel (コーヒー → こおひい), as romaji spells it.
+    One character in, one out, so positions match the original text."""
+    out = ""
+    for c in hiragana(text):
+        out += _VOWEL_OF.get(out[-1:], "ー") if c == "ー" else c
+    return out
+
+
+def _from_fix(kana: str, japanese: str) -> str | None:
+    """The fix's own spelling of these kana (e.g. katakana), or None if the fix doesn't contain them."""
+    at = _spelled(japanese).find(kana)
+    return japanese[at:at + len(kana)] if at >= 0 else None
+
+
+def _quoted_phrase(m: re.Match, japanese: str) -> str:
+    """A quoted romaji phrase becomes kana only when it is sure: it spells part of the fix, or
+    it is a lone particle ('wa' → は) or a grammar ending ('masu' → ます). Anything else is left
+    as it is: guessed kana can be wrong Japanese ('Kyoto' → きょと, 'no one' → のおね)."""
+    q1, phrase, q2 = m.groups()
+    words = phrase.split()
+    kanas = [_PARTICLES.get(w.lower()) or romaji_to_kana(w) for w in words]
+    if any(k is None for k in kanas):
+        return m.group(0)
+    kana = "".join(kanas)
+    if in_fix := _from_fix(kana, japanese):
+        return f"{q1}{in_fix}{q2}"
+    if len(words) == 1 and (words[0].lower() in _PARTICLES or _GRAMMAR_ENDING.fullmatch(words[0])):
+        return f"{q1}{kana}{q2}"
+    return m.group(0)
+
+
+def _clean_why(why: str, japanese: str) -> str:
+    why = _QUOTED_LATIN.sub(lambda m: _quoted_phrase(m, japanese), why)
+
+    def swap(m: re.Match) -> str:
+        bracket, q1, word, q2, close = m.groups()
+        kana = romaji_to_kana(word)
+        if not kana or word.lower() in ENGLISH_LOOKALIKES:
+            return m.group(0)
+        before = why[:m.start()].rstrip()
+        if bracket and close and len(word) >= 3 and before and _HAS_JAPANESE.match(before[-1]):
+            return ""  # "来ました (kimasu)": a romaji reading in brackets right after Japanese
+        in_fix = _from_fix(kana, japanese)
+        if len(word) < 3 or not (in_fix or _GRAMMAR_ENDING.search(word)):
+            return m.group(0)
+        if bracket and close:
+            return ""  # a romaji reading in brackets after the word: drop it
+        return f"{bracket or ''}{q1}{in_fix or kana}{q2}{close or ''}"
+
+    cleaned = _LATIN_WORD.sub(swap, why)
+    return re.sub(r"\s+([.,!?])", r"\1", re.sub(r"  +", " ", cleaned)).strip()
+
+
+def _reading(text: str) -> str:
+    """The text with kanji replaced by their furigana, so romaji can match it."""
+    return "".join(seg.reading or seg.text for seg in to_segments(text))
+
+
 def _clean_japanese(text: str) -> str:
     return strip_romaji_asides(text).strip()
 
@@ -155,13 +292,15 @@ def apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse:
             continue
         if kind == "misheard" and not line.spoken:
             continue
+        if kind == "awkward" and level in BEGINNER_LEVELS:
+            continue  # beginners get grammar fixes only (scored check: "awkward" was mostly false)
         seen.add(id(line))
         fixes.append(
             Fix(
                 kind=kind,
                 said=line.text,
                 better=TutorReply(text=better, segments=to_segments(better)),
-                why=why,
+                why=_clean_why(why, line.text + better + _reading(better)),
             )
         )
 

@@ -81,12 +81,13 @@ Below is the transcript. Only the numbered "Learner" lines are the learner's own
 
 Rules:
 - Review only the numbered learner lines.
-- List only clear problems. When unsure, leave the line out: a simple line can still be correct.
+- Most learner lines are correct. A fix is only for a real mistake: wrong grammar, a wrong particle, a wrong verb form, or a word that does not fit. When unsure, leave the line out. An empty "fixes" list is a good answer.
+- These are NOT mistakes, so never fix them: writing a word in kana instead of kanji (the lines come from speech recognition), a short or simple answer, a statement that answers a question, and one correct way of saying something instead of another correct way. For example, never change いぬ to 犬 (same word, different spelling), and never swap one polite phrasing for another that is just as polite (〜てもいいですか and 〜てもかまいませんか are both fine).
 - Give at most {max_fixes} fixes, the most useful first.
 - In each fix, "said" is copied exactly from one of the learner lines.
 - "better" is natural Japanese at level {level}, with no romaji.
-- "why" is one or two short plain-English sentences for a learner at level {level}. When it names a Japanese word or particle, write it in kana (に, は), never in romaji.
-- Use kind "wrong" for a grammar, particle, conjugation or word-choice mistake, "awkward" when the line is understandable but not what a Japanese speaker would say, and "misheard" when the line looks like a speech-recognition slip, such as a nonsense word close to a real one.
+- "why" is always written in English: one or two short plain sentences for a learner at level {level}. When it names a Japanese word or particle, write it in kana (に, は). Never write romaji, not even in brackets after a word.
+- Use kind "wrong" for a grammar, particle, conjugation or word-choice mistake, "awkward" when the line is understandable but not what a Japanese speaker would say, and "misheard" when the line contains a word that is not a real Japanese word but sounds close to one: that is a speech-recognition slip, so use "misheard", never "wrong", for it.
 - Also give {phrases}.
 
 Return JSON only, in this shape: {{"fixes": [{{"kind", "said", "better", "why"}}], "phrases": [{{"text", "english"}}]}}."""

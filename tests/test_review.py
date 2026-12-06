@@ -131,7 +131,7 @@ def test_apply_rules_misheard_only_on_spoken_lines():
 def test_apply_rules_keeps_only_first_fix_per_line():
     raw = _raw([
         _fix("wrong", L1.text, "ラーメンを一つください"),
-        _fix("awkward", "ラーメンを 一つください。", "ラーメンを一杯ください"),
+        _fix("wrong", "ラーメンを 一つください。", "ラーメンを一杯ください"),
     ])
     resp = apply_rules(raw, LINES, "N5")
     assert len(resp.fixes) == 1
@@ -218,7 +218,7 @@ def test_fix_on_a_long_line_matches_the_cut_text_the_model_saw():
     long_line = "きのうはともだちといっしょにえきのちかくのレストランでばんごはんをたべました" * 5
     lines = [Line("", long_line, True)]
     shown = long_line[:MAX_CHARS]  # what format_transcript shows the model
-    out = apply_rules(_raw([_fix("awkward", shown, "きのう、ともだちとばんごはんをたべました。")]), lines, "N5")
+    out = apply_rules(_raw([_fix("wrong", shown, "きのう、ともだちとばんごはんをたべました。")]), lines, "N5")
     assert len(out.fixes) == 1 and out.fixes[0].said == long_line
 
 
@@ -281,3 +281,94 @@ async def test_until_disconnected_returns_as_soon_as_work_finishes():
     t = time.perf_counter()
     assert await until_disconnected(quick(), never, poll_s=5) == "done"
     assert time.perf_counter() - t < 0.5  # doesn't wait for the next poll
+
+
+def test_romaji_to_kana():
+    from tutor.review import romaji_to_kana
+    assert romaji_to_kana("tabemashita") == "たべました"
+    assert romaji_to_kana("tanoshii") == "たのしい"
+    assert romaji_to_kana("kitte") == "きって"
+    assert romaji_to_kana("konnichiwa") == "こんにちわ"
+    assert romaji_to_kana("chotto") == "ちょっと"
+    assert romaji_to_kana("live") is None  # not romaji-shaped
+
+
+def test_why_romaji_becomes_kana_when_it_names_a_word_in_the_fix():
+    lines = [Line("", "すしをたべるました。", True)]
+    why = "The verb 'taberu' becomes 'tabemashita' in the past. Do not add 'mashita' to たべる."
+    out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしをたべました。", why)]), lines, "N5")
+    assert out.fixes[0].why == "The verb 'たべる' becomes 'たべました' in the past. Do not add 'ました' to たべる."
+
+
+def test_why_bracketed_romaji_reading_is_removed_and_english_is_kept():
+    lines = [Line("", "にほんはとてもたのぬいです。", True)]
+    why = "The word for 'fun' is たのしい (tanoshii). Use 'desu' at the end."
+    out = apply_rules(_raw([_fix("wrong", "にほんはとてもたのぬいです。", "にほんはとてもたのしいです。", why)]), lines, "N5")
+    assert out.fixes[0].why == "The word for 'fun' is たのしい. Use 'です' at the end."
+
+
+def test_why_english_that_looks_like_romaji_is_kept():
+    lines = [Line("", "えきはどこにいますか。", True)]
+    why = "Use です for places; います is for people and animals. Take time to name the place."
+    out = apply_rules(_raw([_fix("wrong", "えきはどこにいますか。", "えきはどこですか。", why)]), lines, "N5")
+    assert out.fixes[0].why == why
+
+
+def test_why_romaji_matches_katakana_in_the_fix():
+    lines = [Line("", "コーヒーをくださいです。", True)]
+    why = "Say 'koohii o kudasai' without です."
+    out = apply_rules(_raw([_fix("wrong", "コーヒーをくださいです。", "コーヒーをください。", why)]), lines, "N5")
+    assert out.fixes[0].why == "Say 'コーヒーをください' without です."
+
+
+def test_why_quoted_grammar_ending_and_particles_become_kana_even_if_not_in_the_fix():
+    lines = [Line("", "すしをたべるました。", True)]
+    why = "Just add 'た' and 'masu' becomes 'ました'. Not 'fun'. Not 'wa' or 'o'."
+    out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしをたべました。", why)]), lines, "N5")
+    assert out.fixes[0].why == "Just add 'た' and 'ます' becomes 'ました'. Not 'fun'. Not 'は' or 'を'."
+
+
+def test_why_quoted_words_not_in_the_fix_are_never_guessed_into_kana():
+    # Guessed kana can be wrong Japanese ('Kyoto' → きょと, 'no one' → のおね); romaji left is milder.
+    lines = [Line("", "あした、きょうとへいきました。", True)]
+    why = "Don't say 'no one'. Use 'see you' only when leaving. Use 'kinou' for yesterday. You go to 'Kyoto'."
+    out = apply_rules(_raw([_fix("wrong", "あした、きょうとへいきました。", "あした、きょうとへいきます。", why)]), lines, "N5")
+    assert out.fixes[0].why == why
+
+
+def test_why_unquoted_grammar_ending_becomes_kana():
+    lines = [Line("", "すしをたべるました。", True)]
+    why = "Add masu to the stem, then change masu to mashita for the past."
+    out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしをたべました。", why)]), lines, "N5")
+    assert out.fixes[0].why == "Add ます to the stem, then change ます to ました for the past."
+
+
+def test_why_bracketed_romaji_after_japanese_is_dropped_even_if_not_in_the_fix():
+    lines = [Line("", "アメリカからきました。", True)]
+    out = apply_rules(_raw([_fix("wrong", "アメリカからきました。", "アメリカから来ました。", "Use 来ました (kimasu) here. たのしい (fun) is fine.")]), lines, "N5")
+    assert out.fixes[0].why == "Use 来ました here. たのしい (fun) is fine."
+
+
+def test_why_short_bracketed_romaji_after_japanese_is_dropped():
+    lines = [Line("", "えきはどこにいますか。", True)]
+    why = "A station is a place, so use あります (aru). たのしい (fun) is fine."
+    out = apply_rules(_raw([_fix("wrong", "えきはどこにいますか。", "えきはどこですか。", why)]), lines, "N5")
+    assert out.fixes[0].why == "A station is a place, so use あります. たのしい (fun) is fine."
+
+
+def test_why_romaji_matches_the_reading_of_kanji_in_better():
+    lines = [Line("", "すしをたべるました。", True)]
+    why = "The past tense is 'tabemashita'."
+    out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしを食べました。", why)]), lines, "N5")
+    assert out.fixes[0].why == "The past tense is 'たべました'."
+
+
+def test_beginners_get_grammar_fixes_only():
+    # Developer's decision 2026-12-06 after the scored check: "awkward" caused most false corrections.
+    lines = [Line("", "アイスでおねがいします。", True), Line("", "すしをたべるました。", True)]
+    raw = _raw([_fix("awkward", "アイスでおねがいします。", "アイスをください。"),
+                _fix("wrong", "すしをたべるました。", "すしをたべました。")])
+    for level in ("N5", "N4"):
+        assert [f.kind for f in apply_rules(raw, lines, level).fixes] == ["wrong"]
+    for level in ("N3", "N2", "N1"):
+        assert [f.kind for f in apply_rules(raw, lines, level).fixes] == ["awkward", "wrong"]

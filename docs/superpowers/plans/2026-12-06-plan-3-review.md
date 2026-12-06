@@ -127,20 +127,24 @@
 - Consumes: the running logic from Tasks 1–2, called in-process: `select_lines`, `format_transcript`, `build_review_prompt`, `OllamaClient.chat_json`, `apply_rules`. It talks to the real Ollama, like `experiments/model_check.py`.
 - Produces: `uv run python experiments/review_check.py [--label NAME] [--reps N] [MODEL]` (default model from settings, `--reps 3`). It writes the results file and prints the score table.
 
-- [ ] **Step 1: Write the cases** in the script: **8 short N5 conversations** (3–6 learner lines each, with tutor lines in between). Each learner line is tagged `correct`, `planted` or `misheard`.
+- [x] **Step 1: Write the cases** in the script: **8 short N5 conversations** (3–6 learner lines each, with tutor lines in between). Each learner line is tagged `correct`, `planted` or `misheard`.
   - Planted mistakes, at least one each: wrong particle (を/に, は/が), conjugation (たべるました), です after ください, wrong word.
   - At least 12 `correct` lines, including simple ones (はい、そうです。, すしがすきです。).
   - One `misheard` line marked `spoken`, with a nonsense word close to a real one.
   - One conversation with no mistakes.
-- [ ] **Step 2: Score**, per run and summed over `--reps`:
+- [x] **Step 2: Score**, per run and summed over `--reps`:
   - **false corrections** = correct lines given a wrong/awkward fix, as a fraction of correct lines;
-  - **planted found** = planted lines with any fix;
+  - **planted found** = planted lines with a *right* fix (each planted line has a pattern the fix must match); a fix that teaches something else counts as a wrong fix, not as found;
   - **misheard handled** = the misheard line labelled misheard, or not flagged at all;
   - **no-mistake conversation** = zero fixes;
   - also: romaji in any Japanese field, `why` over 200 characters, and seconds per review (median and slowest).
-- [ ] **Step 3: Run** `uv run python experiments/review_check.py --label baseline`. Targets (spec §6): **false corrections ≤ 10%**, **planted found ≥ 50%**.
-- [ ] **Step 4: If a target is missed,** tune only `build_review_prompt` wording (keep `--label` per try) and re-run. If the targets are still missed after 3 tries, **stop**: commit the results and report the numbers to the developer in the PR. Approach B is not built without the developer's go-ahead.
-- [ ] **Step 5: Commit** the script, `.gitignore` and results. Paste the final table into the PR. Commit `experiment: scored review check`.
+  - sets: tuning set (used to tune the prompt), second set (looked at when choosing the beginner rule, so not independent), held-out set (written after that rule, never used for a decision).
+  - romaji in `why` is cleaned into kana by `apply_rules` (spec §5); the check counts what is left with a broader detector than the cleanup uses.
+- [x] **Step 3: Run** `uv run python experiments/review_check.py --label baseline`. Targets (spec §6): **false corrections ≤ 10%**, **planted found ≥ 50%**.
+- [x] **Step 4: If a target is missed,** tune only `build_review_prompt` wording (keep `--label` per try) and re-run. If the targets are still missed after 3 tries, **stop**: commit the results and report the numbers to the developer in the PR. Approach B is not built without the developer's go-ahead.
+- [x] **Step 5: Commit** the script, `.gitignore` and results. Paste the final table into the PR. Commit `experiment: scored review check`.
+
+> **Outcome:** targets missed within noise after 3 tries; the developer chose "grammar only for N5–N4" (`apply_rules` drops `awkward` there). Final (honest scoring, found = right fix): tuning 0% / 60%, second set 4% / 33%, new held-out set 0% / 56%. Task 4: an N5–N4 review never shows an Awkward fix.
 
 ### Task 4: Review view in the page
 
