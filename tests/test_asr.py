@@ -81,3 +81,22 @@ def test_read_wav_rejects_odd_byte_data_chunk():
     with pytest.raises(AudioError) as e:
         read_wav(wav_bytes(1.0)[:1001])
     assert str(e.value) == FORMAT_MSG
+
+
+def test_is_silent():
+    from tutor.asr import is_silent
+
+    assert is_silent(np.zeros(16000, dtype=np.float32))
+    assert is_silent(np.full(16000, 0.001, dtype=np.float32))  # faint hiss
+    assert not is_silent(read_wav(wav_bytes(0.5)))  # a 440 Hz tone at speech level
+
+
+def test_clean_transcript_drops_lone_fillers():
+    # On silence or noise the model makes up a filler ("え"); that is not a turn.
+    from tutor.asr import clean_transcript
+
+    for filler in ("え", "えー", "あ", "あー", "ん", "んー", " え。 ", "えっ"):
+        assert clean_transcript(filler) == "", filler
+    assert clean_transcript(" 雨が降っています ") == "雨が降っています"
+    assert clean_transcript("ええ、そうです") == "ええ、そうです"
+    assert clean_transcript("うん") == "うん"  # a real answer, kept

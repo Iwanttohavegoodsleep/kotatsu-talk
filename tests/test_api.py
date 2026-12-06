@@ -1,4 +1,5 @@
 import io
+import math
 import wave
 
 import pytest
@@ -64,7 +65,9 @@ def wav_bytes(seconds):
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(16000)
-        w.writeframes(b"\x00\x00" * int(seconds * 16000))
+        # A quiet 440 Hz tone, not silence: silent recordings never reach the recognizer.
+        n = int(seconds * 16000)
+        w.writeframes(b"".join(int(3000 * math.sin(2 * math.pi * 440 * i / 16000)).to_bytes(2, "little", signed=True) for i in range(n)))
     return buf.getvalue()
 
 
@@ -171,6 +174,24 @@ def test_transcribe_strips_and_allows_empty():
     assert r.json() == {"text": ""}
 
 
+def test_transcribe_silence_skips_the_model():
+    fake = FakeRecognizer("え")
+    silent = io.BytesIO()
+    with wave.open(silent, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x00" * 16000)
+    r = post_wav(make_recognizer(fake), silent.getvalue())
+    assert r.json() == {"text": ""}
+    assert fake.lengths == []  # recognizer never called on silence
+
+
+def test_transcribe_drops_a_lone_filler():
+    r = post_wav(make_recognizer(FakeRecognizer("え")), wav_bytes(1.0))
+    assert r.json() == {"text": ""}
+
+
 def test_transcribe_bad_audio_is_422():
     r = post_wav(make_recognizer(FakeRecognizer()), b"not a wav")
     assert r.status_code == 422
@@ -197,3 +218,13 @@ def test_transcribe_model_missing_is_503():
     r = post_wav(TestClient(app), wav_bytes(0.5))
     assert r.status_code == 503
     assert r.json()["detail"] == "The speech model isn't downloaded yet. Run: uv run japanese-tutor-models"
+
+
+def test_startup_without_speech_model_still_serves(tmp_path, monkeypatch):
+    # Startup warms the recognizer, but a missing model folder must not break
+    # the app: the lifespan ignores SpeechModelMissing and /api/health works.
+    monkeypatch.setenv("TUTOR_ASR_MODEL_DIR", str(tmp_path))  # empty dir: no model files
+    with TestClient(app) as client:  # "with" runs the lifespan startup
+        r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}

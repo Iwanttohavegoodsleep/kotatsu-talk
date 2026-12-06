@@ -37,11 +37,17 @@ h1 {
 }
 
 #start-btn,
+#talk-btn,
 #send-btn,
 #end-btn {
   font: inherit;
   padding: 0.45rem 1rem;
   cursor: pointer;
+}
+
+#talk-btn.recording {
+  background: #fecaca;
+  border-color: #b91c1c;
 }
 
 #start-btn {

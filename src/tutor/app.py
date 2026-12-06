@@ -1,5 +1,6 @@
 """The web server: JSON API under /api, and the web page from web/."""
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
@@ -8,7 +9,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from tutor.asr import MAX_SECONDS, SAMPLE_RATE, TOO_LONG_MSG, AudioError, Recognizer, ReazonRecognizer, SpeechModelMissing, pad, read_wav
+from tutor.asr import MAX_SECONDS, SAMPLE_RATE, TOO_LONG_MSG, AudioError, Recognizer, ReazonRecognizer, SpeechModelMissing, clean_transcript, is_silent, pad, read_wav
 from tutor.cleanup import strip_romaji_asides
 from tutor.config import VOICE_CREDIT, load_settings
 from tutor.furigana import to_segments
@@ -28,7 +29,23 @@ from tutor.voice import VoiceError, VoicevoxClient
 
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
 
-app = FastAPI(title="Japanese Tutor")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Load the speech model at startup in a worker thread, so the learner's
+    # first spoken turn doesn't pay the ~2.5 s load. A missing model is ignored
+    # here; /api/transcribe still returns its plain 503 later.
+    def warm_recognizer():
+        try:
+            get_recognizer()
+        except SpeechModelMissing:
+            pass
+
+    await run_in_threadpool(warm_recognizer)
+    yield
+
+
+app = FastAPI(title="Japanese Tutor", lifespan=lifespan)
 
 _client: OllamaClient | None = None
 _voice: VoicevoxClient | None = None
@@ -125,10 +142,13 @@ async def transcribe(request: Request, rec: Recognizer = Depends(get_recognizer)
     # Reject oversized uploads before parsing: 30 s of 16 kHz 16-bit mono plus the WAV header.
     if len(body) > MAX_SECONDS * SAMPLE_RATE * 2 + 1024:
         raise AudioError(TOO_LONG_MSG)
-    audio = pad(read_wav(body))
+    audio = read_wav(body)
+    if is_silent(audio):
+        return TranscribeResponse(text="")  # the model would make up a word on silence
+    audio = pad(audio)
     # Recognition blocks the event loop, so it runs in a worker thread; the LLM keeps the GPU, ASR stays on the CPU.
     text = await run_in_threadpool(rec.transcribe, audio)
-    return TranscribeResponse(text=text.strip())
+    return TranscribeResponse(text=clean_transcript(text))
 
 
 # Mounted last so it doesn't shadow the /api routes.

@@ -54,6 +54,22 @@ def read_wav(data: bytes) -> np.ndarray:
         raise AudioError(FORMAT_MSG) from e
 
 
+SILENCE_RMS = 0.003  # about -50 dBFS: below this the recording has no speech in it
+# What the model makes up on silence or noise. A lone one of these is not a turn.
+FILLERS = {"え", "えー", "えっ", "あ", "あー", "あっ", "ん", "んー"}
+
+
+def is_silent(audio: np.ndarray) -> bool:
+    """True when the recording is too quiet to hold speech, so it isn't sent to the model."""
+    return audio.size == 0 or float(np.sqrt(np.mean(np.square(audio)))) < SILENCE_RMS
+
+
+def clean_transcript(text: str) -> str:
+    """Strip spaces; a lone filler sound ("え") counts as nothing heard."""
+    text = text.strip()
+    return "" if text.strip("。、！？!?.,… 　") in FILLERS else text
+
+
 def pad(audio: np.ndarray) -> np.ndarray:
     # ReazonSpeech drops the start of an utterance without silence around it.
     silence = np.zeros(int(SAMPLE_RATE * PAD_SECONDS), dtype=np.float32)
