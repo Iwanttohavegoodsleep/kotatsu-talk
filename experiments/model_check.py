@@ -12,14 +12,16 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from tutor.checks import has_latin_word, mentions_any, understood
+from tutor.checks import ends_with_something_to_answer, has_latin_word, mentions_any, understood
 from tutor.config import load_settings
 from tutor.llm import LLMError, OllamaClient
 from tutor.prompts import OPENING_CUE, build_system_prompt
 
 try:  # Task 10 adds the reply cleanup; until then "after" = "before".
-    from tutor.cleanup import clean_reply as cleanup
-except ImportError:
+    from tutor.cleanup import strip_romaji_asides as cleanup
+except ModuleNotFoundError as e:
+    if e.name != "tutor.cleanup":
+        raise  # cleanup.py exists but is broken: fail loudly, don't run without it
     cleanup = None
 
 LEVEL = "N5"
@@ -53,18 +55,12 @@ UNDERSTANDING = [
 # (case, scenario, check on the opener: True = pass, None = not scored)
 ROLE = [
     ("doctor", DOCTOR, lambda t: not mentions_any(t, ["先生、", "私は田中"])),
-    ("interview", INTERVIEW, lambda t: not mentions_any(t, ["私は田中"])),
+    # Applicant-only phrases: an interviewer may well say 私は田中です, so that is no marker here.
+    ("interview", INTERVIEW, lambda t: not mentions_any(t, ["御社", "志望", "応募しました"])),
     ("station", STATION, lambda t: not mentions_any(t, ["東京駅はどこ"])),
     ("tsundere girlfriend", GIRLFRIEND, lambda t: None),
     ("ramen shop", RAMEN, lambda t: mentions_any(t, ["いらっしゃい"])),
 ]
-
-_ENDS_WITH_QUESTION = re.compile(r"(？|\?|か|の|かな)[。！!]?\s*$")
-
-
-def ends_with_something_to_answer(text: str) -> bool:
-    return _ENDS_WITH_QUESTION.search(text) is not None
-
 
 def short_name(model: str) -> str:
     name = model.split("/")[-1]

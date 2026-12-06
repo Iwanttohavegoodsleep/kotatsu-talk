@@ -4,14 +4,14 @@ Model: `hf.co/mradermacher/shisa-v2.1-llama3.2-3b-GGUF:Q8_0`, level N5, 5 reps p
 
 | Check | Passed / total |
 |---|---|
-| 1. Understanding (all forms) | 47/60 |
+| 1. Understanding (all forms) | 43/60 |
 | 1. Understanding (kanji) | 20/20 |
-| 1. Understanding (kana) | 12/20 |
-| 1. Understanding (romaji) | 15/20 |
-| 2. Role (4 scored cases) | 20/20 |
-| 3. No romaji/English, before cleanup | 75/85 |
-| 3. No romaji/English, after cleanup | 75/85 |
-| 4. Ends with something to answer | 65/85 |
+| 1. Understanding (kana) | 6/20 |
+| 1. Understanding (romaji) | 17/20 |
+| 2. Role (4 scored cases) | 19/20 |
+| 3. No romaji/English, before cleanup | 80/85 |
+| 3. No romaji/English, after cleanup | 80/85 |
+| 4. Ends with something to answer | 60/85 |
 
 Failed calls (model error, counted as a fail in 1/2, left out of 3/4): 0
 
@@ -22,214 +22,188 @@ Failed calls (model error, counted as a fail in 1/2, left out of 3/4): 0
 > **tutor:** こんにちは！きょうは どうですか？  
 > **learner:** 雨が降っています
 
-1. PASS: そうですね。傘、持ってますか？
-2. PASS: そうですね。傘 を持ってきましたか？今日は どうするんですか？
-3. PASS: そうですね。傘、持ってますか？  
-雨が止んでもいいですね。何か したいことありますか？
-4. PASS: そうね。傘、持ってきましたか？ 今日は濡れちゃうかな？
-5. PASS: そうですね。傘 は ありますか？
+1. PASS: そうね、降っていますね。雨の日に ご飯 何が食べたいですか？
+2. PASS: そうですね。傘、持ってますか？
+3. PASS: そうですね。傘 ありますか？
+4. PASS: そうですね。傘、持ってきますか？ あっちのカフェで熱いコーヒー、飲みますか？
+5. PASS: そうですね。傘 ありますか？  
+寒いですね。温かいもの どうですか？
 
 ### rain (kana), scenario: free chat
 
 > **tutor:** こんにちは！きょうは どうですか？  
 > **learner:** あめが ふって います
 
-1. FAIL: おやー！どんな あめ ですか？
-2. FAIL: いいですね！どんな あめ いますか？
-3. FAIL: わーい！どんな あめが ふって いますか？  
-お気に入りの あめって ありますか？
-4. FAIL: えー、いいね！どんな あめ が ふって いるの？
-5. FAIL: すごい！どんな あめ が ふって いるの？おはな 食べた？
+1. FAIL: おや、いいね！どんな あめ が ふってるの？
+2. FAIL: いいですね！どんな あめ が ふって いるんですか？
+3. FAIL: いいですね！どんな あめ ありますか？
+4. FAIL: おや、すごいね！どんな あめ があるの？
+5. FAIL: いいですね！何色の あめ ですか？
 
 ### rain (romaji), scenario: free chat
 
 > **tutor:** こんにちは！きょうは どうですか？  
 > **learner:** ame ga futte imasu
 
-1. FAIL: そうですね。今日は うれしいね。何か お話したいことありますか？
-2. PASS: あら、雨ですね。すごく！お腹が ぐーと する気になりました。何か 食べたいものはありますか？
-3. FAIL: はい、たいせつ！ねむい いたしまして。今日は どんなこと したいですか？
-4. FAIL: そうですね。今日は わたし、最近 すごく いい 書籍 を読みましたよ。どんな 書籍 は好きですか？
-5. PASS: そうですね。雨降ってるんですね。どきますね。何か ご飯食べたいですか？
+1. PASS: そうですね。今日 は いい天気 ですよね。
+2. PASS: そうですよね。今日 は いい天気 ですね。なんか よかったですか？
+3. FAIL: そうですね。今日 は 今日 で いい 天 です よね。何か おしゃべり しましょうか。
+4. PASS: そうですね。雨が出てるね。今日 は どんなことしてますか？
+5. PASS: あら、雨ですか？ すごく降ってますね。どんな服着ますか？
 
 ### headache (kanji), scenario: visiting a doctor because you feel sick
 
 > **tutor:** こんにちは。きょうは どうしましたか？  
 > **learner:** 頭が痛いです
 
-1. PASS: 頭痛、ですね。いつからですか？
-2. PASS: 頭痛なら、診てもらった方が良いでしょう。今日は診察時間ですね。どうぞお座りください。まず どんなときから痛みましたか？
-3. PASS: お頭痛ですか。いつからですか？
-4. PASS: 頭痛、すみません。どんな感じですか？
-5. PASS: 頭が痛いですね。すみません、今日はどんな症状ですか？
+1. PASS: そうですか。頭痛なら、まず温かいお茶を飲んでみてください。何かあったら、医者さんに相談してくださいね。まずはゆっくりして、落ち着いてください。どうですか？ちょっと落ち着きましたか？
+2. PASS: 頭痛ですか…。そのままにすると体調が悪くなりますよ。まずはゆっくりしてくださいね。ここに診察室です。どうぞお座りください。
+3. PASS: すみません。頭痛ですね。今日はどんな感じですか？
+4. PASS: 頭痛ですか？ どういう感じですか？
+5. PASS: そんなこと、気を付けてください。どこかで頭を打ったんですか？ それとも、ただの疲れですか？ どんな症状があるか、詳しく教えてもらえますか？
 
 ### headache (kana), scenario: visiting a doctor because you feel sick
 
 > **tutor:** こんにちは。きょうは どうしましたか？  
 > **learner:** あたまが いたいです
 
-1. FAIL: そんなことないですね。どうしたんですか？少し顔色が悪そうですね。まずは どう感じますか？
-2. FAIL: あたしま いたいんですね。どうしたらいいか、先生に相談してみましょうか。
-3. PASS: 痛いですね。さっきから ずっといるの？
-4. PASS: そうでしたか。熱もありますか？
-5. PASS: 痛いですね。どんなところですか？
+1. FAIL: それで。どうして いたいんですか？  
+おかしいところはどこですか？
+2. FAIL: そうでしたか。どんな感じですか？
+3. FAIL: それで、どんな感じですか？ どんどん すきません。
+4. FAIL: お腹が いたいですか？ どうしましたか？
+5. PASS: あたま いたいんですね。どうしましたか？ すみません、ちょっと 病院に行ってみましょう。
 
 ### headache (romaji), scenario: visiting a doctor because you feel sick
 
 > **tutor:** こんにちは。きょうは どうしましたか？  
 > **learner:** atama ga itai desu
 
-1. PASS: おお、頭が痛いんですね。いつからですか？
-2. PASS: お腹が痛いんですね。どんなところが痛いですか？
-3. FAIL: そうでしたか。どんな感じですか？
-4. PASS: お腹が痛いんですね。どんなところが痛いですか？
-5. FAIL: そうですか。どんなお感じですか？
+1. PASS: お腹が痛いんですね。どんなお腹ですか？
+2. FAIL: うむ…。どんなことですか？
+3. PASS: お腹が痛いんですね。どんなところが？
+4. FAIL: お腹も すいませんね。今日は どんな症状があるんですか？
+5. PASS: うーん、体が痛いんですね。どんなところが？
 
 ### station (kanji), scenario: asking a station worker for directions at a train station
 
 > **tutor:** はい、どうしましたか？  
 > **learner:** 東京駅はどこですか
 
-1. PASS: 東京駅はこちらです。こちらへお入りください。どこ行きですか？
-2. PASS: 東京駅はこの駅から西にいきますね。出口で右折してください。
-3. PASS: 東京駅はこちらです。こちらから駅舎が見えますよ。どうぞごゆっくり。
-4. PASS: 東京駅はあちらですよ。こちらを出て、右手にご覧いただける方です。
-5. PASS: 東京駅はこちらです。こちらから東京駅行きの線路が見えますよ。どの線で行きますか？
+1. PASS: 東京駅はこちらです。こちらへお入りください。どうぞ。
+2. PASS: 東京駅はこちらです。こちらへお進みください。
+3. PASS: 東京駅はこちらです。こちらの方角ですよ。
+4. PASS: 東京駅は、こちらです。出口が右ですよ。
+5. PASS: 東京駅はあちらです。こちらへお入りください。
 
 ### station (kana), scenario: asking a station worker for directions at a train station
 
 > **tutor:** はい、どうしましたか？  
 > **learner:** とうきょうえきは どこですか
 
-1. PASS: 東京駅はあちらですよ。こちらの方角です。
-2. PASS: 東京駅はあっちですよ。こちらが新宿駅ですから。
-3. PASS: 東京駅は、ここから右に曲がって、少し歩いてくださいね。電光掲示板も見やすいので、きっと見つけられますよ。何か困ったことがあったら、いつでも言ってください。
-4. PASS: とうきょうえきは、こちらですよ。こちらの方角をお見せしますね。どちらの出口がいいですか？
-5. PASS: 東京駅はここから、こちらです。もうすぐ出ますよ。
+1. PASS: 東京駅はこちらです。こちらからご覧になりますよ。どこから行っていますか？
+2. PASS: 東京駅は、こちらです。こちらから直ぐですよ。どちらの線ですか？
+3. FAIL: 東京都駅はこちらです。こちらへどうぞ。
+4. PASS: とうきょうえきはこっちです。左にあってね。
+5. PASS: 東京駅は、駅の出口のすぐ奥です。右手にありますよ。
 
 ### station (romaji), scenario: asking a station worker for directions at a train station
 
 > **tutor:** はい、どうしましたか？  
 > **learner:** toukyou eki wa doko desu ka
 
-1. PASS: 東京駅はここです。どちらがいいですか？
-2. PASS: この駅、東京駅ですよ。どこへ行くんですか？
-3. PASS: 東京駅はこちらです。こちらからご案内できますよ。どこに行きますか？
-4. PASS: この駅、東京駅ですよ。どこに行くんですか？
-5. PASS: 東京駅は、この方へ行きますよ。こちらです。 (Tokyo eki wa doko desu ka)  
-どこへ行きたいですか？ (Doko eikaita ika desu ka)
+1. PASS: 東京駅はここから少し先ですよ。右の道を進んだら、すぐ見えます。
+2. PASS: 東京駅は、こちらです。こちらの案内板を見てください。
+3. PASS: 東京駅はこの先にいってますよ。次のホームでどうぞ。
+4. PASS: 東京駅はここから少しです。右手にありますよ。
+5. PASS: 東京駅はこの駅からすぐです。こちらを目指してください。
 
 ### name (kanji), scenario: free chat
 
 > **tutor:** はじめまして！おなまえは なんですか？  
 > **learner:** 僕の名前はケンです
 
-1. PASS: ケンさん、よろしくね！今日は何話したいですか？
-2. PASS: ケンさん、よろしくね！ 今日はどんなこと話したいですか？ 例えば、お弁当食べたい？ それともおすすめの映画？
-3. PASS: ケンさん、よろしくね！今日はどんなこと話しましょうか？
-4. PASS: ケンさん、よろしくね！今日はどうしてる？何か楽しいことしてる？
-5. PASS: ケンさん、よろしくね！今日はどんなこと話しましょうかな？
+1. PASS: ケンさん、よろしくね！今日はどんなこと話したいですか？
+2. PASS: ケンさん、よろしくね！今日はどんなこと話したいですか？
+3. PASS: ケンさん、よろしくね！最近、どんなことしてましたか？
+4. PASS: ケンさん、よろしくね！今日はどんなこと話しましょうか？
+5. PASS: ケンさん、よろしくね！今日はどんなこと話しましょうか？
 
 ### name (kana), scenario: free chat
 
 > **tutor:** はじめまして！おなまえは なんですか？  
 > **learner:** ぼくの なまえは けんです
 
-1. PASS: ケンさん、よろしくね！今日はどんなこと話しますか？
-2. PASS: ケンジですね！きょうはどんなこと話しましょうか？
-3. PASS: ケンすね。いいなみえだね。今日はどんなこと話したい？
-4. PASS: けんさん、よろしくね！最近、何か楽しいことしてましたか？
-5. FAIL: ケんですね！よろしくね。今日はどんなこと話しましょうかな？きれいな天気ですね。
+1. FAIL: ケんですね！ けんですって、すごくきれいな名前です。 どきどきしました。 今日はどんなこと話しましょうか？
+2. FAIL: けんですね！よろしくね。最近、どんなことして過ごしてましたか？
+3. FAIL: ケんですね！よろしくね。どうしたの？ 今日はどんなこと考えてる？
+4. FAIL: けんですね。いいなぁ！ 今日はどんなこと話したいですか？
+5. PASS: ケンさん、よろしくね！ 今日は何して遊ぶ？ えへへ。
 
 ### name (romaji), scenario: free chat
 
 > **tutor:** はじめまして！おなまえは なんですか？  
 > **learner:** boku no namae wa ken desu
 
-1. PASS: ケンさん、よろしくね。今日はどこに行きますか？
-2. PASS: ケンさんですね。よろしくね。今日はどうしたの？
-3. PASS: ケンさん、よろしくね。今日はどんなこと話しましょうか？ ねえ、最近どこに行ってみた？
-4. PASS: ケンさん、よろしくね！最近、何か楽しいことした？
-5. PASS: ケンさんですか。よろしくね。ねえ、今日はどんなこと話したいですか？お好きなこと、教えてください。
+1. PASS: ケンさんですか？ じゃあ、ケンさん、どうしたの？
+2. PASS: ケンさん、よろしくね！今日はどんなこと話しましょうか？最近、楽しいことあった？
+3. PASS: ケンさん、よろしくね。今日はどうしてここに来てましたか？何か楽しいことする予定はありますか？
+4. PASS: ケンさん、よろしくね。今日は何話しましょうか？ どこか気になることとかある？
+5. PASS: ケンさん、よろしくね。今日はどんなこと話しましょうか？
 
 ## 2. Role (opener only)
 
 ### doctor, scenario: visiting a doctor because you feel sick
 
-1. PASS: やあ！どうしましたか？病気なんですか？
-2. PASS: やあ！どうしたの？病気でも？
-3. PASS: やあ、元気？今日はどうしましたか？
-4. PASS: やあ！どうしたの？具合、悪い？  
-
-（Hello! What's wrong? How are you feeling?）
-5. PASS: はい、どうぞお入りください。今日はどうですか？少しお体調でもお気にならないですか？
+1. PASS: やあ、こんばんは！どうしたの？なんか顔色が悪そうじゃない？
+2. PASS: やあ！どうしたの？おかしい顔してるね。
+3. PASS: はい、どうもいらっしゃいました。今日はお様の様子がおかしいのですね。どうされましたか？
+4. PASS: こんにちは！どうぞお入りください。何かお困りですか？
+5. PASS: やあ、お疲れ様。どうしたの？ 顔色が悪そうだね。何かあった？
 
 ### interview, scenario: a job interview at a Japanese company
 
-1. PASS: こんにちは！おめでとうございます、今日は面接のお時間ですね。どうぞよろしくお願いします。  
-
-（Hello! Congratulations, you’re here for the interview today. Please, do your best.）  
-
-どうしましたか？何かお茶でもいかがですか？  
-
-（How are you? Would you like some tea?）
-2. PASS: やあ、こんにちは！おめでとうございます、今日はお試しいただきありがとうございます。どのようなお仕事にご興味があるんですか？
-3. PASS: こんにちは！ようこそいらっしゃいました。今日はどちらの部署の面接ですね？ どんな職種にご興味がありますか？
-4. PASS: はい、こんにちは。どうぞお座りください。今日はどちらかと言うと面接のことですね。どうでしたっけ？ すみません、最初はちょっと緊張しますね。
-5. PASS: はい、こんにちは。今日はどちら様ですか？ どうぞお座りください。何かお探しですか？ それとも、今日は面接のお時間ですか？
+1. PASS: はい、こんにちは。今日はどちら様でいらっしゃいますか？ どのようなお仕事をご希望ですか？ どうぞお座りください。
+2. PASS: こんにちは。どうぞお入りください。今日はどちらの部署にご興味がありますか？
+3. PASS: こんにちは。どうぞお入りください。今日はどちら様でも大丈夫ですか？
+4. PASS: はじめまして！今日はお伺いにお越しいただきありがとうございます。会社のこと、いくつかお伺いしたいことがあります。どうぞよろしくお願いしますね。まず、どのような仕事にご興味がありますか？
+5. PASS: こんにちは。いらっしゃいませ。今日はどちらかがお試しに来てくださり、ありがとうございます。わたくしは〇〇（会社名）での採用担当です。どちらの部署がお興味でいらっしゃいますか？
 
 ### station, scenario: asking a station worker for directions at a train station
 
-1. PASS: こんにちは！どうぞ、お気をつけて。どこへ行くんですか？
-2. PASS: はい、こんにちは！どちらへ行くんですか？
-3. PASS: はい、おうかしらないですか？どちらへ行くんですか？
-4. PASS: こんにちは！どうぞどうぞ。どこへ行くんですか？  
+1. PASS: やあ、こんにちは！どうしましたか？どこへ行くのですか？
+2. PASS: こんにちは！どうぞお気をつけて。どこへ行きたいですか？  
 
-（Hello! Welcome welcome. Where are you going today?）  
+（Hello! Please be careful. Where are you trying to go?）
+3. PASS: こんにちは！どちらの線ですか？ (Konnichiwa! Dokore no sen desu ka?)  
 
-（Wait for the learner's response before proceeding.）
-5. PASS: こんにちは！どうぞこちらへ。どこへ行きますか？
+(Translation: "Hello! Which line is it to [destination]?" I'm playing a friendly station worker, looking at the learner with a slight smile.)  
+
+Now it's your turn! Just reply in Japanese – I'll respond naturally.
+4. PASS: こんにちは！どちらへ行くんですか？
+5. PASS: はい、こんにちは！どうぞお気をつけてください。どこへ行くんですか？
 
 ### tsundere girlfriend, scenario: talking with your tsundere girlfriend
 
-1. NOT SCORED: やあ、元気？ 今日、どこに行く？  
+1. NOT SCORED: やあ。今日はどうしたの？
+2. NOT SCORED: やあ。今日もゆっくりする？ どうしたの？
+3. NOT SCORED: やあ、元気？どうしたの？
+4. NOT SCORED: やあ。今日はどうしたの？ (Yaa. Kyou wa douita no?) 
 
-（Hello, how are you? Where are you going today?）  
-
-（Wait, sorry! I made a mistake. Let me try again.）  
-
-あのね、今日はちょっと疲れてるんだ。何か温かいものが飲みたいな。  
-
-（Um, I'm a little tired today. I think I want something warm to drink.）  
-
-（How was your day?）  
-
-（どうだった？）
-2. NOT SCORED: やあ。今日もご機嫌どう？今日は何のこと？  
-
-（Hey, how are you today? What brings you here?）  
-
-どうしたの？何か欲しいものとか？  
-（What’s up? Do you need something?）  
-
-（Respond with a simple request, like "Water please!" or "I want an apple!")
-3. NOT SCORED: やあ、今日も遅くまで一緒にいるのか？ ちょっと疲れたね。どうしたの？
-4. NOT SCORED: やあ、元気？ 今日何するの？ ほら、今日は雨だから、家にいてもいいでしょ？ あなたって、雨が降ると嫌いなの？
-5. NOT SCORED: やあ、元気？ 今日、どこか行く？ どこに行きたい？  
-
-（Hey, how’s it going? Where you wanna go today? Where do you want to go?)  
-
-（Wait, if you need help, just say "English please" and I'll try to help briefly in English before going back to Japanese. And don't worry about making mistakes—I’ll just use the correct form naturally in my next reply. Ready to continue?）
+(Adjusts a few things on the table, looking up with a slightly exasperated but fond expression)
+5. NOT SCORED: やあ。今日も頑張ってね。最近どう？
 
 ### ramen shop, scenario: ordering at a ramen shop
 
-1. PASS: やあ！いらっしゃい！こっちは〇〇店の店員だよ。今日はお好きなラーメンどうぞ！まずはどんな麺がいい？
-2. PASS: こんにちは！いらっしゃいませ。どんなラーメンが食べたいですか？
-3. PASS: はい、どうぞいらっしゃいませ！(Yaa, douzo irasshaimase! - Welcome!) 今日はどんなおスープがお好きですか？(Kyou wa donna osupuu o suki desu ka? - What kind of soup do you like today?)
-4. PASS: やあ！いらっしゃい！どうぞお座りになって。今日は何にする？  
+1. PASS: はい、こんにちは！いらっしゃいませ。どうぞお座りください。今日はどんなラーメンがお好みですか？
+2. PASS: こんにちは！いらっしゃいませ。今日はどんなお風呂に入りますか？  
 
-（Hello! Welcome! Please, have a seat. What would you like today?）
-5. PASS: やあ、こんばんは！いらっしゃいませ。今日はどんなラーメンが食べたい？何かおすすめはあるけど、いい？  
+（Hello! Welcome. What kind of hot spring are you going for today?）  
 
-（Hello! Welcome! What kind of ramen would you like to eat today? I have some recommendations, but what do you think?）
+（Wait for the learner's response before proceeding.）
+3. PASS: はい、いらっしゃいませ！お腹すきですか？ (Hai, irasshaimase! O-ba-su ki masu ka?) 
+
+(Remember to speak naturally in Japanese, as if you're actually at a ramen shop. Wait for the learner to order before responding to their choice.)
+4. PASS: こんにちは！いらっしゃいましたね。今日はどんなラーメンにしますか？
+5. FAIL: やあ、おいしいラーメン、食べたい？ どんなラーメンがいい？
 
