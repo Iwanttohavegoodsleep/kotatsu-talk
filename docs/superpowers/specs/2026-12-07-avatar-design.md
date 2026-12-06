@@ -260,8 +260,9 @@ stale drop).
 
 - Six moods: happy, surprised, sad, relaxed, angry, neutral (the standard VRM set).
 - Angry's gate: ≤ 5% angry on mistake-only conversations (§6).
-- Model-agnostic: head-bone framing, partial mouth-shape fallback, a swap check with a
-  second VRM (developer said "yeah ok", 2026-12-07).
+- Model-agnostic: head-bone framing, partial mouth-shape fallback, every avatar check
+  run on 3 different test VRMs (developer said "yeah ok", then "make sure it works with
+  models given by the user", 2026-12-07).
 - Avatar panel above the messages, head and shoulders; layout polish left to step 7.
 - Mouth timings travel as an `X-Mouth` header on the existing `/api/speak`, so its
   callers and tests stay as they are.

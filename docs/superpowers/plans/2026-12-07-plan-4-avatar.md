@@ -152,9 +152,9 @@
   - `mouth.js` (pure, no DOM):
     - `parseMouth(header: string | null) -> Array<[number, string]>`: bad, missing or non-ASCII input → `[]`;
     - `vowelAt(timeline, ms) -> "a"|"i"|"u"|"e"|"o"|"-"`: the last entry with start ≤ ms. Before the first entry, after the end, or on an empty timeline → `"-"`;
-    - `mouthTargets(vowel, available: Set<string>) -> {aa, ih, ou, ee, oh}`: the vowel's shape at **0.8** and the others at 0. If its shape is missing, use `aa`, then the first available mouth shape. `"-"` → all 0;
+    - `mouthTargets(vowel, available: Set<string>) -> {aa, ih, ou, ee, oh}` (only keys the model has): the vowel's shape at **0.8** and the others at 0. If its shape is missing, use `aa`, then the first available mouth shape. `"-"` → all 0. No mouth shapes at all → `{}`;
     - `ease(current, target, dtMs, tauMs = 70) -> number`;
-    - `moodTargets(mood, available) -> {happy, angry, sad, relaxed, surprised}`: the mood at **0.6** (angry **0.3**) if the model has it, the rest 0;
+    - `moodTargets(mood, available) -> {happy, angry, sad, relaxed, surprised}` (only keys the model has): the mood at **0.6** (angry **0.3**) if the model has it, the rest 0. None of them → `{}`;
     - `blinkScale(happyWeight) -> number` = `max(0, 1 - happyWeight / 0.6)`, so blinks fade while happy is strong;
     - `acceptMood(answerTurn, currentTurn, turnFinished) -> boolean` = `answerTurn === currentTurn && !turnFinished`. `turnFinished` becomes true when that turn's audio ends or is stopped (End, talk over her). A mood that arrives **before** the audio starts is accepted, and her face shows it right away.
   - `player.js`: `play(blob, mouth = [])`, plus read-only `player.audio` (the element) and `player.mouth` (the current clip's timeline; `[]` after `stop()` or when a new `play` starts).
@@ -166,6 +166,7 @@
 - [ ] **Step 1: Tests first** (`web/mouth.test.js`), one test per export above, with the exact numbers from the Interfaces block. Also include:
   - `vowelAt` across a timeline's boundaries (exact start time, between entries, past the end);
   - `mouthTargets("i", new Set(["aa"]))` → `aa` at 0.8 (only-one-shape fallback);
+  - `mouthTargets("a", new Set())` and `moodTargets("happy", new Set())` → `{}`, so nothing is written to a model with no expressions (Review Focus 3);
   - `moodTargets("angry", all)` → angry 0.3;
   - `acceptMood(4, 4, false) === true` (arrived before or during speech), `acceptMood(4, 4, true) === false` (that reply already finished) and `acceptMood(3, 4, false) === false` (a newer turn started).
 
@@ -226,7 +227,8 @@
   - **Swap through the real file picker:** load each non-default test avatar through `#avatar-file`. Lip sync and a faked mood move its weights. After a reload, the same avatar is still in use.
   - A `.txt` file and a fake 101 MB file each show their plain messages.
   - A broken `.vrm` (random bytes) shows the fallback message, and the default is back.
-  - Test avatar (c), with missing expressions, causes no page errors (Review Focus 3).
+  - Test avatar (c), with missing expressions, causes no page errors.
+  - **A VRM with no expressions at all** (the check makes one by deleting the expressions block from a test avatar's JSON chunk): it shows, nothing throws, there are no page errors, and the chat works (Review Focus 3).
 - [ ] **Step 4: Wrap up.**
   - Tick this plan's boxes, and point AGENTS.md "Current plan" at the next plan only if one exists.
   - Full suite + browser check green; paste the output into the PR.
