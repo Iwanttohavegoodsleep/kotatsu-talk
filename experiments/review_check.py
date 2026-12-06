@@ -7,6 +7,8 @@ chat_json, apply_rules) on fixed made-up N5 conversations whose learner lines ar
   planted   a line with a known mistake: a fix on it counts as found
   misheard  a spoken line with a recognition slip: labelled misheard, or left alone, is fine
 Targets (design §6): false corrections <= 10% of correct lines; planted found >= 50%.
+The tuning set was used to tune the prompt; the held-out set was not, so it shows how the
+review does on conversations it wasn't tuned on.
 
 Usage: uv run python experiments/review_check.py [--label NAME] [--reps N] [MODEL]
 Writes experiments/results/<YYYY-MM-DD>-review-check[-NAME].md and prints the table.
@@ -23,7 +25,7 @@ from pathlib import Path
 from tutor.config import load_settings
 from tutor.llm import LLMError, OllamaClient
 from tutor.prompts import build_review_prompt
-from tutor.review import REVIEW_SCHEMA, apply_rules, fix_limit, format_transcript, select_lines
+from tutor.review import REVIEW_SCHEMA, apply_rules, romaji_to_kana, fix_limit, format_transcript, select_lines
 from tutor.schemas import ReviewMessage
 
 LEVEL = "N5"
@@ -63,8 +65,52 @@ CASES = [
         (T, "がんばってください。"), (C, "ありがとうございます。")]),
 ]
 
-ROMAJI_IN_WHY = re.compile(r"\b(wa|ga|wo|ni|de|desu|masu|kudasai|arimasu|imasu)\b", re.I)
+# Never used while tuning the prompt: they show how the review does on conversations it wasn't tuned on.
+HELD_OUT = [
+    ("pharmacy, question word with は", "asking about medicine at a pharmacy", [
+        (T, "いらっしゃいませ。どうしましたか。"), (C, "あたまがいたいです。"),
+        (T, "このくすりと、このくすりがあります。"), (P, "どれはいいくすりですか。"),
+        (T, "こちらがいいですよ。"), (C, "じゃあ、それをください。")]),
+    ("shopping, all correct", "shopping for clothes", [
+        (T, "いらっしゃいませ。"), (C, "このシャツはいくらですか。"),
+        (T, "三千円です。"), (C, "ちょっとたかいですね。"),
+        (T, "こちらは二千円です。"), (C, "じゃあ、これをください。")]),
+    ("movies, い-adjective past", "", [
+        (T, "しゅうまつはなにをしましたか。"), (C, "えいがをみました。"),
+        (T, "どうでしたか。"), (P, "とてもおもしろいでした。"),
+        (T, "よくえいがをみますか。"), (C, "はい、つきにいちどみます。")]),
+    ("plans, tense", "", [
+        (T, "あしたはなにをしますか。"), (P, "あした、きょうとへいきました。"),
+        (T, "いいですね。だれといきますか。"), (C, "かぞくといきます。"),
+        (T, "たのしんでください。"), (C, "ありがとうございます。")]),
+]
+
+# English words that are also spelled like romaji; not counted as romaji in reasons.
+ENGLISH_LOOKALIKES = {"fun", "use", "are", "one", "come", "some", "made", "more", "here", "take", "make",
+                      "name", "time", "same", "home", "fine", "sure", "game", "see", "nine", "note", "tone",
+                      "done", "gone", "none", "hope", "rose", "wake", "safe", "bone", "case", "base", "page",
+                      "rate", "to", "no", "so", "go", "do", "be", "me", "we", "he", "a", "i", "o", "on", "in",
+                      "an", "it", "at", "up", "us", "him", "her", "his", "mine", "tame", "kind", "awkward"}
+
 ENGLISH_WORD = re.compile(r"[A-Za-z]{3,}")
+
+
+ROMAJI_ENDING = re.compile(r"(masu|mashita|masen|desu|deshita|shii|kute|katta|tte|nai)$", re.I)
+
+
+def romaji_words(why: str, japanese: str) -> list[str]:
+    """Latin words in a reason that are romaji: spelled like romaji, and either naming a piece of
+    the fix's own Japanese or ending like a Japanese verb or adjective. ("you" and "tense" are
+    spelled like romaji too, so spelling alone isn't enough.)"""
+    pool = "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in japanese)
+    out = []
+    for w in re.findall(r"[A-Za-z]+", why):
+        kana = romaji_to_kana(w)
+        if not kana or w.lower() in ENGLISH_LOOKALIKES:
+            continue
+        if (len(w) >= 2 and kana in pool) or (len(w) >= 4 and ROMAJI_ENDING.search(w)):
+            out.append(w)
+    return out
 
 
 def messages_for(lines):
@@ -82,69 +128,87 @@ async def review_once(llm, timeout_s, scenario, lines):
     return apply_rules(raw, sel, LEVEL), secs
 
 
+def new_stats():
+    return {"n": {C: 0, P: 0, M: 0}, "false": 0, "found": 0, "mis_ok": 0, "clean_ok": 0, "clean_runs": 0,
+            "romaji": 0, "not_en": 0, "long": 0, "errors": 0, "fixes": 0, "times": []}
+
+
+def table_rows(st):
+    n = st["n"]
+    fc = st["false"] / n[C] if n[C] else 0
+    pf = st["found"] / n[P] if n[P] else 0
+    t = st["times"]
+    return [
+        ("False corrections (correct lines flagged)", f"{st['false']}/{n[C]} = {fc:.0%}", "≤ 10%", "PASS" if fc <= 0.10 else "FAIL"),
+        ("Planted mistakes found", f"{st['found']}/{n[P]} = {pf:.0%}", "≥ 50%", "PASS" if pf >= 0.50 else "FAIL"),
+        ("Misheard line handled (misheard or left alone)", f"{st['mis_ok']}/{n[M]}", "", ""),
+        ("No-mistake conversations with zero fixes", f"{st['clean_ok']}/{st['clean_runs']}", "", ""),
+        ("Reasons with romaji (after cleanup)", f"{st['romaji']}/{st['fixes']}", "0", ""),
+        ("Reasons not in English", f"{st['not_en']}/{st['fixes']}", "0", ""),
+        ("Reasons over 200 characters", str(st["long"]), "0", ""),
+        ("Errors (no review)", str(st["errors"]), "0", ""),
+        ("Seconds per review (median / slowest)", f"{statistics.median(t):.1f} / {max(t):.1f}" if t else "-", "", ""),
+    ]
+
+
+def as_table(rows):
+    return "| Check | Result | Target | |\n|---|---|---|---|\n" + "\n".join(f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows)
+
+
 async def main(model: str, label: str, reps: int) -> None:
     s = load_settings()
     llm = OllamaClient(s.ollama_url, model, s.timeout_s)
-    tags = {text: who for _, _, lines in CASES for who, text in lines if who != T}
-    n = {C: 0, P: 0, M: 0}
-    false_corr = planted_found = misheard_ok = clean_ok = clean_runs = 0
-    romaji_why = not_english_why = long_why = errors = 0
-    times, detail = [], []
+    sets = [("Tuning set", CASES), ("Held-out set (never used for tuning)", HELD_OUT)]
+    tags = {text: who for _, cases in sets for _, _, lines in cases for who, text in lines if who != T}
+    stats = {title: new_stats() for title, _ in sets}
+    detail = []
     for rep in range(1, reps + 1):
-        for name, scenario, lines in CASES:
-            for who, _ in lines:
-                if who != T:
-                    n[who] += 1
-            try:
-                out, secs = await review_once(llm, s.review_timeout_s, scenario, lines)
-            except LLMError as e:
-                errors += 1
-                detail.append(f"| {rep} | {name} | ERROR: {e} |")
-                continue
-            times.append(secs)
-            flagged = {f.said: f for f in out.fixes}
-            for who, text in lines:
-                f = flagged.get(text)
-                if who == C and f and f.kind != "misheard":
-                    false_corr += 1
-                if who == P and f:
-                    planted_found += 1
-                if who == M and (f is None or f.kind == "misheard"):
-                    misheard_ok += 1
-            if all(who in (T, C) for who, _ in lines):
-                clean_runs += 1
-                clean_ok += not out.fixes
-            for f in out.fixes:
-                romaji_why += bool(ROMAJI_IN_WHY.search(f.why))
-                not_english_why += not ENGLISH_WORD.search(f.why)
-                long_why += len(f.why) > 200
-                tag = tags.get(f.said, "?")
-                verdict = {C: "FALSE" if f.kind != "misheard" else "ok", P: "found", M: "ok" if f.kind == "misheard" else "misheard as mistake"}.get(tag, "?")
-                detail.append(f"| {rep} | {name} | {f.kind}: {f.said} → {f.better.text} — {f.why} | {tag} | {verdict} |")
-            if not out.fixes:
-                detail.append(f"| {rep} | {name} | (no fixes) | | |")
-            print(f"rep {rep} · {name}: {len(out.fixes)} fixes, {secs:.1f} s", flush=True)
+        for title, cases in sets:
+            st = stats[title]
+            for name, scenario, lines in cases:
+                for who, _ in lines:
+                    if who != T:
+                        st["n"][who] += 1
+                try:
+                    out, secs = await review_once(llm, s.review_timeout_s, scenario, lines)
+                except LLMError as e:
+                    st["errors"] += 1
+                    detail.append(f"| {rep} | {name} | ERROR: {e} | | |")
+                    continue
+                st["times"].append(secs)
+                flagged = {f.said: f for f in out.fixes}
+                for who, text in lines:
+                    f = flagged.get(text)
+                    if who == C and f and f.kind != "misheard":
+                        st["false"] += 1
+                    if who == P and f:
+                        st["found"] += 1
+                    if who == M and (f is None or f.kind == "misheard"):
+                        st["mis_ok"] += 1
+                if all(who in (T, C) for who, _ in lines):
+                    st["clean_runs"] += 1
+                    st["clean_ok"] += not out.fixes
+                for f in out.fixes:
+                    st["fixes"] += 1
+                    rw = romaji_words(f.why, f.said + f.better.text + f.why)
+                    st["romaji"] += bool(rw)
+                    st["not_en"] += not ENGLISH_WORD.search(f.why)
+                    st["long"] += len(f.why) > 200
+                    tag = tags.get(f.said, "?")
+                    verdict = {C: "FALSE" if f.kind != "misheard" else "ok", P: "found",
+                               M: "ok" if f.kind == "misheard" else "misheard as mistake"}.get(tag, "?")
+                    detail.append(f"| {rep} | {name} | {f.kind}: {f.said} → {f.better.text} — {f.why} | {tag} | {verdict}{' · romaji: ' + ', '.join(rw) if rw else ''} |")
+                if not out.fixes:
+                    detail.append(f"| {rep} | {name} | (no fixes) | | |")
+                print(f"rep {rep} · {name}: {len(out.fixes)} fixes, {secs:.1f} s", flush=True)
 
-    fc = false_corr / n[C] if n[C] else 0
-    pf = planted_found / n[P] if n[P] else 0
-    rows = [
-        ("False corrections (correct lines flagged)", f"{false_corr}/{n[C]} = {fc:.0%}", "≤ 10%", "PASS" if fc <= 0.10 else "FAIL"),
-        ("Planted mistakes found", f"{planted_found}/{n[P]} = {pf:.0%}", "≥ 50%", "PASS" if pf >= 0.50 else "FAIL"),
-        ("Misheard line handled (misheard or left alone)", f"{misheard_ok}/{n[M]}", "", ""),
-        ("No-mistake conversations with zero fixes", f"{clean_ok}/{clean_runs}", "", ""),
-        ("Reasons with romaji", str(romaji_why), "0", ""),
-        ("Reasons not in English", str(not_english_why), "0", ""),
-        ("Reasons over 200 characters", str(long_why), "0", ""),
-        ("Errors (no review)", str(errors), "0", ""),
-        ("Seconds per review (median / slowest)", f"{statistics.median(times):.1f} / {max(times):.1f}" if times else "-", "", ""),
-    ]
-    table = "| Check | Result | Target | |\n|---|---|---|---|\n" + "\n".join(f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows)
+    tables = "\n\n".join(f"### {title}\n\n{as_table(table_rows(st))}" for title, st in stats.items())
     doc = (f"# Review check: {model}{' (' + label + ')' if label else ''}\n\n"
-           f"Date: {date.today()} · level {LEVEL} · {reps} reps × {len(CASES)} conversations\n\n{table}\n\n"
+           f"Date: {date.today()} · level {LEVEL} · {reps} reps × ({len(CASES)} + {len(HELD_OUT)}) conversations\n\n{tables}\n\n"
            "## Every fix\n\n| Rep | Conversation | Fix | Line was | Verdict |\n|---|---|---|---|---|\n" + "\n".join(detail) + "\n")
     out = Path(__file__).parent / "results" / f"{date.today()}-review-check{'-' + label if label else ''}.md"
     out.write_text(doc, encoding="utf-8")
-    print("\n" + table + f"\n\nWritten to {out}")
+    print("\n" + tables + f"\n\nWritten to {out}")
 
 
 if __name__ == "__main__":

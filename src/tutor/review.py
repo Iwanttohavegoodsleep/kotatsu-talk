@@ -126,6 +126,93 @@ def match_line(said: str, lines: list[Line]) -> Line | None:
     return None
 
 
+# --- romaji in "why" -------------------------------------------------------
+# The reason is English, so it can't be filtered like Japanese text. Instead, a Latin
+# word that spells (in romaji) a piece of the fix's own Japanese is turned into that kana,
+# and a bracketed romaji reading after a word is removed.
+
+_KANA = {
+    "a": "あ", "i": "い", "u": "う", "e": "え", "o": "お",
+    "ka": "か", "ki": "き", "ku": "く", "ke": "け", "ko": "こ",
+    "ga": "が", "gi": "ぎ", "gu": "ぐ", "ge": "げ", "go": "ご",
+    "sa": "さ", "shi": "し", "si": "し", "su": "す", "se": "せ", "so": "そ",
+    "za": "ざ", "ji": "じ", "zi": "じ", "zu": "ず", "ze": "ぜ", "zo": "ぞ",
+    "ta": "た", "chi": "ち", "ti": "ち", "tsu": "つ", "tu": "つ", "te": "て", "to": "と",
+    "da": "だ", "de": "で", "do": "ど",
+    "na": "な", "ni": "に", "nu": "ぬ", "ne": "ね", "no": "の",
+    "ha": "は", "hi": "ひ", "fu": "ふ", "hu": "ふ", "he": "へ", "ho": "ほ",
+    "ba": "ば", "bi": "び", "bu": "ぶ", "be": "べ", "bo": "ぼ",
+    "pa": "ぱ", "pi": "ぴ", "pu": "ぷ", "pe": "ぺ", "po": "ぽ",
+    "ma": "ま", "mi": "み", "mu": "む", "me": "め", "mo": "も",
+    "ya": "や", "yu": "ゆ", "yo": "よ",
+    "ra": "ら", "ri": "り", "ru": "る", "re": "れ", "ro": "ろ",
+    "wa": "わ", "wo": "を",
+    "sha": "しゃ", "shu": "しゅ", "sho": "しょ", "cha": "ちゃ", "chu": "ちゅ", "cho": "ちょ",
+    "ja": "じゃ", "ju": "じゅ", "jo": "じょ",
+}
+for _c, _k in [("k", "き"), ("g", "ぎ"), ("n", "に"), ("h", "ひ"), ("b", "び"), ("p", "ぴ"), ("m", "み"), ("r", "り")]:
+    _KANA[_c + "ya"], _KANA[_c + "yu"], _KANA[_c + "yo"] = _k + "ゃ", _k + "ゅ", _k + "ょ"
+
+# Common English words that happen to spell romaji; left alone unless quoted.
+_ENGLISH = {"are", "use", "one", "come", "some", "made", "more", "here", "take", "make", "name",
+            "time", "same", "home", "fine", "sure", "game", "see", "nine", "note", "tone", "done",
+            "gone", "none", "hope", "rose", "wake", "safe", "bone", "case", "base", "page", "rate"}
+
+_LATIN_WORD = re.compile(r"(\(\s*)?(['\"‘“]?)\b([A-Za-z]+)\b(['\"’”]?)(\s*\))?")
+
+
+def romaji_to_kana(word: str) -> str | None:
+    """Hiragana for a romaji word, or None if it isn't spelled like romaji."""
+    w, out, i = word.lower(), "", 0
+    while i < len(w):
+        if i + 1 < len(w) and w[i] == w[i + 1] and w[i] not in "aiueon":
+            out, i = out + "っ", i + 1  # double consonant: small tsu
+            continue
+        for size in (3, 2, 1):
+            if w[i:i + size] in _KANA:
+                out, i = out + _KANA[w[i:i + size]], i + size
+                break
+        else:
+            if w[i] == "n":
+                out, i = out + "ん", i + 1
+            else:
+                return None
+    return out
+
+
+def _hiragana(text: str) -> str:
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text)
+
+
+def _clean_why(why: str, japanese: str) -> str:
+    pool = _hiragana(japanese)
+
+    def swap(m: re.Match) -> str:
+        bracket, q1, word, q2, close = m.groups()
+        quoted = bool(q1 and q2)
+        kana = romaji_to_kana(word)
+        if not kana:
+            return m.group(0)
+        before = why[:m.start()].rstrip()
+        if bracket and close and len(word) >= 4 and before and _HAS_JAPANESE.match(before[-1]):
+            return ""  # "来ました (kimasu)": a romaji reading in brackets right after Japanese
+        if kana not in pool:
+            return m.group(0)
+        if not quoted and (len(word) < 3 or word.lower() in _ENGLISH):
+            return m.group(0)
+        if bracket and close:
+            return ""  # a romaji reading in brackets after the word: drop it
+        return f"{bracket or ''}{q1}{kana}{q2}{close or ''}"
+
+    cleaned = _LATIN_WORD.sub(swap, why)
+    return re.sub(r"\s+([.,!?])", r"\1", re.sub(r"  +", " ", cleaned)).strip()
+
+
+def _reading(text: str) -> str:
+    """The text with kanji replaced by their furigana, so romaji can match it."""
+    return "".join(seg.reading or seg.text for seg in to_segments(text))
+
+
 def _clean_japanese(text: str) -> str:
     return strip_romaji_asides(text).strip()
 
@@ -161,7 +248,7 @@ def apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse:
                 kind=kind,
                 said=line.text,
                 better=TutorReply(text=better, segments=to_segments(better)),
-                why=why,
+                why=_clean_why(why, line.text + better + _reading(better)),
             )
         )
 

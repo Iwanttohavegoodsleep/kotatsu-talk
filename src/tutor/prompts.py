@@ -82,7 +82,7 @@ Below is the transcript. Only the numbered "Learner" lines are the learner's own
 Rules:
 - Review only the numbered learner lines.
 - Most learner lines are correct. A fix is only for a real mistake: wrong grammar, a wrong particle, a wrong verb form, or a word that does not fit. When unsure, leave the line out. An empty "fixes" list is a good answer.
-- These are NOT mistakes, so never fix them: writing a word in kana instead of kanji (the lines come from speech recognition), a short or simple answer, a statement that answers a question, and one correct way of saying something instead of another correct way. For example, never change ねこ to 猫 (same word, different spelling), and never change one polite request into another (〜をおねがいします and 〜をください are both fine).
+- These are NOT mistakes, so never fix them: writing a word in kana instead of kanji (the lines come from speech recognition), a short or simple answer, a statement that answers a question, and one correct way of saying something instead of another correct way. For example, never change いぬ to 犬 (same word, different spelling), and never swap one polite phrasing for another that is just as polite (〜てもいいですか and 〜てもかまいませんか are both fine).
 - Give at most {max_fixes} fixes, the most useful first.
 - In each fix, "said" is copied exactly from one of the learner lines.
 - "better" is natural Japanese at level {level}, with no romaji.

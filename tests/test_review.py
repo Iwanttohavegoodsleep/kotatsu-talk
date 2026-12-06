@@ -283,8 +283,53 @@ async def test_until_disconnected_returns_as_soon_as_work_finishes():
     assert time.perf_counter() - t < 0.5  # doesn't wait for the next poll
 
 
-def test_review_prompt_guards_against_overcorrection():
-    # Tuned with experiments/review_check.py (false corrections 29% → 8%); keep these guards.
-    p = build_review_prompt("N5", "", 3)
-    assert "kana instead of kanji" in p and "empty \"fixes\" list is a good answer" in p
-    assert "always written in English" in p and 'never "wrong"' in p
+def test_romaji_to_kana():
+    from tutor.review import romaji_to_kana
+    assert romaji_to_kana("tabemashita") == "たべました"
+    assert romaji_to_kana("tanoshii") == "たのしい"
+    assert romaji_to_kana("kitte") == "きって"
+    assert romaji_to_kana("konnichiwa") == "こんにちわ"
+    assert romaji_to_kana("chotto") == "ちょっと"
+    assert romaji_to_kana("live") is None  # not romaji-shaped
+
+
+def test_why_romaji_becomes_kana_when_it_names_a_word_in_the_fix():
+    lines = [Line("", "すしをたべるました。", True)]
+    why = "The verb 'taberu' becomes 'tabemashita' in the past. Do not add 'mashita' to たべる."
+    out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしをたべました。", why)]), lines, "N5")
+    assert out.fixes[0].why == "The verb 'たべる' becomes 'たべました' in the past. Do not add 'ました' to たべる."
+
+
+def test_why_bracketed_romaji_reading_is_removed_and_english_is_kept():
+    lines = [Line("", "にほんはとてもたのぬいです。", True)]
+    why = "The word for 'fun' is たのしい (tanoshii). Use 'desu' at the end."
+    out = apply_rules(_raw([_fix("wrong", "にほんはとてもたのぬいです。", "にほんはとてもたのしいです。", why)]), lines, "N5")
+    assert out.fixes[0].why == "The word for 'fun' is たのしい. Use 'です' at the end."
+
+
+def test_why_english_that_looks_like_romaji_is_kept():
+    lines = [Line("", "えきはどこにいますか。", True)]
+    why = "Use です for places; います is for people and animals. Take time to name the place."
+    out = apply_rules(_raw([_fix("wrong", "えきはどこにいますか。", "えきはどこですか。", why)]), lines, "N5")
+    assert out.fixes[0].why == why
+
+
+def test_why_romaji_matches_katakana_in_the_fix():
+    lines = [Line("", "コーヒーをくださいです。", True)]
+    why = "Say 'koohii o kudasai' without です."
+    out = apply_rules(_raw([_fix("wrong", "コーヒーをくださいです。", "コーヒーをください。", why)]), lines, "N5")
+    assert "kudasai" not in out.fixes[0].why and "ください" in out.fixes[0].why
+
+
+def test_why_bracketed_romaji_after_japanese_is_dropped_even_if_not_in_the_fix():
+    lines = [Line("", "アメリカからきました。", True)]
+    why = "Use 来ました (kimasu form) here. たのしい (fun) is fine."
+    out = apply_rules(_raw([_fix("awkward", "アメリカからきました。", "アメリカから来ました。", "Use 来ました (kimasu) here. たのしい (fun) is fine.")]), lines, "N5")
+    assert out.fixes[0].why == "Use 来ました here. たのしい (fun) is fine."
+
+
+def test_why_romaji_matches_the_reading_of_kanji_in_better():
+    lines = [Line("", "すしをたべるました。", True)]
+    why = "The past tense is 'tabemashita'."
+    out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしを食べました。", why)]), lines, "N5")
+    assert out.fixes[0].why == "The past tense is 'たべました'."

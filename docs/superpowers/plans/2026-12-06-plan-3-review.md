@@ -139,8 +139,8 @@
   - **no-mistake conversation** = zero fixes;
   - also: romaji in any Japanese field, `why` over 200 characters, and seconds per review (median and slowest).
 - [x] **Step 3: Run** `uv run python experiments/review_check.py --label baseline`. Targets (spec §6): **false corrections ≤ 10%**, **planted found ≥ 50%**.
-- [x] **Step 4: If a target is missed,** tune only `build_review_prompt` wording (keep `--label` per try) and re-run. If the targets are still missed after 3 tries, **stop**: commit the results and report the numbers to the developer in the PR. Approach B is not built without the developer's go-ahead.
-- [x] **Step 5: Commit** the script, `.gitignore` and results. Paste the final table into the PR. Commit `experiment: scored review check`.
+- [ ] **Step 4: If a target is missed,** tune only `build_review_prompt` wording (keep `--label` per try) and re-run. If the targets are still missed after 3 tries, **stop**: commit the results and report the numbers to the developer in the PR. Approach B is not built without the developer's go-ahead.
+- [ ] **Step 5: Commit** the script, `.gitignore` and results. Paste the final table into the PR. Commit `experiment: scored review check`.
 
 ### Task 4: Review view in the page
 
