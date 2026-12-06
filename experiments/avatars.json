@@ -1,0 +1,29 @@
+[
+  {
+    "name": "default: pixiv VRM1_Constraint_Twist_Sample",
+    "url": "https://github.com/pixiv/three-vrm/raw/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm",
+    "file": "web/avatars/default.vrm",
+    "vrm_version": "1.0",
+    "license": "embedded meta: allowRedistribution true, creditNotation unnecessary, modification allowModificationRedistribution, commercialUsage corporation, licenseUrl https://vrm.dev/licenses/1.0/ ((c) 2022 pixiv Inc.)",
+    "size_mb": 10.8,
+    "notes": "(b) anime girl, VRM 1.0, every standard expression preset (aa ih ou ee oh, blink, happy angry sad relaxed surprised neutral, look*). Committed: the app's default avatar."
+  },
+  {
+    "name": "VRoid AvatarSample_D (千駄ヶ谷渋)",
+    "url": "https://opengameart.org/sites/default/files/avatarsample_d_0.zip",
+    "file": "~/.cache/japanese-tutor/test-avatars/vroid-avatarsample-d.vrm",
+    "vrm_version": "0.x",
+    "license": "embedded meta: allowedUserName Everyone, redistribution=allow, credit=unnecessary, modification=allow, commercial allow (VRoid Hub license URL in otherLicenseUrl); listed CC0 on OpenGameArt",
+    "size_mb": 16.9,
+    "notes": "(a) VRoid Studio girl, VRM 0.x preset names (a i u e o, joy angry sorrow fun, blink) and NO surprised. The heaviest test avatar. Unzip AvatarSample_D.vrm from the zip."
+  },
+  {
+    "name": "Polygonal Mind 'Rose' (100Avatars R1)",
+    "url": "https://arweave.net/Ea1KXujzJatQgCFSMzGOzp_UtHqB1pyia--U3AtkMAY",
+    "file": "~/.cache/japanese-tutor/test-avatars/polygonal-mind-rose.vrm",
+    "vrm_version": "0.x",
+    "license": "embedded meta: licenseName CC0, allowedUserName Everyone",
+    "size_mb": 2.4,
+    "notes": "(c) different tool and style: low-poly, different proportions, mouth shapes a i u e o + blink only, NO emotions at all."
+  }
+]

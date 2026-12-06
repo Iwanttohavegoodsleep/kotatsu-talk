@@ -49,26 +49,26 @@
   - `web/avatars/default.vrm`, served at `/avatars/default.vrm` (one of the test avatars that may be redistributed);
   - `DEFAULT_AVATAR_CREDIT`: a one-line credit string (name, author, license), recorded in the decision doc. Task 5 puts it in the app.
 
-- [ ] **Step 1: Research and vendor.**
+- [x] **Step 1: Research and vendor.**
   - Find the current three.js and @pixiv/three-vrm releases that work together (three-vrm states its supported three range). Write down the versions, sources and dates in the decision doc (AGENTS.md: research first).
   - Copy their ES module builds into `web/vendor/`, including `GLTFLoader` from three's addons and the LICENSE files.
-- [ ] **Step 2: Pick 3 test avatars (the point is that any VRM the learner brings works).**
+- [x] **Step 2: Pick 3 test avatars (the point is that any VRM the learner brings works).**
   - They must differ:
     - (a) a VRoid Studio girl in VRM **0.x**;
     - (b) a model in VRM **1.0**;
     - (c) one from a different tool or style, with different proportions (chibi or tall) and **missing some standard expressions** (e.g. no `surprised`, or only `aa` for the mouth).
   - List them in `experiments/avatars.json` with their source, VRM version, license and what makes each different. Note each one's file size and texture size; at least one should be a typical heavy VTuber model (≥ 20 MB).
   - **Default:** the simplest of them whose **embedded** VRM license allows redistribution (read the file's meta, quote it in the decision doc). Don't spend more time on the default than that. Up to ~15 MB it is committed as `web/avatars/default.vrm`; over that, the models command fetches it once into `~/.cache/japanese-tutor/`. Record which.
-- [ ] **Step 3: Spike page.** `experiments/avatar_spike.html` (throwaway, no tests) loads a test avatar chosen by `?avatar=` (default: the heaviest) with the vendored libraries. It frames the head bone, renders at 30 fps in a ~600×400 canvas, and cycles blink + `aa`/`oh`.
-- [ ] **Step 4: Measure in Chrome** (hardware acceleration on; check `chrome://gpu` says WebGL is hardware accelerated). Load Qwen with one `/api/chat` call first.
+- [x] **Step 3: Spike page.** `experiments/avatar_spike.html` (throwaway, no tests) loads a test avatar chosen by `?avatar=` (default: the heaviest) with the vendored libraries. It frames the head bone, renders at 30 fps in a ~600×400 canvas, and cycles blink + `aa`/`oh`.
+- [x] **Step 4: Measure in Chrome** (hardware acceleration on; check `chrome://gpu` says WebGL is hardware accelerated). Load Qwen with one `/api/chat` call first.
   - Record `nvidia-smi` memory and the CPU/GPU split from `ollama ps`, with the spike page closed, then open with **each** test avatar.
   - Time 10 `/api/chat` replies on a 20-turn conversation with a small script `experiments/avatar_timing.py`, spike page closed, then open with the **heaviest** test avatar.
   - Write the table into `experiments/results/2026-12-avatar-gpu.md`.
-- [ ] **Step 5: Decide by the rule.**
+- [x] **Step 5: Decide by the rule.** Outcome: it doesn't fit the +15% rule for the heavy VroiD model, even at 400×300 and 20 fps. The developer chose option 1: avatar on by default, an on/off switch, a 1024 px texture cap, and the real speed limits gated in Task 4 Step 6 (see `docs/decisions/2026-12-avatar-choice.md`).
   - If the median reply with the avatar open is within **+15%** of the median without it, and Qwen's GPU share drops by **≤ 5 points**, it fits. Note "fits" in the results file.
   - Otherwise, retry at 400×300 and 20 fps. If it still doesn't fit, write "needs Avatar on/off, default off". Task 4 then builds the switch (Task 4, Step 6).
   - Either way, report the numbers to the developer in the PR.
-- [ ] **Step 6: Verify and commit.** The full suite is green (no code changed). Commit `experiment: avatar GPU spike; vendor three.js + three-vrm; default avatar`.
+- [x] **Step 6: Verify and commit.** The full suite is green (no code changed). Commit `experiment: avatar GPU spike; vendor three.js + three-vrm; default avatar`.
 
 ### Task 2: Mouth timeline on `/api/speak`
 
@@ -199,7 +199,11 @@
   - A separate browser context with WebGL disabled: the chat works and the status shows.
   - The existing timing checks still pass.
 - [ ] **Step 5: Verify:** `uv run pytest -v && node --test web/*.test.js`, plus the browser check. Paste its output into the PR.
-- [ ] **Step 6: Only if Task 1 said "needs Avatar on/off".** Add a setup-screen "Avatar: on/off" select (`#avatar-toggle`), remembered like `#speed`, with off as the default. When off, no canvas is created and nothing is loaded. Add a browser check: with it off, no WebGL context is created.
+- [ ] **Step 6: Avatar on/off and texture cap** (developer's decision after Task 1, 2026-12-07: option 1).
+  - A setup-screen "Avatar: on/off" select (`#avatar-toggle`), remembered like `#speed`, **on by default**. When off, no canvas is created and nothing is loaded.
+  - When a model loads, every texture larger than **1024** px on its longer side is redrawn at 1024 before upload, to save GPU memory.
+  - Browser checks: with it off, no WebGL context is created; with it on, a test avatar's largest uploaded texture is ≤ 1024 px.
+  - **The gate:** the existing timing checks (median ≤ 2000 ms, slowest < 3000 ms) must pass with the avatar drawn on the real GPU. Launch the check's Chromium with `--ignore-gpu-blocklist --enable-gpu --use-angle=gl-egl` (Task 1 showed this draws on the RTX 3050), and load the heaviest test avatar. If it fails, stop and report to the developer.
 - [ ] **Step 7: Commit** `feat: avatar on the chat screen with lip sync, idle and moods`.
 
 ### Task 5: Load your own `.vrm`, credits, swap check

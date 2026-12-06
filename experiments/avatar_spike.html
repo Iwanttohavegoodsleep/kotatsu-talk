@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<!-- Throwaway spike (Plan 4 Task 1): draw a VRM with the vendored libraries, to measure GPU cost.
+     Serve the repo root (uv run python -m http.server 8002 --bind 127.0.0.1) and open
+     http://127.0.0.1:8002/experiments/avatar_spike.html?avatar=<url>&w=600&h=400&fps=30 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Avatar spike</title>
+<script type="importmap">
+{ "imports": {
+  "three": "../web/vendor/three/build/three.module.js",
+  "three/addons/": "../web/vendor/three/examples/jsm/",
+  "@pixiv/three-vrm": "../web/vendor/three-vrm/three-vrm.module.min.js"
+} }
+</script>
+<style>body { margin: 0; background: #f4f1ea; font: 14px sans-serif; } #info { padding: 6px; }</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="info">loading…</div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+
+const q = new URLSearchParams(location.search);
+const W = Number(q.get("w") || 600), H = Number(q.get("h") || 400), FPS = Number(q.get("fps") || 30);
+const url = q.get("avatar") || "../web/avatars/default.vrm";
+const canvas = document.getElementById("c");
+const info = document.getElementById("info");
+window.__info = { ready: false, frames: 0 };
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(1);
+const gl = renderer.getContext();
+const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+window.__info.renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf4f1ea);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(1, 2, 3);
+scene.add(sun);
+const camera = new THREE.PerspectiveCamera(25, W / H, 0.1, 20);
+
+const loader = new GLTFLoader();
+loader.register((parser) => new VRMLoaderPlugin(parser));
+const gltf = await loader.loadAsync(url);
+const vrm = gltf.userData.vrm;
+VRMUtils.rotateVRM0(vrm); // VRM 0.x faces the other way
+scene.add(vrm.scene);
+
+// Frame head and shoulders on the model's own head bone.
+const head = vrm.humanoid.getNormalizedBoneNode("head");
+const hp = new THREE.Vector3();
+head.getWorldPosition(hp);
+camera.position.set(hp.x, hp.y - 0.05, hp.z + 1.1);
+camera.lookAt(hp.x, hp.y - 0.1, hp.z);
+if (vrm.lookAt) vrm.lookAt.target = camera;
+
+const names = vrm.expressionManager ? Object.keys(vrm.expressionManager.expressionMap) : [];
+window.__info.expressions = names;
+const has = (n) => names.includes(n);
+
+// Frame limiter: draw when a frame is due, with a little slack, because a 60 Hz tick lands a
+// hair before or after 33.3 ms. Without the slack a 30 fps target waits 3 ticks (20 fps).
+// The leftover time is kept (last += step), so the average rate holds.
+const step = 1000 / FPS;
+let last = -Infinity, prev = null;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (now - last < step - 4) return;
+  last = now - last > 2 * step ? now : last + step;
+  const dt = prev === null ? 0 : (now - prev) / 1000;  // seconds since the last drawn frame
+  prev = now;
+  const t = now / 1000;
+  const em = vrm.expressionManager;
+  if (em) {
+    const v = ["aa", "oh"][Math.floor(t * 4) % 2];
+    for (const m of ["aa", "oh"]) if (has(m)) em.setValue(m, m === v ? 0.8 : 0);
+    if (has("blink")) em.setValue("blink", (t % 3) < 0.15 ? 1 : 0);
+  }
+  const chest = vrm.humanoid.getNormalizedBoneNode("chest") || vrm.humanoid.getNormalizedBoneNode("spine");
+  if (chest) chest.rotation.x = Math.sin(t * 1.5) * 0.02;
+  vrm.update(dt);
+  renderer.render(scene, camera);
+  window.__info.frames += 1;
+}
+requestAnimationFrame(frame);
+window.__info.ready = true;
+info.textContent = `${window.__info.renderer} · ${W}×${H} @ ${FPS} fps · expressions: ${names.join(" ")}`;
+</script>
+</body>
+</html>

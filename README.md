@@ -65,4 +65,5 @@ Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style ha
 
 - Voice: VOICEVOX:四国めたん (speaker 2, ノーマル; see `docs/decisions/2026-12-voice-choice.md` for the terms)
 - Speech-to-text: [ReazonSpeech k2 zipformer](https://huggingface.co/reazon-research/reazonspeech-k2-v2) (Apache-2.0), run locally with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the CPU
-- Avatar credits will be listed here (Plan 5).
+- Default avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed; see `docs/decisions/2026-12-avatar-choice.md`)
+- 3D: [three.js](https://threejs.org/) 0.187.0 and [@pixiv/three-vrm](https://github.com/pixiv/three-vrm) 3.6.1 (both MIT), vendored in `web/vendor/`
