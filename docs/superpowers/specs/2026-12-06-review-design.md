@@ -23,7 +23,7 @@ When the learner presses **End conversation**, the tutor goes back over **the le
 
 **Goals**
 1. **End → review.** Pressing End shows a review screen instead of going straight back to setup, if the learner said at least one **reviewable line**. Otherwise, End goes straight back to setup, as today.
-   - A reviewable line is a learner line that has kana or kanji and **no Latin letters**.
+   - A reviewable line is a learner line that has kana or kanji and **no lowercase Latin letters** (half- or full-width, `[a-zａ-ｚ]`). Lowercase letters mean romaji or English. Capitals stay allowed, so 「Tシャツをください」 and 「ATMはどこですか」 are reviewed.
    - Lines in English or romaji, and lines mixing them with Japanese, are not reviewed. They can't be shown without romaji, and they're not Japanese practice.
 2. **A few top fixes.** At most **3 fixes at N5–N4** and **5 at N3–N1**. Each one is labelled:
    - **Wrong:** a grammar, particle, conjugation or word-choice mistake.
@@ -68,7 +68,7 @@ When the learner presses **End conversation**, the tutor goes back over **the le
   - The speech spike showed ReazonSpeech **keeps** grammar mistakes (e.g. を for に), so those can be reviewed.
   - Pronunciation is invisible to the review, and some odd lines will really be mishearings. Hence the "Misheard?" kind.
 - The page already holds the whole conversation until End (`chat-state.js` history). The server stays stateless: the page sends the conversation with the review request, as it does for `/api/chat`.
-- **Context size stays at `num_ctx` 8192** (raising it costs GPU memory; AGENTS.md hardware budget). The review covers **at most the last 20 reviewable learner lines**, each with the tutor line just before it for context. A beginner's conversation is usually far shorter.
+- **Context size stays at `num_ctx` 8192** (raising it costs GPU memory; AGENTS.md hardware budget). The review covers **at most the last 20 reviewable learner lines**, each with the tutor line just before it for context. A beginner's conversation is usually far shorter. Each line in the transcript sent to the model is **cut to 150 characters**, so 20 lines plus context stay well inside 8192 tokens.
 
 ## 4. Approaches considered
 
@@ -138,13 +138,14 @@ Review: ordering at a ramen shop                    fix 1 of 3
   - reasons are short, plain English for a learner at that level;
   - use "misheard" when the line looks like a recognition slip (e.g. a nonsense word close to a real one).
 - **Timeout:** the review may take longer than a chat reply. It uses its own timeout setting, with a plain error ("The review took too long. Try this scenario again, or start a new conversation."). There's no retry of the review itself (non-goal).
+- **Leaving stops the work, not just the display.** When the learner leaves the review (Skip, Try this scenario again, New conversation), the page aborts its `/api/review` request. The server notices the client is gone and cancels its Ollama call. Otherwise an abandoned review would keep the GPU busy for up to the timeout and stall the next conversation's opening line.
 
 ### 5.3 Page
 - A review view next to the setup and chat views. End switches to it, sends the request and shows the waiting state.
 - "Hold to talk" in the review reuses the recorder, `/api/transcribe` and the talk rules (space bar, mis-click, mic errors) from Plan 2. The try is **not** sent to the tutor; it's only shown as "I heard".
 - ▶ buttons reuse `/api/speak` with the chosen speech speed.
 - "Try this scenario again" starts a fresh conversation with the same level and scenario, which are still in the setup controls. "New conversation" shows the setup screen.
-- Leaving the review (either button) stops any audio or recording. A review answer that arrives after the learner has left is dropped (reuse the `isStale` pattern).
+- Leaving the review (Skip or either end button) aborts the review request and stops any audio or recording. A review answer that arrives after the learner has left is dropped (reuse the `isStale` pattern).
 
 ## 6. How we know it works
 
@@ -196,6 +197,9 @@ The developer only judges whether the reasons are clear and the review feels use
 - English, romaji and mixed lines are not reviewed.
 - At most the last 20 reviewable lines are reviewed; `num_ctx` stays 8192.
 - No retry of a failed review.
+- Capitals are allowed in reviewable lines (Tシャツ, ATM); lowercase Latin means not reviewed.
+- Transcript lines are cut to 150 characters.
+- Leaving the review cancels the model call on the server.
 - ▶ uses the chosen speech speed.
 - If the scored test misses its targets, the plan stops and reports; approach B only with the developer's go-ahead.
 

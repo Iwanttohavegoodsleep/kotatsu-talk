@@ -16,8 +16,8 @@
 - No romaji in the review. UI text English; reasons English; Japanese rendered with furigana (`TutorReply` segments + `renderRuby`).
 - Learner text and model English go into the page with `textContent` only; Japanese only via `renderRuby`.
 - Errors are plain English and say what to do. Review timeout text: **"The review took too long. Try this scenario again, or start a new conversation."**
-- **Reviewable line** = a learner line with kana or kanji (`[぀-ヿ一-鿿]`) and **no Latin letters** (`[A-Za-z]`). Only the **last 20** reviewable lines are reviewed, each with the tutor line just before it.
-- **Fix limits:** at most **3** at N5–N4, **5** at N3–N1. **Phrases:** exactly up to **3**.
+- **Reviewable line** = a learner line with kana or kanji (`[぀-ヿ一-鿿]`) and **no lowercase Latin letters** (`[a-zａ-ｚ]`; capitals like Tシャツ, ATM are fine). Only the **last 20** reviewable lines are reviewed, each with the tutor line just before it.
+- **Fix limits:** at most **3** at N5–N4, **5** at N3–N1. **Phrases:** at most **3**.
 - **Kinds:** `"wrong" | "awkward" | "misheard"`. "misheard" is only allowed on `spoken` lines and has no try step.
 - ▶ uses the chosen speech speed (`#speed`).
 - No grading of the learner's try, no scores, no retry of a failed review.
@@ -51,7 +51,7 @@
   - `review.is_reviewable(text: str) -> bool`.
   - `review.Line` (dataclass): `context: str` (tutor line before, or `""`), `text: str`, `spoken: bool`.
   - `review.select_lines(messages: list[ReviewMessage]) -> list[Line]`: the last `MAX_LINES` reviewable user lines.
-  - `review.format_transcript(lines: list[Line]) -> str`: numbered lines, e.g. `1. Tutor: …\n   Learner: …`.
+  - `review.MAX_CHARS = 150`; `review.format_transcript(lines: list[Line]) -> str`: numbered lines, e.g. `1. Tutor: …\n   Learner: …`, each line cut to `MAX_CHARS`.
   - `review.REVIEW_SCHEMA: dict`: JSON schema for the raw model answer `{"fixes":[{"kind","said","better","why"}], "phrases":[{"text","english"}]}` (all strings, `kind` enum).
   - `review.match_line(said: str, lines: list[Line]) -> Line | None`: compares with spaces and punctuation (`。、！？!?.,… 　`) removed.
   - `review.apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse`.
@@ -59,7 +59,8 @@
 
 - [ ] **Step 1: Tests first in `tests/test_review.py`:**
   - `fix_limit("N5") == 3`, `fix_limit("N4") == 3`, `fix_limit("N3") == 5`, `fix_limit("N1") == 5`.
-  - `is_reviewable("すしがすきです") is True`; `is_reviewable("sushi ga suki")`, `is_reviewable("I like すし")` and `is_reviewable("OK")` are all `False`.
+  - `is_reviewable("すしがすきです") is True`; `is_reviewable("Tシャツをください") is True`; `is_reviewable("sushi ga suki")`, `is_reviewable("I like すし")`, `is_reviewable("ｏｋです")` and `is_reviewable("OK")` are all `False`.
+  - `format_transcript` cuts a 400-character line to 150 characters.
   - `select_lines`: from 25 user lines (each after an assistant line), it returns the last 20, in order, each with the assistant line before it as `context` and `spoken` copied; romaji and English user lines are skipped.
   - `match_line("ラーメンをください", [Line("", "ラーメンを ください。", True)])` returns that line; `match_line("みずをください", same)` returns `None`.
   - `apply_rules` (lines `L1` spoken 「ラーメンを一つください です」 and `L2` typed 「わたしはみずがほしいです」), level N5:
@@ -97,7 +98,8 @@
 - Produces:
   - `OllamaClient.chat_json(system: str, messages: list[dict[str, str]], schema: dict, timeout_s: float) -> dict`: same body as `chat`, plus `"format": schema` and `"temperature": 0.2`. It parses `message.content` as JSON. Unreadable JSON raises `LLMError("The review couldn't be read. Try this scenario again, or start a new conversation.")`. A timeout raises `LLMError` with the Global Constraints timeout text. Connection and 404 errors behave like `chat`.
   - `Settings.review_timeout_s: float` (env `TUTOR_REVIEW_TIMEOUT`, default `120`).
-  - `POST /api/review` (`ReviewRequest` → `ReviewResponse`): if `select_lines` is empty, it returns `{"fixes": [], "phrases": []}` without calling the model. Otherwise one `chat_json` call: system = `build_review_prompt(level, scenario, fix_limit(level))`, one user message = `format_transcript(lines)`. Then `apply_rules`.
+  - `review.until_disconnected(work: Awaitable[T], is_disconnected: Callable[[], Awaitable[bool]], poll_s: float = 0.5) -> T | None`: runs `work`, checks `is_disconnected` every `poll_s`, and when it turns true, cancels `work` (closing the httpx request makes Ollama stop generating) and returns `None`.
+  - `POST /api/review` (`ReviewRequest` → `ReviewResponse`): if `select_lines` is empty, it returns `{"fixes": [], "phrases": []}` without calling the model. Otherwise one `chat_json` call, run through `until_disconnected(…, request.is_disconnected)` (a disconnected client gets no response): system = `build_review_prompt(level, scenario, fix_limit(level))`, one user message = `format_transcript(lines)`. Then `apply_rules`.
 
 - [ ] **Step 1: Tests first:**
   - `tests/test_llm.py`: `chat_json` sends `format` = the given schema and `think: false`, and returns the parsed dict. Content `"not json"` → `LLMError` with the "couldn't be read" text. A timeout → the timeout text.
@@ -106,11 +108,13 @@
     - `test_review_no_reviewable_lines_skips_model`: only romaji/English user lines → `{"fixes": [], "phrases": []}`, and the fake was never called;
     - `test_review_sends_only_last_20_lines`: 25 reviewable lines → the user message sent has lines 6–25 only;
     - `test_review_ollama_down_is_503`: plain message (same handler as chat);
+    - `tests/test_review.py::test_until_disconnected_cancels_work`: a `work` that waits on a never-set event, and `is_disconnected` true on its 2nd check (`poll_s=0.01`) → returns `None` and `work` was cancelled. Plus `test_until_disconnected_returns_result` when the work finishes first.
     - `test_chat_unchanged_by_review_messages`: the existing `/api/chat` is unchanged (its messages sent to Ollama have only `role` and `content`).
 
   Run: `uv run pytest -v`. Expected: the new tests FAIL.
 - [ ] **Step 2: Implement** `chat_json`, the setting, the endpoint, and a README env row for `TUTOR_REVIEW_TIMEOUT`. Run `uv run pytest -v`. Expected: PASS.
-- [ ] **Step 3: Real smoke check** (needs Ollama). With the app running, `curl -s -X POST 127.0.0.1:8000/api/review -H 'Content-Type: application/json' -d '{"level":"N5","scenario":"ラーメン屋","messages":[{"role":"assistant","content":"いらっしゃいませ。ごちゅうもんは？"},{"role":"user","content":"ラーメンを一つください です","spoken":true}]}'` returns JSON with at most 3 fixes, in a few seconds. Paste the output and the time into the PR.
+- [ ] **Step 3: Real smoke check** (needs Ollama). With the app running, `curl -s -X POST 127.0.0.1:8000/api/review -H 'Content-Type: application/json' -d '{"level":"N5","scenario":"ラーメン屋","messages":[{"role":"assistant","content":"いらっしゃいませ。ごちゅうもんは？"},{"role":"user","content":"ラーメンを一つください です","spoken":true}]}'` returns JSON with at most 3 fixes. Paste the output and the time into the PR.
+  Then the **leave-early check**: start the same request with ~20 lines and kill curl after 1 s (`timeout 1 curl …`), then immediately time a normal `/api/chat` opening request. It must take about as long as a normal opening line, not wait for the abandoned review. Also check with `ollama ps` that nothing is still generating. Paste both times.
 - [ ] **Step 4: Verify and commit.** Full suite green. Commit `feat: /api/review with a structured Ollama call`.
 
 ### Task 3: Scored review test (gate)
@@ -169,7 +173,7 @@
     - With 0 fixes: "Nothing to fix this time."
     - Then the phrases (▶ each, English via `textContent`).
   - **Buttons:** `#again-btn` starts a fresh conversation with the same level and scenario. `#new-btn` shows setup. Skip goes straight to the end buttons.
-  - **Leaving the review stops audio and any recording.** A late review answer is dropped (a review id compared like `isStale`).
+  - **Leaving the review aborts the `/api/review` fetch (AbortController) and stops audio and any recording.** A late review answer is dropped (a review id compared like `isStale`).
   - **Errors:** the server's plain `detail`, or "Could not reach the server. Is it running?", in `#review-status`, with the end buttons.
 - [ ] **Step 3: Browser checks** in `experiments/browser_check.py`, with `/api/review` faked in the page (`page.route`):
   - End with Japanese lines shows the review; End with only romaji goes to setup.
@@ -182,6 +186,7 @@
   - No mic left on.
 
   Plus **one real (unfaked) review** after the 10 spoken turns: it returns within the timeout and shows at most 3 fixes.
+  And **one real leave-early**: start a real review, press Try this scenario again after 1 s; the new opening line is spoken within 10 s, and the page aborted the review request.
 
   Run `uv run python experiments/browser_check.py`: all PASS, exit 0.
 - [ ] **Step 4: Wrap up.** Tick this plan's boxes. Update AGENTS.md "Current plan" only if a next plan exists. Full suite + browser check green; paste the browser check output into the PR. Commit `feat: review after the conversation`.
