@@ -130,6 +130,7 @@ Review: ordering at a ramen shop                    fix 1 of 3
   - a "misheard" fix on a **typed** line is dropped (a typo isn't a mishearing);
   - only reviewable lines (§2 goal 1) are sent to the model, at most the last 20;
   - no Latin letters in Japanese fields, reusing the existing romaji cleanup and checks.
+  - romaji in the English `why` is turned into kana (added in Task 3, when the scored check found romaji in reasons): a quoted romaji phrase ('masu', 'koohii o kudasai') becomes kana; an unquoted romaji word becomes kana when it spells part of the fix or ends like a verb (masu, desu…); a romaji reading in brackets after Japanese is removed. Kana taken from the fix keep its spelling (コーヒー, not こおひい). Common English words that happen to spell romaji ("use", "fun") are left alone.
 - **Prompt:** a new review prompt in `prompts.py`:
   - review only the learner's Japanese lines;
   - list only clear problems, and leave a line out when unsure;
@@ -159,7 +160,7 @@ If the targets below are missed after prompt tuning, the plan **stops and report
 
 It reports:
 - **False corrections:** correct lines flagged wrong or awkward. **Target: at most 1 in 10 correct lines.**
-- **Result (2026-12-06, developer's decision):** after 3 prompt tries the target was missed within noise (10–15%). Most false corrections were "awkward" and nearly all real catches were "wrong", so **at N5–N4 only "wrong" and "misheard" fixes are shown**; N3–N1 keep "awkward". With that rule: tuning set 0% false / 60% found, held-out set 4% / 67% (`experiments/results/2026-12-06-review-check-grammar-only.md`).
+- **Result (2026-12-06, developer's decision):** after 3 prompt tries the target was missed within noise (10–15%). Most false corrections were "awkward" and nearly all real catches were "wrong", so **at N5–N4 only "wrong" and "misheard" fixes are shown**; N3–N1 keep "awkward". With that rule, scored honestly (found = a *right* fix; `experiments/results/2026-12-06-2350-review-check-honest-scoring.md`): tuning set 0% false / 60% found; second set (looked at when choosing the rule) 4% / 33% (the model misreads きょうと as きょう in every rep); held-out set written after the rule 0% / 56%, no wrong fixes.
 - **Planted mistakes found** (target: at least half; missing some is acceptable, inventing is not).
 - Shape problems, romaji, reasons too long, and time per review.
 

@@ -128,9 +128,12 @@ def match_line(said: str, lines: list[Line]) -> Line | None:
 
 
 # --- romaji in "why" -------------------------------------------------------
-# The reason is English, so it can't be filtered like Japanese text. Instead, a Latin
-# word that spells (in romaji) a piece of the fix's own Japanese is turned into that kana,
-# and a bracketed romaji reading after a word is removed.
+# The reason is English, so it can't be filtered like Japanese text. Instead:
+# - a quoted romaji phrase ('masu', 'koohii o kudasai') becomes kana;
+# - an unquoted romaji word becomes kana when it spells a piece of the fix's own Japanese
+#   or ends like a verb (masu, mashita, desu...);
+# - a bracketed romaji reading after a word is removed.
+# Kana taken from the fix keeps the fix's spelling (katakana, ー).
 
 _KANA = {
     "a": "あ", "i": "い", "u": "う", "e": "え", "o": "お",
@@ -153,13 +156,28 @@ _KANA = {
 }
 for _c, _k in [("k", "き"), ("g", "ぎ"), ("n", "に"), ("h", "ひ"), ("b", "び"), ("p", "ぴ"), ("m", "み"), ("r", "り")]:
     _KANA[_c + "ya"], _KANA[_c + "yu"], _KANA[_c + "yo"] = _k + "ゃ", _k + "ゅ", _k + "ょ"
+_VOWEL_OF = {k[-1]: "あいうえお"["aiueo".index(r[-1])] for r, k in _KANA.items()}  # か→あ, ゃ→あ: for ー
+_PARTICLES = {"o": "を", "wa": "は", "e": "へ"}  # particles, when quoted: 'wa' → は
 
-# Common English words that happen to spell romaji; left alone unless quoted.
-_ENGLISH = {"are", "use", "one", "come", "some", "made", "more", "here", "take", "make", "name",
-            "time", "same", "home", "fine", "sure", "game", "see", "nine", "note", "tone", "done",
-            "gone", "none", "hope", "rose", "wake", "safe", "bone", "case", "base", "page", "rate"}
+# English words that are also spelled like romaji: never treated as romaji. Shared with
+# experiments/review_check.py, which counts romaji left in reasons.
+ENGLISH_LOOKALIKES = frozenset({
+    "change", "kanji",
+    "fun", "use", "are", "one", "some", "made", "more", "here", "take", "make", "name", "time",
+    "same", "home", "sure", "game", "see", "nine", "note", "tone", "done", "gone", "none", "hope",
+    "rose", "wake", "bone", "base", "page", "rate", "to", "no", "so", "go", "do", "be", "me", "he",
+    "a", "i", "o", "on", "in", "an", "mine", "tame", "tense", "japanese", "noun", "mean", "seen",
+    "ten", "men", "hen", "den", "pen", "sun", "run", "gun", "nun", "bun", "tune", "zone", "hike",
+    "bike", "mike", "pine", "tire", "hire", "sire", "mere", "ate", "date", "gate", "hate", "kate",
+    "mate", "dose", "nose", "pose", "hose", "rode", "mode", "node", "bode", "robe", "tube", "mute",
+    "rude", "nude", "puma", "sauna", "mango", "banana", "tomato", "potato", "piano", "menu", "data",
+    "idea", "area", "agenda", "panda", "soda", "tuna", "zero", "hero", "too", "you", "into", "onto",
+    "nature", "future", "minute", "inside", "beside", "rope", "dope", "nope", "pope",
+})
 
 _LATIN_WORD = re.compile(r"(\(\s*)?(['\"‘“]?)\b([A-Za-z]+)\b(['\"’”]?)(\s*\))?")
+_QUOTED_LATIN = re.compile(r"(['\"‘“])([A-Za-z]+(?: [A-Za-z]+)*)(['\"’”])")
+_GRAMMAR_ENDING = re.compile(r"(masu|mashita|masen|mashou|desu|deshita|kudasai)$", re.IGNORECASE)
 
 
 def romaji_to_kana(word: str) -> str | None:
@@ -181,29 +199,53 @@ def romaji_to_kana(word: str) -> str | None:
     return out
 
 
-def _hiragana(text: str) -> str:
+def hiragana(text: str) -> str:
+    """Katakana turned into hiragana; everything else kept."""
     return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text)
 
 
+def _spelled(text: str) -> str:
+    """Hiragana with ー written as its vowel (コーヒー → こおひい), as romaji spells it.
+    One character in, one out, so positions match the original text."""
+    out = ""
+    for c in hiragana(text):
+        out += _VOWEL_OF.get(out[-1:], "ー") if c == "ー" else c
+    return out
+
+
+def _from_fix(kana: str, japanese: str) -> str | None:
+    """The fix's own spelling of these kana (e.g. katakana), or None if the fix doesn't contain them."""
+    at = _spelled(japanese).find(kana)
+    return japanese[at:at + len(kana)] if at >= 0 else None
+
+
+def _quoted_phrase(m: re.Match, japanese: str) -> str:
+    q1, phrase, q2 = m.groups()
+    words = phrase.split()
+    kanas = [_PARTICLES.get(w.lower()) or romaji_to_kana(w) for w in words]
+    if any(k is None for k in kanas) or (len(words) == 1 and words[0].lower() in ENGLISH_LOOKALIKES - _PARTICLES.keys()):
+        return m.group(0)
+    kana = "".join(kanas)
+    return f"{q1}{_from_fix(kana, japanese) or kana}{q2}"
+
+
 def _clean_why(why: str, japanese: str) -> str:
-    pool = _hiragana(japanese)
+    why = _QUOTED_LATIN.sub(lambda m: _quoted_phrase(m, japanese), why)
 
     def swap(m: re.Match) -> str:
         bracket, q1, word, q2, close = m.groups()
-        quoted = bool(q1 and q2)
         kana = romaji_to_kana(word)
-        if not kana:
+        if not kana or word.lower() in ENGLISH_LOOKALIKES:
             return m.group(0)
         before = why[:m.start()].rstrip()
-        if bracket and close and len(word) >= 4 and before and _HAS_JAPANESE.match(before[-1]):
+        if bracket and close and len(word) >= 3 and before and _HAS_JAPANESE.match(before[-1]):
             return ""  # "来ました (kimasu)": a romaji reading in brackets right after Japanese
-        if kana not in pool:
-            return m.group(0)
-        if not quoted and (len(word) < 3 or word.lower() in _ENGLISH):
+        in_fix = _from_fix(kana, japanese)
+        if len(word) < 3 or not (in_fix or _GRAMMAR_ENDING.search(word)):
             return m.group(0)
         if bracket and close:
             return ""  # a romaji reading in brackets after the word: drop it
-        return f"{bracket or ''}{q1}{kana}{q2}{close or ''}"
+        return f"{bracket or ''}{q1}{in_fix or kana}{q2}{close or ''}"
 
     cleaned = _LATIN_WORD.sub(swap, why)
     return re.sub(r"\s+([.,!?])", r"\1", re.sub(r"  +", " ", cleaned)).strip()

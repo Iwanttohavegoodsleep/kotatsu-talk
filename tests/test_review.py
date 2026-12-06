@@ -318,14 +318,34 @@ def test_why_romaji_matches_katakana_in_the_fix():
     lines = [Line("", "コーヒーをくださいです。", True)]
     why = "Say 'koohii o kudasai' without です."
     out = apply_rules(_raw([_fix("wrong", "コーヒーをくださいです。", "コーヒーをください。", why)]), lines, "N5")
-    assert "kudasai" not in out.fixes[0].why and "ください" in out.fixes[0].why
+    assert out.fixes[0].why == "Say 'コーヒーをください' without です."
+
+
+def test_why_quoted_romaji_becomes_kana_even_if_not_in_the_fix():
+    lines = [Line("", "すしをたべるました。", True)]
+    why = "Just add 'た' and 'masu' becomes 'ました'. Use 'kinou' for yesterday, not 'fun'. Not 'wa' or 'o'."
+    out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしをたべました。", why)]), lines, "N5")
+    assert out.fixes[0].why == "Just add 'た' and 'ます' becomes 'ました'. Use 'きのう' for yesterday, not 'fun'. Not 'は' or 'を'."
+
+
+def test_why_unquoted_grammar_ending_becomes_kana():
+    lines = [Line("", "すしをたべるました。", True)]
+    why = "Add masu to the stem, then change masu to mashita for the past."
+    out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしをたべました。", why)]), lines, "N5")
+    assert out.fixes[0].why == "Add ます to the stem, then change ます to ました for the past."
 
 
 def test_why_bracketed_romaji_after_japanese_is_dropped_even_if_not_in_the_fix():
     lines = [Line("", "アメリカからきました。", True)]
-    why = "Use 来ました (kimasu form) here. たのしい (fun) is fine."
     out = apply_rules(_raw([_fix("wrong", "アメリカからきました。", "アメリカから来ました。", "Use 来ました (kimasu) here. たのしい (fun) is fine.")]), lines, "N5")
     assert out.fixes[0].why == "Use 来ました here. たのしい (fun) is fine."
+
+
+def test_why_short_bracketed_romaji_after_japanese_is_dropped():
+    lines = [Line("", "えきはどこにいますか。", True)]
+    why = "A station is a place, so use あります (aru). たのしい (fun) is fine."
+    out = apply_rules(_raw([_fix("wrong", "えきはどこにいますか。", "えきはどこですか。", why)]), lines, "N5")
+    assert out.fixes[0].why == "A station is a place, so use あります. たのしい (fun) is fine."
 
 
 def test_why_romaji_matches_the_reading_of_kanji_in_better():
