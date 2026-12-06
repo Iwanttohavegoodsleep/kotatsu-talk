@@ -126,6 +126,105 @@ ruby rt {
   padding: 0.45rem;
 }
 
+#review-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+#review-view h2 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+#review-status {
+  color: #374151;
+}
+
+#skip-review-btn,
+#again-btn,
+#new-btn,
+.review-talk-btn,
+.show-btn,
+.play-btn,
+.next-btn {
+  font: inherit;
+  padding: 0.45rem 1rem;
+  cursor: pointer;
+}
+
+.review-talk-btn.recording {
+  background: #fecaca;
+  border-color: #b91c1c;
+}
+
+#review-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.fix {
+  border: 1px solid #d1d5db;
+  border-radius: 0.6rem;
+  padding: 0.75rem;
+  background: #ffffff;
+}
+
+.fix-kind {
+  font-weight: 600;
+}
+
+.fix-count {
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.fix-label {
+  font-size: 0.75rem;
+  color: #6b7280;
+  margin-top: 0.4rem;
+}
+
+.fix-said,
+.fix-heard,
+.fix-better,
+.fix-why,
+.phrase-text,
+.phrase-english {
+  line-height: 1.6;
+}
+
+.fix-why,
+.phrase-english {
+  color: #374151;
+}
+
+.fix .review-talk-btn,
+.fix .show-btn,
+.fix .next-btn,
+.phrase .play-btn,
+.fix .play-btn {
+  margin-top: 0.4rem;
+  margin-right: 0.4rem;
+}
+
+.phrases h3 {
+  font-size: 1rem;
+  margin: 0.5rem 0 0;
+}
+
+.phrase {
+  border-top: 1px solid #e5e7eb;
+  padding-top: 0.4rem;
+}
+
+#review-end {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
 #voice-credit {
   max-width: 640px;
   margin: 0 auto;

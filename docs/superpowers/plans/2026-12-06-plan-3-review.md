@@ -161,14 +161,14 @@
   - `review-logic.reviewRequest(history, level, scenario) -> {level, scenario, messages}`: messages carry `spoken` on user lines.
   - Page ids: `#review-view`, `#review-status` (waiting/error text), `#skip-review-btn`, `#review-body`, `#again-btn`, `#new-btn`. Per fix: `.fix` with `.fix-kind`, `.fix-said`, `.review-talk-btn`, `.show-btn`, `.fix-heard`, `.fix-better`, `.play-btn`, `.fix-why`, `.next-btn`. Phrases: `.phrase` with `.play-btn`.
 
-- [ ] **Step 1: Tests first** (`node --test`):
+- [x] **Step 1: Tests first** (`node --test`):
   - `isReviewable` matches the Task 1 cases.
   - `hasReviewable` is false for `[]` and for romaji-only history.
   - `reviewRequest` keeps the order and the `spoken` flags.
   - `commitTurn(state, "すし", "はい", true)` stores `spoken: true`; without the 4th argument, `false`.
 
   Run; FAIL. Implement `review-logic.js` and the `chat-state.js` change; PASS.
-- [ ] **Step 2: Page.**
+- [x] **Step 2: Page.**
   - **End:** take a copy of the history before `endConversation`. If `hasReviewable`, show `#review-view` with "Reviewing your conversation…", `#skip-review-btn` and the end buttons, and POST `reviewRequest(...)`. Otherwise show setup, as today. Spoken turns commit with `spoken = true`.
   - **Result:** a Wrong/Awkward fix shows its kind, "You said" (`textContent`), "Hold to talk" (button + space bar, via the same talk rules) and "Show me".
     - A try goes to `/api/transcribe` only. It's never sent to the tutor; the heard text shows in `.fix-heard`. Empty → "I didn't catch that. Hold the button and try again."
@@ -179,7 +179,7 @@
   - **Buttons:** `#again-btn` starts a fresh conversation with the same level and scenario. `#new-btn` shows setup. Skip goes straight to the end buttons.
   - **Leaving the review aborts the `/api/review` fetch (AbortController) and stops audio and any recording.** A late review answer is dropped (a review id compared like `isStale`).
   - **Errors:** the server's plain `detail`, or "Could not reach the server. Is it running?", in `#review-status`, with the end buttons.
-- [ ] **Step 3: Browser checks** in `experiments/browser_check.py`, with `/api/review` faked in the page (`page.route`):
+- [x] **Step 3: Browser checks** in `experiments/browser_check.py`, with `/api/review` faked in the page (`page.route`):
   - End with Japanese lines shows the review; End with only romaji goes to setup.
   - Try → `.fix-heard`, `.fix-better`, `.fix-why` shown, and the try was not sent to `/api/chat`.
   - Show me skips the try. Misheard has no `.review-talk-btn`. 0 fixes → "Nothing to fix this time.". Phrase ▶ plays.
@@ -193,4 +193,4 @@
   And **one real leave-early**: start a real review, press Try this scenario again after 1 s; the new opening line is spoken within 10 s, and the page aborted the review request.
 
   Run `uv run python experiments/browser_check.py`: all PASS, exit 0.
-- [ ] **Step 4: Wrap up.** Tick this plan's boxes. Update AGENTS.md "Current plan" only if a next plan exists. Full suite + browser check green; paste the browser check output into the PR. Commit `feat: review after the conversation`.
+- [x] **Step 4: Wrap up.** Tick this plan's boxes. Update AGENTS.md "Current plan" only if a next plan exists. Full suite + browser check green; paste the browser check output into the PR. Commit `feat: review after the conversation`.

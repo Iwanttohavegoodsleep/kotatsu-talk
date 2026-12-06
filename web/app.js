@@ -11,6 +11,7 @@ import {
   isStale,
   commitTurn,
 } from "./chat-state.js";
+import { hasReviewable, reviewRequest } from "./review-logic.js";
 
 const LEVEL_KEY = "tutor.level";
 
@@ -27,6 +28,12 @@ const messageInput = document.getElementById("message-input");
 const talkBtn = document.getElementById("talk-btn");
 const sendBtn = document.getElementById("send-btn");
 const endBtn = document.getElementById("end-btn");
+const reviewView = document.getElementById("review-view");
+const reviewStatus = document.getElementById("review-status");
+const skipReviewBtn = document.getElementById("skip-review-btn");
+const reviewBody = document.getElementById("review-body");
+const againBtn = document.getElementById("again-btn");
+const newBtn = document.getElementById("new-btn");
 
 const state = createChatState();
 const player = createPlayer();
@@ -37,6 +44,20 @@ let recording = false;
 let starting = null; // the pending recorder.start() promise, so endTalk can wait it out
 let pressedAt = 0;
 let voiceTurnStart = null; // performance.now() when a spoken turn was released
+
+// Review state: the pending /api/review fetch, a review id (bumped when a
+// review starts and when the learner leaves, so a late answer is dropped,
+// like isStale), and the "Hold to talk" try of the fix being shown.
+let reviewAbort = null;
+let reviewSeq = 0;
+let reviewFixes = [];
+let reviewFixIndex = 0;
+let tryTalkBtn = null; // the .review-talk-btn of the fix whose try step is showing
+let tryFix = null; // the fix being tried
+let tryEl = null; // the .fix element being shown
+let reviewRecording = false;
+let reviewStarting = null;
+let reviewPressedAt = 0;
 
 levelSelect.value = localStorage.getItem(LEVEL_KEY) || "N5";
 speedSelect.value = chosenSpeed(localStorage.getItem(SPEED_KEY), levelSelect.value);
@@ -70,10 +91,12 @@ endBtn.addEventListener("click", () => {
   abortController?.abort();
   player.stop();
   cancelRecording(); // a hold in progress stops the mic; no turn is sent
+  const history = [...state.history]; // copy before endConversation clears it
   endConversation(state);
   messagesEl.replaceChildren();
   chatView.hidden = true;
-  setupView.hidden = false;
+  if (hasReviewable(history)) startReview(history);
+  else setupView.hidden = false;
 });
 
 sendForm.addEventListener("submit", (e) => {
@@ -95,15 +118,20 @@ talkBtn.addEventListener("pointerup", endTalk);
 talkBtn.addEventListener("pointerleave", endTalk);
 talkBtn.addEventListener("pointercancel", endTalk);
 
-// Space bar works the same when the cursor is not in a text field.
+// Space bar works the same when the cursor is not in a text field. On the
+// review screen it works only while a fix's try step is showing (tryTalkBtn).
 window.addEventListener("keydown", (e) => {
   if (isTalkKey(talkKeyInput(e))) {
     e.preventDefault(); // keep the page from scrolling
-    startTalk();
+    if (!reviewView.hidden && tryTalkBtn) startReviewTalk(tryTalkBtn);
+    else startTalk();
   }
 });
 window.addEventListener("keyup", (e) => {
-  if (talkKeyInput(e).code === "Space" && recording) endTalk();
+  if (talkKeyInput(e).code === "Space") {
+    if (recording) endTalk();
+    else if (reviewRecording) endReviewTalk();
+  }
 });
 
 async function startTalk() {
@@ -201,10 +229,10 @@ async function sendSpokenTurn(wav, releasedAt) {
   }
   voiceTurnStart = releasedAt;
   addLearnerTurn(text, { spoken: true });
-  await requestReply(text); // re-enables Talk/Send when the reply arrives or fails
+  await requestReply(text, true); // re-enables Talk/Send when the reply arrives or fails
 }
 
-async function requestReply(userText) {
+async function requestReply(userText, spoken = false) {
   setWaiting(true);
   const waiting = addTutorBubble("…");
   const conversationId = currentConversation(state);
@@ -237,7 +265,7 @@ async function requestReply(userText) {
     if (isStale(state, conversationId)) return; // old conversation: drop silently
     waiting.remove();
     addTutorTurn(body.reply);
-    commitTurn(state, userText, body.reply.text);
+    commitTurn(state, userText, body.reply.text, spoken);
     const speakable = speakableText(body.reply.text);
     if (speakable) speakReply(speakable, conversationId);
   } catch (err) {
@@ -418,4 +446,352 @@ function addError(text) {
 
 function scrollDown() {
   messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+// ---------- Review (after End conversation) ----------
+
+skipReviewBtn.addEventListener("click", () => {
+  leaveReview();
+  reviewStatus.textContent = "";
+  skipReviewBtn.hidden = true;
+  reviewBody.replaceChildren(); // the end buttons stay visible
+});
+
+againBtn.addEventListener("click", () => {
+  leaveReview();
+  startConversation(state); // fresh conversation, same level and scenario
+  messagesEl.replaceChildren();
+  reviewView.hidden = true;
+  setupView.hidden = true;
+  chatView.hidden = false;
+  messageInput.focus();
+  requestReply(null);
+});
+
+newBtn.addEventListener("click", () => {
+  leaveReview();
+  reviewView.hidden = true;
+  setupView.hidden = false;
+});
+
+// Leaving the review (Skip, Try this scenario again, New conversation): abort
+// the /api/review fetch, stop audio and any try recording, and bump reviewSeq
+// so a late answer is dropped (the same idea as isStale).
+function leaveReview() {
+  reviewSeq += 1;
+  playSeq += 1; // a ▶ still loading must not play after leaving
+  reviewAbort?.abort();
+  reviewAbort = null;
+  player.stop();
+  cancelReviewRecording();
+  tryTalkBtn = null;
+  tryFix = null;
+  tryEl = null;
+}
+
+async function startReview(history) {
+  reviewSeq += 1;
+  const seq = reviewSeq;
+  reviewAbort = new AbortController();
+  reviewFixes = [];
+  reviewFixIndex = 0;
+  tryTalkBtn = null;
+  tryFix = null;
+  tryEl = null;
+  reviewBody.replaceChildren();
+  reviewStatus.textContent = "Reviewing your conversation…";
+  skipReviewBtn.hidden = false;
+  reviewView.hidden = false;
+  setupView.hidden = true;
+  try {
+    const res = await fetch("/api/review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reviewRequest(history, levelSelect.value, scenarioInput.value)),
+      signal: reviewAbort.signal,
+    });
+    if (!res.ok) {
+      const detail = await errorDetail(res);
+      if (seq !== reviewSeq) return; // left the review: drop silently
+      reviewStatus.textContent = detail; // the server's plain English message
+      skipReviewBtn.hidden = true;
+      return;
+    }
+    const body = await res.json();
+    if (seq !== reviewSeq) return; // left the review: drop the late answer
+    showReview(body);
+  } catch (err) {
+    if (err.name === "AbortError" || seq !== reviewSeq) return;
+    reviewStatus.textContent = "Could not reach the server. Is it running?";
+    skipReviewBtn.hidden = true;
+  }
+}
+
+function showReview(body) {
+  reviewStatus.textContent = "";
+  skipReviewBtn.hidden = true;
+  reviewBody.replaceChildren();
+  reviewFixes = body.fixes || [];
+  if (reviewFixes.length === 0) {
+    const p = document.createElement("p");
+    p.className = "no-fixes";
+    p.textContent = "Nothing to fix this time.";
+    reviewBody.append(p);
+  } else {
+    reviewFixIndex = 0;
+    showFix(reviewFixes[0], 0);
+  }
+  showPhrases(body.phrases || []);
+}
+
+// One fix at a time, inserted above the phrases.
+function showFix(fix, index) {
+  reviewBody.querySelector(".fix")?.remove();
+  tryTalkBtn = null;
+  tryFix = null;
+  tryEl = null;
+  const el = document.createElement("div");
+  el.className = "fix";
+
+  const kind = document.createElement("div");
+  kind.className = "fix-kind";
+  kind.textContent = fix.kind === "wrong" ? "Wrong" : fix.kind === "awkward" ? "Awkward" : "Misheard?";
+  el.append(kind);
+
+  const count = document.createElement("div");
+  count.className = "fix-count";
+  count.textContent = `fix ${index + 1} of ${reviewFixes.length}`;
+  el.append(count);
+
+  const saidLabel = fixLabel("You said:");
+  const said = document.createElement("div");
+  said.className = "fix-said";
+  said.textContent = fix.said; // textContent: a learner line is never HTML
+  el.append(saidLabel, said);
+
+  if (fix.kind === "misheard") {
+    // No try step: there is nothing to practise.
+    const note = document.createElement("div");
+    note.className = "fix-misheard";
+    note.textContent = "I may have misheard this. Did you mean …?";
+    el.append(note);
+    revealFix(el, fix, null);
+  } else {
+    const talk = document.createElement("button");
+    talk.type = "button";
+    talk.className = "review-talk-btn";
+    talk.textContent = "Hold to talk";
+    talk.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      startReviewTalk(talk);
+    });
+    talk.addEventListener("pointerup", () => endReviewTalk());
+    talk.addEventListener("pointerleave", () => endReviewTalk());
+    talk.addEventListener("pointercancel", () => endReviewTalk());
+    const show = document.createElement("button");
+    show.type = "button";
+    show.className = "show-btn";
+    show.textContent = "Show me";
+    show.addEventListener("click", () => revealFix(el, fix, null)); // skip the try
+    el.append(talk, show);
+    tryTalkBtn = talk;
+    tryFix = fix;
+    tryEl = el;
+  }
+  reviewBody.insertBefore(el, reviewBody.querySelector(".phrases"));
+}
+
+function fixLabel(text) {
+  const label = document.createElement("div");
+  label.className = "fix-label";
+  label.textContent = text;
+  return label;
+}
+
+// Creates or updates the "I heard" line of a fix.
+function setHeard(el, text) {
+  let heard = el.querySelector(".fix-heard");
+  if (!heard) {
+    el.append(fixLabel("I heard:"));
+    heard = document.createElement("div");
+    heard.className = "fix-heard";
+    el.append(heard);
+  }
+  heard.textContent = text; // textContent: heard text is never HTML
+}
+
+// Reveals the better version (▶), the reason and Next; drops the try buttons.
+// heardText is null when the learner pressed "Show me" (no try).
+function revealFix(el, fix, heardText) {
+  tryTalkBtn = null;
+  tryFix = null;
+  tryEl = null;
+  el.querySelector(".review-talk-btn")?.remove();
+  el.querySelector(".show-btn")?.remove();
+  if (heardText !== null) setHeard(el, heardText);
+
+  const better = document.createElement("div");
+  better.className = "fix-better";
+  better.innerHTML = renderRuby(fix.better.segments); // tutor text only via renderRuby
+  const play = document.createElement("button");
+  play.type = "button";
+  play.className = "play-btn";
+  play.textContent = "▶";
+  play.addEventListener("click", () => playText(fix.better.text));
+  el.append(fixLabel("Better:"), better, play);
+
+  if (fix.kind !== "misheard") {
+    const why = document.createElement("div");
+    why.className = "fix-why";
+    why.textContent = fix.why; // textContent: model English is never HTML
+    el.append(fixLabel("Why:"), why);
+  }
+
+  const next = document.createElement("button");
+  next.type = "button";
+  next.className = "next-btn";
+  next.textContent = "Next";
+  next.addEventListener("click", () => {
+    if (reviewFixIndex + 1 < reviewFixes.length) {
+      reviewFixIndex += 1;
+      showFix(reviewFixes[reviewFixIndex], reviewFixIndex);
+    } else {
+      el.remove(); // all fixes done; the phrases and end buttons remain
+    }
+  });
+  el.append(next);
+}
+
+function showPhrases(phrases) {
+  reviewBody.querySelector(".phrases")?.remove();
+  if (!phrases.length) return;
+  const wrap = document.createElement("div");
+  wrap.className = "phrases";
+  const heading = document.createElement("h3");
+  heading.textContent = "Useful phrases";
+  wrap.append(heading);
+  for (const phrase of phrases) {
+    const el = document.createElement("div");
+    el.className = "phrase";
+    const jp = document.createElement("div");
+    jp.className = "phrase-text";
+    jp.innerHTML = renderRuby(phrase.text.segments); // tutor text only via renderRuby
+    const en = document.createElement("div");
+    en.className = "phrase-english";
+    en.textContent = phrase.english; // textContent: never HTML
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "play-btn";
+    play.textContent = "▶";
+    play.addEventListener("click", () => playText(phrase.text.text));
+    el.append(jp, en, play);
+    wrap.append(el);
+  }
+  reviewBody.append(wrap);
+}
+
+// ▶ speaks Japanese at the chosen speech speed, like a tutor reply.
+// playSeq: bumped by each ▶, by Hold to talk and by leaving the review, so audio
+// (or an error) that arrives late for an older ▶ is dropped.
+let playSeq = 0;
+async function playText(text) {
+  const speakable = speakableText(text);
+  if (!speakable) return;
+  const seq = ++playSeq;
+  player.stop();
+  try {
+    const res = await fetch("/api/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: speakable, speed: speedSelect.value }),
+    });
+    if (!res.ok) {
+      const detail = await errorDetail(res);
+      if (seq === playSeq) reviewStatus.textContent = detail;
+      return;
+    }
+    const audio = await res.blob();
+    if (seq !== playSeq) return; // left the review, started a try, or pressed another ▶
+    await player.play(audio);
+  } catch (err) {
+    if (err.name === "AbortError" || seq !== playSeq) return;
+    reviewStatus.textContent = "Could not reach the server. Is it running?";
+  }
+}
+
+// The review's "Hold to talk": same recorder and talk rules as the chat, but
+// the recording only goes to /api/transcribe — it is never sent to the tutor.
+async function startReviewTalk(btn) {
+  if (reviewRecording || reviewView.hidden || !tryTalkBtn) return;
+  reviewRecording = true;
+  reviewPressedAt = performance.now();
+  playSeq += 1; // a ▶ still loading must not play into the mic
+  player.stop(); // talking stops any review audio (and keeps it out of the mic)
+  btn.textContent = "Recording… release to send";
+  btn.classList.add("recording");
+  reviewStarting = recorder.start();
+  try {
+    await reviewStarting;
+  } catch {
+    reviewRecording = false;
+    btn.textContent = "Hold to talk";
+    btn.classList.remove("recording");
+    reviewStatus.textContent = "The app can't use your microphone. Allow microphone access in the browser, or type instead.";
+  }
+}
+
+async function settleReviewRecording(btn) {
+  reviewRecording = false;
+  btn.textContent = "Hold to talk";
+  btn.classList.remove("recording");
+  if (reviewStarting) {
+    try {
+      await reviewStarting;
+    } catch {
+      return false; // startReviewTalk already reported the failure
+    }
+  }
+  return true;
+}
+
+// Leaving the review mid-hold: stop the mic and send no try.
+async function cancelReviewRecording() {
+  if (!reviewRecording) return;
+  if (!(await settleReviewRecording(tryTalkBtn))) return;
+  await recorder.stop();
+}
+
+async function endReviewTalk() {
+  const btn = tryTalkBtn;
+  if (!btn || !reviewRecording) return;
+  const fix = tryFix;
+  const el = tryEl;
+  const seq = reviewSeq; // leaving the review (Skip, Again, New) bumps it
+  const releasedAt = performance.now();
+  if (!(await settleReviewRecording(btn))) return;
+  const wav = await recorder.stop(); // also stops the mic track
+  if (holdResult(reviewPressedAt, releasedAt) === "ignore") return; // mis-click
+  let text;
+  try {
+    const res = await fetch("/api/transcribe", {
+      method: "POST",
+      headers: { "Content-Type": "audio/wav" },
+      body: wav,
+    });
+    if (!res.ok) {
+      const detail = await errorDetail(res);
+      if (seq === reviewSeq) reviewStatus.textContent = detail;
+      return;
+    }
+    text = (await res.json()).text;
+  } catch {
+    if (seq === reviewSeq) reviewStatus.textContent = "Could not reach the server. Is it running?";
+    return;
+  }
+  if (seq !== reviewSeq || tryTalkBtn !== btn) return; // left the review mid-try
+  if (!text) {
+    setHeard(el, "I didn't catch that. Hold the button and try again.");
+    return; // the try step stays available
+  }
+  revealFix(el, fix, text);
 }

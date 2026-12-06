@@ -42,6 +42,17 @@
         <button id="end-btn" type="button">End conversation</button>
       </form>
     </section>
+
+    <section id="review-view" hidden>
+      <h2>Review</h2>
+      <div id="review-status" aria-live="polite"></div>
+      <button id="skip-review-btn" type="button">Skip review</button>
+      <div id="review-body"></div>
+      <div id="review-end">
+        <button id="again-btn" type="button">Try this scenario again</button>
+        <button id="new-btn" type="button">New conversation</button>
+      </div>
+    </section>
   </main>
   <footer id="voice-credit"></footer>
   <script type="module" src="app.js"></script>

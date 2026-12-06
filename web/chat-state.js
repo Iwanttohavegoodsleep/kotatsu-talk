@@ -27,10 +27,11 @@ export function isStale(state, conversationId) {
 }
 
 // Record a finished turn. userText is null for the tutor's opening line.
+// spoken marks a turn that came through speech-to-text (the review needs it).
 // Called only after the reply arrived, so a failed send never touches history.
-export function commitTurn(state, userText, replyText) {
+export function commitTurn(state, userText, replyText, spoken = false) {
   if (userText !== null) {
-    state.history.push({ role: "user", content: userText });
+    state.history.push({ role: "user", content: userText, spoken });
   }
   state.history.push({ role: "assistant", content: replyText });
 }
