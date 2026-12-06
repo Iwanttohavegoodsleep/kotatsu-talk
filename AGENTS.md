@@ -16,6 +16,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 - Run the app: `uv run japanese-tutor` → http://127.0.0.1:8000 (it never exits; don't run it in a blocking shell)
 - Ollama must be running (`ollama serve`) with the tutor model pulled (`ollama pull qwen3.5:9b`) for the app, not for tests.
 - Score a model or prompt change: `uv run python experiments/model_check.py [--label NAME] MODEL` (needs Ollama).
+- Check the page end to end: `uv run python experiments/browser_check.py` (needs the app, Ollama and VOICEVOX).
 
 ## How we work
 - Do ONE plan task at a time. Stop after its commit and report: files changed, the failing test you saw first, the final test summary, any deviation from the plan and why.
@@ -36,7 +37,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 
 ## Verify (before calling a task done)
 - Always: `uv run pytest -v && node --test web/*.test.js`.
-- Changed anything in `web/`: run the app and click through what you changed in a real browser, including the failure case (Ollama stopped, slow reply, End while waiting). Say what you checked in the PR.
+- Changed anything in `web/`: run `uv run python experiments/browser_check.py` (app, Ollama and VOICEVOX running; first time: `uv run playwright install chromium-headless-shell`) and paste its output into the PR. It drives the page in headless Chromium with a fake mic, times 10 spoken turns against the spec, and fakes the failure cases (server unreachable, an error from each API, slow reply + End while waiting). It exits 1 if any check fails. Add a check there for anything new you build, including its failure case. Only what it can't judge (how it sounds and feels, other browsers) needs the developer.
 - Changed the tutor prompt, the model or reply cleanup: run `uv run python experiments/model_check.py <model>` (needs Ollama) and paste the score table into the PR. A check's pass rate must not drop by more than 15 percentage points without a written reason (single replies are noisy).
 
 ## Hardware budget (dev machine: RTX 3050 8 GB, Ryzen 5 5600X)
