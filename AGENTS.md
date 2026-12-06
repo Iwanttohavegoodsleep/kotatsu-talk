@@ -33,10 +33,10 @@ The developer is learning to code with AI: keep explanations plain and short.
 2. Build the task with tests first; tick its plan checkboxes as you go.
 3. Run everything in "Verify" below, then commit, push the branch and open a PR into `master`. Paste the test output into the PR description.
 4. CI must be ✅. The Grok PR bot and Claude review the PR; fix findings on the same branch and push again.
-5. **Watch your own PR until it is merged or closed; the developer should not have to tell you a review came in.** Right after opening it, run `scripts/watch_pr.sh <N>` in the background. It wakes you on a new comment or review, a CI result, or merge/close. Then:
+5. **Watch your own PR until it is merged or closed; the developer should not have to tell you a review came in.** Right after opening it, run `scripts/watch_pr.sh <N>` in the background. It wakes you on a new comment or review, a finished check (CI or grok-review), or merge/close. The PR bot may have reviewed before the watcher started: read the PR's comments once when you start. Then:
    - CI red → fix and push.
    - New review → fix every must-fix and should-fix on the same branch, run "Verify" again, push, and reply on the PR saying what changed (commit SHA). Log nits in the ledger; fix them only if they're small.
-   - Start the watcher again after every push. Stop only when the PR is merged or closed.
+   - After every push and your reply comment (reply first, or your own comment wakes the watcher), start the watcher again. Stop only when the PR is merged or closed. If it exits saying `gh` keeps failing, tell the developer.
    - Ask the developer only for what is theirs to decide: scope or trade-offs, a target missed, a feel test.
 6. The developer (or the PR bot after its review) merges. Then the branch is deleted.
 
