@@ -91,7 +91,7 @@ navigator.mediaDevices.getUserMedia = async function () {
 };
 """
 
-results, timings, notes = [], [], []
+results, timings, page_errors, console_errors = [], [], [], []
 def check(name, ok, detail=""):
     results.append((name, bool(ok), detail)); print(("PASS " if ok else "FAIL ") + name + (f" — {detail}" if detail else ""), flush=True)
 
@@ -102,6 +102,8 @@ with sync_playwright() as p:
     page.add_init_script(INIT)
     console = []
     page.on("console", lambda m: console.append(m.text))
+    page.on("console", lambda m: m.type == "error" and console_errors.append(m.text))
+    page.on("pageerror", lambda e: page_errors.append(str(e)))  # uncaught exceptions in the page
     requests = []
     page.on("request", lambda r: requests.append(r.url))
 
@@ -110,8 +112,15 @@ with sync_playwright() as p:
     page.reload()
     page.select_option("#level", "N5")
     page.click("#start-btn")
-    page.wait_for_function("window.__plays >= 1", timeout=60000)  # opening line spoken
-    check("opening line is spoken", True)
+    try:
+        page.wait_for_function("window.__plays >= 1", timeout=60000)
+        opening = True
+    except Exception:
+        opening = False
+    check("opening line is spoken", opening)
+    if not opening:
+        browser.close()
+        sys.exit("The opening line was never spoken: is the app, Ollama and VOICEVOX running? Stopping here.")
 
     def learner_count():
         return page.locator(".message.learner").count()
@@ -120,9 +129,9 @@ with sync_playwright() as p:
         page.evaluate("c => { window.__clip = c; }", clip)
         if use_space:
             page.locator("body").click(position={"x": 5, "y": 5})
-            page.keyboard.down("Space"); page.wait_for_timeout(1000*(seconds)); page.keyboard.up("Space")
+            page.keyboard.down("Space"); page.wait_for_timeout(1000 * (seconds)); page.keyboard.up("Space")
         else:
-            page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(1000*(seconds)); page.mouse.up()
+            page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(1000 * (seconds)); page.mouse.up()
 
     def wait_ready(timeout=90):
         page.wait_for_function("!document.getElementById('talk-btn').disabled", timeout=timeout * 1000)
@@ -135,12 +144,13 @@ with sync_playwright() as p:
         disabled_during = page.evaluate("document.getElementById('message-input').disabled")
         t0 = time.time()
         while time.time() - t0 < 90 and not any("voice turn" in c for c in console[before_console:]):
-            page.wait_for_timeout(1000*(0.1))
+            page.wait_for_timeout(100)
         line = next((c for c in console[before_console:] if "voice turn" in c), None)
         heard = page.locator(".message.learner").last.inner_text() if learner_count() > before else "(none)"
         ms = int(re.findall(r"(\d+)\s*ms", line)[0]) if line else None
         timings.append(ms)
         print(f"turn {i}: {ms} ms | heard: {heard.replace(chr(10), ' / ')}", flush=True)
+        check(f"turn {i}: heard something and the reply was spoken", ms is not None and "What I heard" in heard)
         if i == 1:
             check("spoken turn shows 'What I heard'", "What I heard" in heard)
             check("text box locked while the turn is processed", disabled_during)
@@ -148,16 +158,22 @@ with sync_playwright() as p:
             check("held space bar records one turn", learner_count() == before + 1)
         if i == 3:
             # talk over the tutor: reply audio is playing now; press Talk and check it stops
-            page.wait_for_timeout(1000*(0.3))
+            page.wait_for_timeout(300)
             playing = page.evaluate("window.__lastAudio && !window.__lastAudio.paused")
-            page.evaluate("window.__clip = null"); page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(1000*(0.15))
+            page.evaluate("window.__clip = null"); page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(150)
             stopped = page.evaluate("window.__lastAudio.paused"); page.mouse.up()
             check("talking over the tutor stops its voice", playing and stopped, f"was playing={playing}")
-        page.wait_for_timeout(1000*(0.5))
+        page.wait_for_timeout(500)
+
+    good = [t for t in timings if t is not None]
+    check("timing: median at most 2000 ms (spec: ~1.5 s)", good and statistics.median(good) <= 2000,
+          f"median {statistics.median(good):.0f} ms" if good else "no timings")
+    check("timing: slowest under 3000 ms (spec)", good and max(good) < 3000, f"slowest {max(good)} ms" if good else "no timings")
+    check("no console errors during normal use", not console_errors, "; ".join(console_errors[:3]))
 
     # quick tap does nothing
     wait_ready(); n_req = sum("/api/transcribe" in u for u in requests); before = learner_count()
-    hold(0.1, b64(CLIPS[0])); page.wait_for_timeout(1000*(1.5))
+    hold(0.1, b64(CLIPS[0])); page.wait_for_timeout(1500)
     check("quick tap does nothing", learner_count() == before and sum("/api/transcribe" in u for u in requests) == n_req)
 
     # tap, then press again at once (PR #17 review): the mic must end up off
@@ -168,7 +184,7 @@ with sync_playwright() as p:
     check("tap then press again: no mic left on", page.evaluate("window.__liveMics") == 0, f"live mics: {page.evaluate('window.__liveMics')}")
 
     # silence -> "I didn't catch that"
-    wait_ready(); hold(1.2, None); page.wait_for_timeout(1000*(3))
+    wait_ready(); hold(1.2, None); page.wait_for_timeout(3000)
     check("silence → 'I didn't catch that'", "I didn't catch that" in page.locator("#messages").inner_text())
 
     # typed turn: no label; space types in the text box and does not record
@@ -183,16 +199,16 @@ with sync_playwright() as p:
 
     # End while speaking stops audio; nothing old is spoken after a new Start
     page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused", timeout=60000)
-    page.click("#end-btn"); page.wait_for_timeout(1000*(0.2))
+    page.click("#end-btn"); page.wait_for_timeout(200)
     check("End while speaking stops the audio", page.evaluate("window.__lastAudio.paused"))
     page.click("#start-btn"); plays0 = page.evaluate("window.__plays")
-    page.wait_for_function(f"window.__plays > {plays0}", timeout=60000); page.wait_for_timeout(1000*(3))
+    page.wait_for_function(f"window.__plays > {plays0}", timeout=60000); page.wait_for_timeout(3000)
     check("after a new Start only the new opening line is spoken", page.evaluate("window.__plays") == plays0 + 1,
           f"plays after Start: {page.evaluate('window.__plays') - plays0}")
 
     # End during transcription: nothing from the old conversation appears
-    wait_ready(); hold(secs(CLIPS[3]) + 0.4, b64(CLIPS[3])); page.click("#end-btn"); page.wait_for_timeout(1000*(4))
-    page.click("#start-btn"); page.wait_for_timeout(1000*(8))
+    wait_ready(); hold(secs(CLIPS[3]) + 0.4, b64(CLIPS[3])); page.click("#end-btn"); page.wait_for_timeout(4000)
+    page.click("#start-btn"); page.wait_for_timeout(8000)
     txt = page.locator("#messages").inner_text()
     check("End during transcription: nothing old appears", "What I heard" not in txt, txt[:80].replace("\n", " / "))
 
@@ -203,24 +219,61 @@ with sync_playwright() as p:
     # Mic blocked
     page.select_option("#speed", "normal")
     page.evaluate("window.__micMode = 'blocked'"); page.click("#start-btn"); wait_ready()
-    hold(0.6, None); page.wait_for_timeout(1000*(0.5))
+    hold(0.6, None); page.wait_for_timeout(500)
     check("mic blocked → plain message", "can't use your microphone" in page.locator("#messages").inner_text())
     check("typing still possible with mic blocked", not page.evaluate("document.getElementById('message-input').disabled"))
 
     # Talk on the setup screen does nothing
     page.evaluate("window.__micMode = 'ok'"); page.click("#end-btn"); n_req = sum("/api/transcribe" in u for u in requests)
-    page.locator("body").click(position={"x": 5, "y": 5}); page.keyboard.down("Space"); page.wait_for_timeout(1000*(0.6)); page.keyboard.up("Space"); page.wait_for_timeout(1000*(1))
+    page.locator("body").click(position={"x": 5, "y": 5}); page.keyboard.down("Space"); page.wait_for_timeout(600); page.keyboard.up("Space"); page.wait_for_timeout(1000)
     check("space on the setup screen does nothing", sum("/api/transcribe" in u for u in requests) == n_req)
 
+    # Failure cases. A broken backend is faked in the page, so the real services stay up.
+    page.select_option("#level", "N5"); page.click("#start-btn"); wait_ready()
+    page.wait_for_timeout(1500)
+    msgs = lambda: page.locator("#messages").inner_text()
+
+    # Ollama/server unreachable: the typed text comes back for a retry
+    page.route("**/api/chat", lambda r: r.abort())
+    page.fill("#message-input", "テストです"); page.keyboard.press("Enter"); wait_ready()
+    check("server unreachable → plain message, text kept for retry",
+          "Could not reach the server" in msgs() and page.input_value("#message-input") == "テストです")
+    page.unroute("**/api/chat"); page.fill("#message-input", "")
+
+    # Each API's plain error (detail) is shown
+    detail = {"detail": "TEST ERROR: start the service and try again."}
+    for api, action in (("chat", "type"), ("speak", "type"), ("transcribe", "talk")):
+        page.route(f"**/api/{api}", lambda r: r.fulfill(status=503, json=detail))
+        before = msgs().count("TEST ERROR")
+        if action == "type":
+            page.fill("#message-input", "すしがすきです"); page.keyboard.press("Enter")
+        else:
+            hold(secs(CLIPS[4]) + 0.4, b64(CLIPS[4]))
+        wait_ready(); page.wait_for_timeout(1500)
+        ok = msgs().count("TEST ERROR") > before and not page.evaluate("document.getElementById('talk-btn').disabled")
+        check(f"/api/{api} error → its message shown, page usable", ok)
+        page.unroute(f"**/api/{api}")
+    page.fill("#message-input", "")
+
+    # Slow reply, End while waiting: nothing from the old conversation appears after a new Start
+    page.evaluate("""() => { window.__origFetch = window.fetch; window.fetch = async (u, o) => {
+        if (String(u).includes('/api/chat')) await new Promise(r => setTimeout(r, 4000));
+        return window.__origFetch(u, o); }; }""")
+    page.fill("#message-input", "おそいです"); page.keyboard.press("Enter"); page.wait_for_timeout(800)
+    page.click("#end-btn"); page.click("#start-btn"); page.wait_for_timeout(9000)
+    old_shown = "おそいです" in msgs() or page.locator(".message.learner").count() > 0
+    check("slow reply + End while waiting → nothing old after a new Start", not old_shown and page.locator(".message.tutor").count() >= 1)
+    page.evaluate("() => { window.fetch = window.__origFetch; }")
+    page.click("#end-btn")
+
+    check("no uncaught errors in the page", not page_errors, "; ".join(page_errors[:3]))
     check("no mic left on at the end", page.evaluate("window.__liveMics") == 0)
-    errors = [c for c in console if "error" in c.lower() and "voice turn" not in c]
     browser.close()
 
 good = [t for t in timings if t is not None]
 print("\nTIMINGS", json.dumps(timings))
 if good:
     print(f"median {statistics.median(good):.0f} ms, slowest {max(good)} ms, fastest {min(good)} ms")
-print("console errors:", errors[:5])
 passed = sum(ok for _, ok, _ in results)
 print(f"{passed}/{len(results)} checks passed")
 sys.exit(0 if passed == len(results) else 1)
