@@ -39,7 +39,7 @@
 ### Task 1: Spike: GPU cost in Chrome, vendored libraries, test avatars
 
 **Files:**
-- Create: `web/vendor/` (three.js + three-vrm ES module builds and their LICENSE files), `web/avatars/` (default `.vrm`, or the fetch command; see Step 2), `experiments/avatars.json` (the test avatars; see Step 2), `experiments/avatar_spike.html`, `experiments/results/2026-12-avatar-gpu.md`, `docs/decisions/2026-12-avatar-choice.md`
+- Create: `experiments/avatar_timing.py`, `web/vendor/` (three.js + three-vrm ES module builds and their LICENSE files), `web/avatars/` (default `.vrm`, or the fetch command; see Step 2), `experiments/avatars.json` (the test avatars; see Step 2), `experiments/avatar_spike.html`, `experiments/results/2026-12-avatar-gpu.md`, `docs/decisions/2026-12-avatar-choice.md`
 - Modify: `README.md` (credits), `.gitignore` if needed
 
 **Interfaces:**
@@ -156,7 +156,7 @@
     - `ease(current, target, dtMs, tauMs = 70) -> number`;
     - `moodTargets(mood, available) -> {happy, angry, sad, relaxed, surprised}`: the mood at **0.6** (angry **0.3**) if the model has it, the rest 0;
     - `blinkScale(happyWeight) -> number` = `max(0, 1 - happyWeight / 0.6)`, so blinks fade while happy is strong;
-    - `acceptMood(answerTurn, currentTurn, audioPlaying) -> boolean` = `answerTurn === currentTurn && audioPlaying`.
+    - `acceptMood(answerTurn, currentTurn, turnFinished) -> boolean` = `answerTurn === currentTurn && !turnFinished`. `turnFinished` becomes true when that turn's audio ends or is stopped (End, talk over her). A mood that arrives **before** the audio starts is accepted, and her face shows it right away.
   - `player.js`: `play(blob, mouth = [])`, plus read-only `player.audio` (the element) and `player.mouth` (the current clip's timeline; `[]` after `stop()` or when a new `play` starts).
   - `avatar.js`: `createAvatar(canvas, { player, fps = 30 }) -> { load(source: string | ArrayBuffer) -> Promise<Set<string>>, setMood(mood: string), setActive(on: boolean), weights() -> object }`.
     - `load` returns the model's available expression names.
@@ -167,7 +167,7 @@
   - `vowelAt` across a timeline's boundaries (exact start time, between entries, past the end);
   - `mouthTargets("i", new Set(["aa"]))` → `aa` at 0.8 (only-one-shape fallback);
   - `moodTargets("angry", all)` → angry 0.3;
-  - `acceptMood(3, 4, true) === false` and `acceptMood(4, 4, false) === false`.
+  - `acceptMood(4, 4, false) === true` (arrived before or during speech), `acceptMood(4, 4, true) === false` (that reply already finished) and `acceptMood(3, 4, false) === false` (a newer turn started).
 
   Run: `node --test web/*.test.js`. Expected: the new tests FAIL.
 - [ ] **Step 2: Implement `mouth.js`.** `node --test web/*.test.js` → PASS.
@@ -192,7 +192,7 @@
   - The canvas draws (some non-background pixels) on the chat screen.
   - While the tutor speaks, the sum of the mouth weights goes above 0.2 at some point. Within 300 ms of the audio ending, it is below 0.05.
   - End, or talking over her, closes the mouth within 300 ms (Review Focus 1).
-  - `/api/mood` faked as `{"mood":"happy"}`: happy rises above 0.3 while she speaks. Faked with a 4 s delay: the answer for the old turn is dropped after a new turn starts (Review Focus 2).
+  - `/api/mood` faked as `{"mood":"happy"}` answering at once (before the speech starts): happy rises above 0.3 while she speaks. Faked with a 4 s delay: the answer for the old turn is dropped after a new turn starts (Review Focus 2).
   - `/api/mood` faked as 503 or garbage: the speech timing is unchanged and no error is shown.
   - The avatar file returns 404: `#avatar-status` shows the message, and the chat works.
   - A separate browser context with WebGL disabled: the chat works and the status shows.
