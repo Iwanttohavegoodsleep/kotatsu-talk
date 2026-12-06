@@ -98,7 +98,7 @@ Turns the hand-run checks from 2026-12-06 into one repeatable script. It talks t
 - `cleanup.strip_romaji_asides(text: str) -> str`: removes every `(...)` or `（...）` group whose content has **no** Japanese characters (hiragana, katakana or kanji) and at least one Latin letter, plus any ` – English...` or ` - English...` tail that follows such a group at the end of a line. Each removed group also takes one space directly after it (or, if there is none after it, one space directly before it). Then collapse runs of spaces and trim each line. Groups with Japanese inside are kept. Plain English outside brackets is kept (the tutor may help in English when asked).
 - `/api/chat` applies it to the model's reply **before** `to_segments`, so the page, furigana and later translation all see the cleaned text.
 
-- [ ] **Step 1: Tests first: `tests/test_cleanup.py`.** At least:
+- [x] **Step 1: Tests first: `tests/test_cleanup.py`.** At least:
   - `"こんにちは。(Konnichiwa.) お名前は？"` → `"こんにちは。お名前は？"`
   - `"雨ですね。（Ame desu ne.）"` → `"雨ですね。"`
   - `"いいですよ。(Ii desu yo.) – That's good."` → `"いいですよ。"`
@@ -107,8 +107,8 @@ Turns the hand-run checks from 2026-12-06 into one repeatable script. It talks t
   - `"こんにちは。"` unchanged; multi-line text keeps its newlines.
   - `"Ok (fine) sure."` → `"Ok sure."`
   Run, see them FAIL. Implement `cleanup.py`, see them pass.
-- [ ] **Step 2: Test first: `tests/test_api.py`.** With the fake LLM returning `"こんにちは。(Konnichiwa.)"`, `/api/chat` returns `reply.text == "こんにちは。"` and the segments rejoin to that text. See it FAIL, wire `strip_romaji_asides` into `app.py`, see it pass.
-- [ ] **Step 3: Prompt changes in `src/tutor/prompts.py`.** Tests first in `tests/test_prompts.py` (assert the new sentences are present, the shop-clerk example is gone, and the free-chat prompt has no role sentence). Then:
+- [x] **Step 2: Test first: `tests/test_api.py`.** With the fake LLM returning `"こんにちは。(Konnichiwa.)"`, `/api/chat` returns `reply.text == "こんにちは。"` and the segments rejoin to that text. See it FAIL, wire `strip_romaji_asides` into `app.py`, see it pass.
+- [x] **Step 3: Prompt changes in `src/tutor/prompts.py`.** Tests first in `tests/test_prompts.py` (assert the new sentences are present, the shop-clerk example is gone, and the free-chat prompt has no role sentence). Then:
   - Scenario role text becomes:
     `"The learner chose this situation: {scenario}\nThe situation describes what the learner is doing. You play the other person in it, the one the learner is talking to, and stay in that role the whole time. Never speak as the learner, and never give the learner a name they didn't give you."`
     (This removes "(for example the shop clerk, the friend or the interviewer)".)

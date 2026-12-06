@@ -49,3 +49,15 @@ async def test_timeout_message():
 
     with pytest.raises(LLMError, match="took too long"):
         await client_with(h).chat("S", [])
+
+
+async def test_thinking_is_switched_off():
+    # Thinking models (Qwen3.5, Shisa 8B) take over a minute or return nothing when they think first.
+    seen = {}
+
+    def h(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": "はい。"}})
+
+    await client_with(h).chat("SYS", [{"role": "user", "content": "hi"}])
+    assert seen["think"] is False

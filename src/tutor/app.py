@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from tutor.cleanup import strip_romaji_asides
 from tutor.config import load_settings
 from tutor.furigana import to_segments
 from tutor.llm import LLMError, OllamaClient
@@ -46,7 +47,8 @@ async def chat(req: ChatRequest, llm: OllamaClient = Depends(get_llm)) -> ChatRe
     # The opening cue always starts the list; only the last 40 messages are sent.
     messages = [{"role": "user", "content": OPENING_CUE}]
     messages += [m.model_dump() for m in req.messages[-40:]]
-    text = await llm.chat(system, messages)
+    # Cleaned before furigana, so the page, furigana and later translation all see the same text.
+    text = strip_romaji_asides(await llm.chat(system, messages))
     return ChatResponse(reply=TutorReply(text=text, segments=to_segments(text)))
 
 
