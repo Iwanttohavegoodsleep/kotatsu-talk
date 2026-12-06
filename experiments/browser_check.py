@@ -209,7 +209,8 @@ with sync_playwright() as p:
 
     # End during transcription: nothing from the old conversation appears
     wait_ready(); hold(secs(CLIPS[3]) + 0.4, b64(CLIPS[3])); page.click("#end-btn"); page.wait_for_timeout(4000)
-    page.click("#new-btn")  # End with Japanese lines opened the review; New goes back to setup
+    if page.is_visible("#review-view"):
+        page.click("#new-btn")  # End opened a review (only if a Japanese line got through); New goes back to setup
     page.click("#start-btn"); page.wait_for_timeout(8000)
     txt = page.locator("#messages").inner_text()
     check("End during transcription: nothing old appears", "What I heard" not in txt, txt[:80].replace("\n", " / "))
