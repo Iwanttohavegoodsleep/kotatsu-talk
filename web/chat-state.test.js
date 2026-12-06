@@ -39,12 +39,21 @@ test("successful send adds user and assistant exactly once", () => {
   startConversation(s);
   commitTurn(s, "ラーメンをください", "はい、ラーメンですね");
   assert.deepEqual(s.history, [
-    { role: "user", content: "ラーメンをください" },
+    { role: "user", content: "ラーメンをください", spoken: false },
     { role: "assistant", content: "はい、ラーメンですね" },
   ]);
   commitTurn(s, "水もお願いします", "かしこまりました");
   assert.equal(s.history.length, 4);
-  assert.deepEqual(s.history[2], { role: "user", content: "水もお願いします" });
+  assert.deepEqual(s.history[2], { role: "user", content: "水もお願いします", spoken: false });
+});
+
+test("commitTurn stores the spoken flag on the user entry", () => {
+  const s = createChatState();
+  startConversation(s);
+  commitTurn(s, "すし", "はい", true);
+  assert.deepEqual(s.history[0], { role: "user", content: "すし", spoken: true });
+  commitTurn(s, "みず", "どうぞ"); // no 4th argument: typed turn
+  assert.deepEqual(s.history[2], { role: "user", content: "みず", spoken: false });
 });
 
 test("opening reply adds only the assistant turn", () => {

@@ -161,14 +161,14 @@
   - `review-logic.reviewRequest(history, level, scenario) -> {level, scenario, messages}`: messages carry `spoken` on user lines.
   - Page ids: `#review-view`, `#review-status` (waiting/error text), `#skip-review-btn`, `#review-body`, `#again-btn`, `#new-btn`. Per fix: `.fix` with `.fix-kind`, `.fix-said`, `.review-talk-btn`, `.show-btn`, `.fix-heard`, `.fix-better`, `.play-btn`, `.fix-why`, `.next-btn`. Phrases: `.phrase` with `.play-btn`.
 
-- [ ] **Step 1: Tests first** (`node --test`):
+- [x] **Step 1: Tests first** (`node --test`):
   - `isReviewable` matches the Task 1 cases.
   - `hasReviewable` is false for `[]` and for romaji-only history.
   - `reviewRequest` keeps the order and the `spoken` flags.
   - `commitTurn(state, "すし", "はい", true)` stores `spoken: true`; without the 4th argument, `false`.
 
   Run; FAIL. Implement `review-logic.js` and the `chat-state.js` change; PASS.
-- [ ] **Step 2: Page.**
+- [x] **Step 2: Page.**
   - **End:** take a copy of the history before `endConversation`. If `hasReviewable`, show `#review-view` with "Reviewing your conversation…", `#skip-review-btn` and the end buttons, and POST `reviewRequest(...)`. Otherwise show setup, as today. Spoken turns commit with `spoken = true`.
   - **Result:** a Wrong/Awkward fix shows its kind, "You said" (`textContent`), "Hold to talk" (button + space bar, via the same talk rules) and "Show me".
     - A try goes to `/api/transcribe` only. It's never sent to the tutor; the heard text shows in `.fix-heard`. Empty → "I didn't catch that. Hold the button and try again."
