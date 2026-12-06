@@ -32,6 +32,7 @@ class OllamaClient:
             "model": self.model,
             "messages": [{"role": "system", "content": system}, *messages],
             "stream": False,
+            "think": False,  # thinking first makes replies far too slow (or empty) for a conversation
             "options": {"temperature": 0.7, "num_ctx": 8192},
         }
         try:

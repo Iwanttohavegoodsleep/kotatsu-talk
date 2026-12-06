@@ -71,3 +71,11 @@ def test_translate():
     fake = FakeLLM(reply="Welcome!")
     r = make(fake).post("/api/translate", json={"text": "いらっしゃいませ！"})
     assert r.json() == {"english": "Welcome!"}
+
+
+def test_chat_strips_romaji_asides_before_furigana():
+    fake = FakeLLM(reply="こんにちは。(Konnichiwa.)")
+    r = make(fake).post("/api/chat", json={"level": "N5", "scenario": "", "messages": []})
+    reply = r.json()["reply"]
+    assert reply["text"] == "こんにちは。"
+    assert "".join(s["text"] for s in reply["segments"]) == "こんにちは。"

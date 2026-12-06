@@ -1,14 +1,16 @@
 """Model eval: repeatable checks of how well a model works as the tutor (Plan 1b Task 9).
 
 Talks to the real Ollama, so it is an experiment, not part of pytest.
-Usage: uv run python experiments/model_check.py MODEL [MODEL ...]
-Writes experiments/results/<YYYY-MM-DD>-model-check-<model-short-name>.md per model
-and prints the score table.
+Usage: uv run python experiments/model_check.py [--label NAME] MODEL [MODEL ...]
+Writes experiments/results/<YYYY-MM-DD>-model-check-<model-short-name>[-NAME].md per model
+and prints the score table. Use --label so a re-run doesn't overwrite an earlier result.
 """
 
 import asyncio
 import re
+import statistics
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -68,17 +70,25 @@ def short_name(model: str) -> str:
     return name.replace(":", "-")
 
 
+_seconds: list[float] = []  # time per reply, for the current model
+
+
 async def ask(llm: OllamaClient, system: str, messages: list[dict[str, str]]) -> tuple[str, bool]:
     """Return (text, ok). A failed call (e.g. the model loops and Ollama aborts it) is recorded, not fatal."""
+    start = time.perf_counter()
     try:
         return await llm.chat(system, messages), True
     except LLMError as e:
         return f"[ERROR: {e}]", False
+    finally:
+        _seconds.append(time.perf_counter() - start)
 
 
 async def run_model(model: str) -> tuple[list[str], str]:
     s = load_settings()
     llm = OllamaClient(s.ollama_url, model, s.timeout_s)
+    await ask(llm, "Reply with one word.", [{"role": "user", "content": "こんにちは"}])  # load the model first
+    _seconds.clear()
     replies: list[str] = []  # every successful reply from checks 1 and 2, for checks 3 and 4
     errors = 0
     detail: list[str] = []
@@ -154,25 +164,30 @@ async def run_model(model: str) -> tuple[list[str], str]:
         f"| 4. Ends with something to answer | {n - no_question}/{n} |",
         "",
         f"Failed calls (model error, counted as a fail in 1/2, left out of 3/4): {errors}",
+        f"Seconds per reply: median {statistics.median(_seconds):.1f}, slowest {max(_seconds):.1f}",
     ]
     table_text = "\n".join(table)
     doc = "\n".join([f"# Model check: {model}", "", table_text, "", *detail])
     return table, doc
 
 
-async def main(models: list[str]) -> None:
+async def main(models: list[str], label: str) -> None:
     results = Path(__file__).parent / "results"
     results.mkdir(exist_ok=True)
     for model in models:
         print(f"Checking {model} ...", flush=True)
         table, doc = await run_model(model)
-        out = results / f"{date.today():%Y-%m-%d}-model-check-{short_name(model)}.md"
+        out = results / f"{date.today():%Y-%m-%d}-model-check-{short_name(model)}{'-' + label if label else ''}.md"
         out.write_text(doc + "\n", encoding="utf-8")
         print("\n".join(table))
         print(f"Saved {out}\n")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        sys.exit("Usage: uv run python experiments/model_check.py MODEL [MODEL ...]")
-    asyncio.run(main(sys.argv[1:]))
+    args = sys.argv[1:]
+    label = ""
+    if args[:1] == ["--label"] and len(args) >= 2:
+        label, args = args[1], args[2:]
+    if not args:
+        sys.exit("Usage: uv run python experiments/model_check.py [--label NAME] MODEL [MODEL ...]")
+    asyncio.run(main(args, label))
