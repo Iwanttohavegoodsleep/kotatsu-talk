@@ -144,9 +144,18 @@ async function settleRecording() {
 async function endTalk() {
   if (!recording) return;
   const releasedAt = performance.now();
-  if (!(await settleRecording())) return;
+  // Talk and Send are locked from the moment Talk is released, so a second
+  // press can't start while this recording is still stopping.
+  setWaiting(true);
+  if (!(await settleRecording())) {
+    setWaiting(false); // the mic never started: nothing to send
+    return;
+  }
   const wav = await recorder.stop(); // also stops the mic track
-  if (holdResult(pressedAt, releasedAt) === "ignore") return; // mis-click
+  if (holdResult(pressedAt, releasedAt) === "ignore") {
+    setWaiting(false); // mis-click: unlock and send nothing
+    return;
+  }
   await sendSpokenTurn(wav, releasedAt);
 }
 

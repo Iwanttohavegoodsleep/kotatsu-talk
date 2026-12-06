@@ -4,4 +4,5 @@ __pycache__/
 experiments/results/*
 !experiments/results/*-model-check-*.md
 !experiments/results/*-spike.md
+!experiments/results/*-timing.md
 .superpowers/
