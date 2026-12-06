@@ -38,6 +38,7 @@ async def until_disconnected(
 MAX_LINES = 20
 MAX_CHARS = 150
 MAX_PHRASES = 3
+BEGINNER_LEVELS = ("N5", "N4")
 
 _HAS_JAPANESE = re.compile(r"[぀-ヿ一-鿿]")  # hiragana, katakana, kanji
 _HAS_LOWERCASE_LATIN = re.compile(r"[a-zａ-ｚ]")  # romaji or English; capitals are fine
@@ -45,7 +46,7 @@ _MATCH_STRIP = re.compile(r"[。、！？!?.,…　\s]")  # spaces and punctuati
 
 
 def fix_limit(level: Level) -> int:
-    return 3 if level in ("N5", "N4") else 5
+    return 3 if level in BEGINNER_LEVELS else 5
 
 
 def is_reviewable(text: str) -> bool:
@@ -242,6 +243,8 @@ def apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse:
             continue
         if kind == "misheard" and not line.spoken:
             continue
+        if kind == "awkward" and level in BEGINNER_LEVELS:
+            continue  # beginners get grammar fixes only (scored check: "awkward" was mostly false)
         seen.add(id(line))
         fixes.append(
             Fix(

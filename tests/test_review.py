@@ -131,7 +131,7 @@ def test_apply_rules_misheard_only_on_spoken_lines():
 def test_apply_rules_keeps_only_first_fix_per_line():
     raw = _raw([
         _fix("wrong", L1.text, "ラーメンを一つください"),
-        _fix("awkward", "ラーメンを 一つください。", "ラーメンを一杯ください"),
+        _fix("wrong", "ラーメンを 一つください。", "ラーメンを一杯ください"),
     ])
     resp = apply_rules(raw, LINES, "N5")
     assert len(resp.fixes) == 1
@@ -218,7 +218,7 @@ def test_fix_on_a_long_line_matches_the_cut_text_the_model_saw():
     long_line = "きのうはともだちといっしょにえきのちかくのレストランでばんごはんをたべました" * 5
     lines = [Line("", long_line, True)]
     shown = long_line[:MAX_CHARS]  # what format_transcript shows the model
-    out = apply_rules(_raw([_fix("awkward", shown, "きのう、ともだちとばんごはんをたべました。")]), lines, "N5")
+    out = apply_rules(_raw([_fix("wrong", shown, "きのう、ともだちとばんごはんをたべました。")]), lines, "N5")
     assert len(out.fixes) == 1 and out.fixes[0].said == long_line
 
 
@@ -324,7 +324,7 @@ def test_why_romaji_matches_katakana_in_the_fix():
 def test_why_bracketed_romaji_after_japanese_is_dropped_even_if_not_in_the_fix():
     lines = [Line("", "アメリカからきました。", True)]
     why = "Use 来ました (kimasu form) here. たのしい (fun) is fine."
-    out = apply_rules(_raw([_fix("awkward", "アメリカからきました。", "アメリカから来ました。", "Use 来ました (kimasu) here. たのしい (fun) is fine.")]), lines, "N5")
+    out = apply_rules(_raw([_fix("wrong", "アメリカからきました。", "アメリカから来ました。", "Use 来ました (kimasu) here. たのしい (fun) is fine.")]), lines, "N5")
     assert out.fixes[0].why == "Use 来ました here. たのしい (fun) is fine."
 
 
@@ -333,3 +333,14 @@ def test_why_romaji_matches_the_reading_of_kanji_in_better():
     why = "The past tense is 'tabemashita'."
     out = apply_rules(_raw([_fix("wrong", "すしをたべるました。", "すしを食べました。", why)]), lines, "N5")
     assert out.fixes[0].why == "The past tense is 'たべました'."
+
+
+def test_beginners_get_grammar_fixes_only():
+    # Developer's decision 2026-12-06 after the scored check: "awkward" caused most false corrections.
+    lines = [Line("", "アイスでおねがいします。", True), Line("", "すしをたべるました。", True)]
+    raw = _raw([_fix("awkward", "アイスでおねがいします。", "アイスをください。"),
+                _fix("wrong", "すしをたべるました。", "すしをたべました。")])
+    for level in ("N5", "N4"):
+        assert [f.kind for f in apply_rules(raw, lines, level).fixes] == ["wrong"]
+    for level in ("N3", "N2", "N1"):
+        assert [f.kind for f in apply_rules(raw, lines, level).fixes] == ["awkward", "wrong"]

@@ -159,6 +159,7 @@ If the targets below are missed after prompt tuning, the plan **stops and report
 
 It reports:
 - **False corrections:** correct lines flagged wrong or awkward. **Target: at most 1 in 10 correct lines.**
+- **Result (2026-12-06, developer's decision):** after 3 prompt tries the target was missed within noise (10–15%). Most false corrections were "awkward" and nearly all real catches were "wrong", so **at N5–N4 only "wrong" and "misheard" fixes are shown**; N3–N1 keep "awkward". With that rule: tuning set 0% false / 60% found, held-out set 4% / 67% (`experiments/results/2026-12-06-review-check-grammar-only.md`).
 - **Planted mistakes found** (target: at least half; missing some is acceptable, inventing is not).
 - Shape problems, romaji, reasons too long, and time per review.
 
