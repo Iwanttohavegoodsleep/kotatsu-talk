@@ -209,3 +209,24 @@ def test_apply_rules_survives_odd_model_output():
 def test_build_review_prompt_bans_romaji_in_reasons():
     p = build_review_prompt("N5", "", 3)
     assert "kana" in p and "romaji" in p.split('"why"')[1]
+
+
+def test_fix_on_a_long_line_matches_the_cut_text_the_model_saw():
+    long_line = "きのうはともだちといっしょにえきのちかくのレストランでばんごはんをたべました" * 5
+    lines = [Line("", long_line, True)]
+    shown = long_line[:MAX_CHARS]  # what format_transcript shows the model
+    out = apply_rules(_raw([_fix("awkward", shown, "きのう、ともだちとばんごはんをたべました。")]), lines, "N5")
+    assert len(out.fixes) == 1 and out.fixes[0].said == long_line
+
+
+def test_capitals_allowed_in_better_and_phrases_like_in_learner_lines():
+    lines = [Line("", "ATMはどこありますか", False)]
+    out = apply_rules(_raw([_fix("wrong", "ATMはどこありますか", "ATMはどこにありますか")],
+                           [{"text": "Tシャツをください", "english": "A T-shirt, please"}]), lines, "N5")
+    assert len(out.fixes) == 1 and len(out.phrases) == 1
+    # lowercase Latin (romaji) in better is still dropped
+    assert apply_rules(_raw([_fix("wrong", "ATMはどこありますか", "ATM wa doko ni arimasu ka")]), lines, "N5").fixes == []
+
+
+def test_review_prompt_sentences_end_properly():
+    assert "level N5. When it names" in build_review_prompt("N5", "", 3)

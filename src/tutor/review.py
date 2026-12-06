@@ -3,7 +3,6 @@
 import re
 from dataclasses import dataclass
 
-from tutor.checks import has_latin_word
 from tutor.cleanup import strip_romaji_asides
 from tutor.furigana import to_segments
 from tutor.prompts import Level
@@ -94,7 +93,8 @@ def _normalize(text: str) -> str:
 def match_line(said: str, lines: list[Line]) -> Line | None:
     target = _normalize(said)
     for line in lines:
-        if _normalize(line.text) == target:
+        # The model saw each line cut to MAX_CHARS, so its copy may be the cut text.
+        if target in (_normalize(line.text), _normalize(line.text[:MAX_CHARS])):
             return line
     return None
 
@@ -122,7 +122,7 @@ def apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse:
         why = str(item.get("why", "")).strip()
         if not better or not why:
             continue
-        if has_latin_word(better):
+        if _HAS_LOWERCASE_LATIN.search(better):  # romaji; capitals like ATM are fine, as in learner lines
             continue
         if _normalize(better) == _normalize(line.text):
             continue
@@ -146,7 +146,7 @@ def apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse:
             continue
         text = _clean_japanese(str(item.get("text", "")))
         english = str(item.get("english", "")).strip()
-        if not text or not english or has_latin_word(text):
+        if not text or not english or _HAS_LOWERCASE_LATIN.search(text):
             continue
         phrases.append(
             Phrase(text=TutorReply(text=text, segments=to_segments(text)), english=english)
