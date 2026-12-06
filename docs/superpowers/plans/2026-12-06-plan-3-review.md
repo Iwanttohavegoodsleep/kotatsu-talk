@@ -127,20 +127,20 @@
 - Consumes: the running logic from Tasks 1–2, called in-process: `select_lines`, `format_transcript`, `build_review_prompt`, `OllamaClient.chat_json`, `apply_rules`. It talks to the real Ollama, like `experiments/model_check.py`.
 - Produces: `uv run python experiments/review_check.py [--label NAME] [--reps N] [MODEL]` (default model from settings, `--reps 3`). It writes the results file and prints the score table.
 
-- [ ] **Step 1: Write the cases** in the script: **8 short N5 conversations** (3–6 learner lines each, with tutor lines in between). Each learner line is tagged `correct`, `planted` or `misheard`.
+- [x] **Step 1: Write the cases** in the script: **8 short N5 conversations** (3–6 learner lines each, with tutor lines in between). Each learner line is tagged `correct`, `planted` or `misheard`.
   - Planted mistakes, at least one each: wrong particle (を/に, は/が), conjugation (たべるました), です after ください, wrong word.
   - At least 12 `correct` lines, including simple ones (はい、そうです。, すしがすきです。).
   - One `misheard` line marked `spoken`, with a nonsense word close to a real one.
   - One conversation with no mistakes.
-- [ ] **Step 2: Score**, per run and summed over `--reps`:
+- [x] **Step 2: Score**, per run and summed over `--reps`:
   - **false corrections** = correct lines given a wrong/awkward fix, as a fraction of correct lines;
   - **planted found** = planted lines with any fix;
   - **misheard handled** = the misheard line labelled misheard, or not flagged at all;
   - **no-mistake conversation** = zero fixes;
   - also: romaji in any Japanese field, `why` over 200 characters, and seconds per review (median and slowest).
-- [ ] **Step 3: Run** `uv run python experiments/review_check.py --label baseline`. Targets (spec §6): **false corrections ≤ 10%**, **planted found ≥ 50%**.
-- [ ] **Step 4: If a target is missed,** tune only `build_review_prompt` wording (keep `--label` per try) and re-run. If the targets are still missed after 3 tries, **stop**: commit the results and report the numbers to the developer in the PR. Approach B is not built without the developer's go-ahead.
-- [ ] **Step 5: Commit** the script, `.gitignore` and results. Paste the final table into the PR. Commit `experiment: scored review check`.
+- [x] **Step 3: Run** `uv run python experiments/review_check.py --label baseline`. Targets (spec §6): **false corrections ≤ 10%**, **planted found ≥ 50%**.
+- [x] **Step 4: If a target is missed,** tune only `build_review_prompt` wording (keep `--label` per try) and re-run. If the targets are still missed after 3 tries, **stop**: commit the results and report the numbers to the developer in the PR. Approach B is not built without the developer's go-ahead.
+- [x] **Step 5: Commit** the script, `.gitignore` and results. Paste the final table into the PR. Commit `experiment: scored review check`.
 
 ### Task 4: Review view in the page
 

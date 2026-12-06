@@ -281,3 +281,10 @@ async def test_until_disconnected_returns_as_soon_as_work_finishes():
     t = time.perf_counter()
     assert await until_disconnected(quick(), never, poll_s=5) == "done"
     assert time.perf_counter() - t < 0.5  # doesn't wait for the next poll
+
+
+def test_review_prompt_guards_against_overcorrection():
+    # Tuned with experiments/review_check.py (false corrections 29% → 8%); keep these guards.
+    p = build_review_prompt("N5", "", 3)
+    assert "kana instead of kanji" in p and "empty \"fixes\" list is a good answer" in p
+    assert "always written in English" in p and 'never "wrong"' in p
