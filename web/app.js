@@ -479,6 +479,7 @@ newBtn.addEventListener("click", () => {
 // so a late answer is dropped (the same idea as isStale).
 function leaveReview() {
   reviewSeq += 1;
+  playSeq += 1; // a ▶ still loading must not play after leaving
   reviewAbort?.abort();
   reviewAbort = null;
   player.stop();
@@ -690,9 +691,13 @@ function showPhrases(phrases) {
 }
 
 // ▶ speaks Japanese at the chosen speech speed, like a tutor reply.
+// playSeq: bumped by each ▶, by Hold to talk and by leaving the review, so audio
+// (or an error) that arrives late for an older ▶ is dropped.
+let playSeq = 0;
 async function playText(text) {
   const speakable = speakableText(text);
   if (!speakable) return;
+  const seq = ++playSeq;
   player.stop();
   try {
     const res = await fetch("/api/speak", {
@@ -701,12 +706,15 @@ async function playText(text) {
       body: JSON.stringify({ text: speakable, speed: speedSelect.value }),
     });
     if (!res.ok) {
-      if (!reviewView.hidden) reviewStatus.textContent = await errorDetail(res);
+      const detail = await errorDetail(res);
+      if (seq === playSeq) reviewStatus.textContent = detail;
       return;
     }
-    await player.play(await res.blob());
+    const audio = await res.blob();
+    if (seq !== playSeq) return; // left the review, started a try, or pressed another ▶
+    await player.play(audio);
   } catch (err) {
-    if (err.name === "AbortError" || reviewView.hidden) return;
+    if (err.name === "AbortError" || seq !== playSeq) return;
     reviewStatus.textContent = "Could not reach the server. Is it running?";
   }
 }
@@ -717,6 +725,7 @@ async function startReviewTalk(btn) {
   if (reviewRecording || reviewView.hidden || !tryTalkBtn) return;
   reviewRecording = true;
   reviewPressedAt = performance.now();
+  playSeq += 1; // a ▶ still loading must not play into the mic
   player.stop(); // talking stops any review audio (and keeps it out of the mic)
   btn.textContent = "Recording… release to send";
   btn.classList.add("recording");
@@ -757,6 +766,7 @@ async function endReviewTalk() {
   if (!btn || !reviewRecording) return;
   const fix = tryFix;
   const el = tryEl;
+  const seq = reviewSeq; // leaving the review (Skip, Again, New) bumps it
   const releasedAt = performance.now();
   if (!(await settleReviewRecording(btn))) return;
   const wav = await recorder.stop(); // also stops the mic track
@@ -769,15 +779,16 @@ async function endReviewTalk() {
       body: wav,
     });
     if (!res.ok) {
-      if (!reviewView.hidden) reviewStatus.textContent = await errorDetail(res);
+      const detail = await errorDetail(res);
+      if (seq === reviewSeq) reviewStatus.textContent = detail;
       return;
     }
     text = (await res.json()).text;
   } catch {
-    if (!reviewView.hidden) reviewStatus.textContent = "Could not reach the server. Is it running?";
+    if (seq === reviewSeq) reviewStatus.textContent = "Could not reach the server. Is it running?";
     return;
   }
-  if (reviewView.hidden || tryTalkBtn !== btn) return; // left the review mid-try
+  if (seq !== reviewSeq || tryTalkBtn !== btn) return; // left the review mid-try
   if (!text) {
     setHeard(el, "I didn't catch that. Hold the button and try again.");
     return; // the try step stays available

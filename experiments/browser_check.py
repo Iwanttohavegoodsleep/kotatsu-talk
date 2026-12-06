@@ -436,7 +436,19 @@ with sync_playwright() as p:
     end_to_review(); page.wait_for_selector(".no-fixes", timeout=15000)
     check("0 fixes → 'Nothing to fix this time.' plus phrases",
           "Nothing to fix this time." in page.locator("#review-body").inner_text() and page.locator(".phrase").count() == 1)
-    page.click("#new-btn")
+
+    # ▶ then leave at once (PR #23 review): /api/speak is held 1.5 s in the page; the late
+    # audio must not play on the setup screen.
+    page.evaluate("""() => { window.__origFetch = window.fetch; window.fetch = async (u, o) => {
+        const res = await window.__origFetch(u, o);
+        if (String(u).includes('/api/speak')) await new Promise(r => setTimeout(r, 1500));
+        return res; }; }""")
+    plays0 = page.evaluate("window.__plays")
+    page.click(".phrase .play-btn"); page.wait_for_timeout(200)
+    page.click("#new-btn"); page.wait_for_timeout(2500)
+    check("▶ then New at once: the late audio is not played",
+          page.evaluate("window.__plays") == plays0, f"plays after leaving: {page.evaluate('window.__plays') - plays0}")
+    page.evaluate("() => { window.fetch = window.__origFetch; }")
 
     # Show me skips the try (no /api/transcribe call)
     fake_review({"fixes": [{"kind": "awkward", "said": "すしをたべますた",
