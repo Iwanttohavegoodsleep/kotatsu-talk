@@ -19,8 +19,11 @@ import base64
 import contextlib
 import io
 import json
+import os
 import re
 import statistics
+import struct
+import tempfile
 import time
 import sys
 import wave
@@ -74,6 +77,20 @@ _missing = [str(f) for _, f in AVATARS if not f.is_file()]
 if _missing:
     sys.exit("Test avatar missing: " + ", ".join(_missing) + "\nFetch them with: uv run python experiments/fetch_test_avatars.py")
 HEAVIEST = max(range(len(AVATARS)), key=lambda i: AVATARS[i][1].stat().st_size)
+
+
+def without_expressions(vrm_bytes: bytes) -> bytes:
+    """The same VRM with its expressions block deleted from the glTF JSON chunk (VRM 1.0 or 0.x)."""
+    json_len, _ = struct.unpack_from("<II", vrm_bytes, 12)
+    doc = json.loads(vrm_bytes[20:20 + json_len])
+    ext = doc.get("extensions", {})
+    ext.get("VRMC_vrm", {}).pop("expressions", None)
+    ext.get("VRM", {}).pop("blendShapeMaster", None)
+    new_json = json.dumps(doc, separators=(",", ":")).encode()
+    new_json += b" " * (-len(new_json) % 4)  # chunks are 4-byte aligned
+    rest = vrm_bytes[20 + json_len:]
+    body = struct.pack("<II", len(new_json), 0x4E4F534A) + new_json + rest
+    return struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body
 
 
 def fulfil_with(kwargs):
@@ -757,6 +774,137 @@ with sync_playwright() as p:
     check("real leave-early: the page aborted the /api/review request",
           any("/api/review" in u for u in failed_requests[failed_before:]),
           "; ".join(failed_requests[failed_before:][:2]))
+
+    # ---------- Your own .vrm (plan 4 task 5), through the real file picker ----------
+    OWN_FAILED = "That file couldn't be loaded as a VRM avatar. Using the default."
+    pc = browser.new_context(); pick = pc.new_page(); pick_errors = []
+    pick.on("pageerror", lambda e: pick_errors.append(str(e)))
+    pick.add_init_script(INIT)
+    pick.route("**/api/mood", lambda r: r.fulfill(json={"mood": "happy"}))
+    pick.goto(URL)
+    check("default avatar credit shown next to the voice credit",
+          "VRM1_Constraint_Twist_Sample by pixiv Inc." in pick.inner_text("footer"))
+
+    def pick_file(files):
+        pick.set_input_files("#avatar-file", files)
+
+    def pick_name_is(text, timeout=30000):
+        try:
+            pick.wait_for_function("t => document.getElementById('avatar-name').textContent === t", arg=text, timeout=timeout)
+            return True
+        except PlaywrightTimeout:
+            return False
+
+    def start_chat():
+        pick.click("#start-btn")
+        pick.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+        pick.wait_for_function("!document.getElementById('talk-btn').disabled", timeout=90000)
+        pick.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
+
+    def leave_chat():
+        pick.click("#end-btn")
+        if pick.is_visible("#review-view"):
+            pick.click("#new-btn")
+
+    picked_exprs = {}
+    for n, (name, path) in enumerate(AVATARS):
+        if n == 0:
+            continue  # the default is what the page starts with
+        # The picker's option opens the file chooser; the file goes into #avatar-file
+        with pick.expect_file_chooser() as fc:
+            pick.select_option("#avatar-select", "load")
+        fc.value.set_files(str(path))
+        pick_name_is(path.name)
+        start_chat()
+        exprs = set(pick.evaluate("window.__avatar.expressions()"))
+        picked_exprs[n] = exprs
+        pick.evaluate(SAMPLE_SPEECH)
+        pick.fill("#message-input", "すしがすきです。"); pick.keyboard.press("Enter")
+        res = pick.evaluate("window.__sample")
+        ok = res is not None and res["maxMouth"] > 0.2 and (res["maxHappy"] > 0.3 or "happy" not in exprs) \
+            and not set(res["keys"]) - exprs
+        check(f"[{name}] loaded through the file picker: lip sync and a faked mood move its weights", ok,
+              f"mouth {res and round(res['maxMouth'], 2)}, happy {res and round(res['maxHappy'], 2)}")
+        leave_chat()
+        pick.reload()
+        pick_name_is(path.name)
+        start_chat()
+        again = set(pick.evaluate("window.__avatar.expressions()"))
+        check(f"[{name}] still in use after a reload", pick.input_value("#avatar-select") == "own" and again == exprs)
+        leave_chat()
+    check("test avatar (c) with missing expressions: no page errors", not pick_errors, "; ".join(pick_errors[:2]))
+
+    pick_file({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
+    check("a .txt file → 'Pick a .vrm file' message",
+          pick_name_is("Pick a .vrm file (VRoid Studio and most VTuber tools export it).", timeout=5000),
+          pick.inner_text("#avatar-name"))
+    # Playwright can't hand over more than 50 MB from memory: a sparse 101 MB file on disk instead
+    with tempfile.TemporaryDirectory() as tmp:
+        huge = Path(tmp) / "huge.vrm"
+        with huge.open("wb") as f:
+            f.truncate(101 * 1024 * 1024)
+        pick_file(str(huge))
+    check("a 101 MB file → 'too big' message",
+          pick_name_is("That file is too big (over 100 MB). Pick a smaller .vrm.", timeout=15000),
+          pick.inner_text("#avatar-name"))
+
+    pick_file({"name": "broken.vrm", "mimeType": "application/octet-stream", "buffer": os.urandom(200_000)})
+    shown = pick_name_is(OWN_FAILED)
+    pick.reload(); pick.wait_for_timeout(800)
+    check("a broken .vrm → fallback message, and the default is back (also after a reload)",
+          shown and pick.input_value("#avatar-select") == "default" and pick.inner_text("#avatar-name") == ""
+          and "pixiv" in pick.inner_text("#avatar-credit"))
+
+    # A VRM with no expressions at all (Review Focus 3): shows, nothing throws, the chat works
+    bare = without_expressions(AVATARS[0][1].read_bytes())
+    errors0 = len(pick_errors)
+    pick_file({"name": "no-expressions.vrm", "mimeType": "application/octet-stream", "buffer": bare})
+    pick_name_is("no-expressions.vrm")
+    start_chat()
+    exprs = pick.evaluate("window.__avatar.expressions()")
+    pick.evaluate(SAMPLE_SPEECH)
+    pick.fill("#message-input", "ねこがすきです。"); pick.keyboard.press("Enter")
+    res = pick.evaluate("window.__sample")
+    share = page.evaluate(DRAWN_SHARE, b64(pick.locator("#avatar-canvas").screenshot()))
+    check("a VRM with no expressions: shows, no weights written, no page errors, the chat works",
+          exprs == [] and res is not None and res["keys"] == [] and share > 0.05 and len(pick_errors) == errors0,
+          f"expressions {exprs}, drawn {share:.0%}, errors {pick_errors[errors0:][:2]}")
+    leave_chat()
+
+    def shows_within(expected, secs=30):
+        """True once the drawn model's expressions equal expected (loads settle in order)."""
+        try:
+            pick.wait_for_function("e => { const x = window.__avatar.expressions(); return x && x.length === e.length && e.every(k => x.includes(k)); }",
+                                   arg=sorted(expected), timeout=secs * 1000)
+            return True
+        except PlaywrightTimeout:
+            return False
+
+    # PR #31 review: pick a file, then Default before it has finished loading → the default shows
+    default_exprs = set(page.evaluate("window.__avatar.expressions()"))  # the main page draws the default now
+    pick_file(str(AVATARS[HEAVIEST][1])); pick.select_option("#avatar-select", "default")
+    pick.wait_for_timeout(300); start_chat()
+    check("pick a .vrm, then Default before it loaded → the default shows and stays chosen",
+          shows_within(default_exprs) and pick.input_value("#avatar-select") == "default", pick.inner_text("#avatar-name"))
+    leave_chat()
+
+    # The default avatar's credit only while the avatar is on
+    pick.select_option("#avatar-toggle", "off")
+    off_credit = pick.inner_text("#avatar-credit")
+    pick.select_option("#avatar-toggle", "on")
+    check("default avatar credit hidden with Avatar off, back with it on",
+          off_credit == "" and "pixiv" in pick.inner_text("#avatar-credit"), repr(off_credit))
+    pc.close()
+
+    # PR #31 review: Start pressed while a picked .vrm is still loading (first conversation of a
+    # visit, no avatar yet) → the picked model is drawn, not the default
+    pc = browser.new_context(); pick = pc.new_page(); pick.add_init_script(INIT); pick.goto(URL)
+    pick.set_input_files("#avatar-file", str(AVATARS[HEAVIEST][1]))
+    pick.click("#start-btn")
+    pick.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+    check("Start while a picked .vrm is still loading → the picked model is drawn",
+          shows_within(picked_exprs[HEAVIEST]), str(pick.evaluate("window.__avatar.expressions()"))[:80])
+    pc.close()
 
     check("no uncaught errors in the page", not page_errors, "; ".join(page_errors[:3]))
     check("no mic left on at the end", page.evaluate("window.__liveMics") == 0)

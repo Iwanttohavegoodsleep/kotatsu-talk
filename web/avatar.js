@@ -13,6 +13,17 @@ const MOOD_TAU_MS = 250;
 const MOOD_HOLD_MS = 1000; // after the speech ends, the mood fades back to neutral after this
 const BLINK_MS = 150;
 
+// Throws if source can't be read as a VRM model. Parses only: nothing is drawn or
+// uploaded to the GPU. Used to check a picked file before it is saved.
+export async function checkVrm(source) {
+  const loader = new GLTFLoader();
+  loader.register((parser) => new VRMLoaderPlugin(parser));
+  const gltf = await loader.parseAsync(source, "");
+  const vrm = gltf.userData.vrm;
+  if (!vrm || !vrm.humanoid) throw new Error("not a VRM model");
+  VRMUtils.deepDispose(vrm.scene);
+}
+
 export function createAvatar(canvas, { player, fps = 30 } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(1);
@@ -93,8 +104,10 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   function relaxArms() {
     const left = vrm.humanoid.getNormalizedBoneNode("leftUpperArm");
     const right = vrm.humanoid.getNormalizedBoneNode("rightUpperArm");
-    if (left) left.rotation.z = -1.2;
-    if (right) right.rotation.z = 1.2;
+    // rotateVRM0 turns a VRM 0.x model 180°, which mirrors the arms' z rotation.
+    const side = vrm.meta && vrm.meta.metaVersion === "0" ? -1 : 1;
+    if (left) left.rotation.z = -1.2 * side;
+    if (right) right.rotation.z = 1.2 * side;
     vrm.update(0);
   }
 
@@ -167,14 +180,16 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     if (on && rafId === null) rafId = requestAnimationFrame(frame);
   }
 
-  document.addEventListener("visibilitychange", () => {
+  function onVisible() {
     if (!document.hidden && active && rafId === null) {
       prevDraw = null;
       rafId = requestAnimationFrame(frame);
     }
-  });
+  }
+  document.addEventListener("visibilitychange", onVisible);
 
   function dispose() {
+    document.removeEventListener("visibilitychange", onVisible);
     active = false;
     if (rafId !== null) cancelAnimationFrame(rafId);
     rafId = null;

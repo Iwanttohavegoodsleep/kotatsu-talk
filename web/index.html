@@ -39,6 +39,15 @@
         <option value="off">Off (for slower computers)</option>
       </select>
 
+      <label for="avatar-select">Avatar model</label>
+      <select id="avatar-select">
+        <option value="default">Default</option>
+        <option value="own" hidden>Your model</option>
+        <option value="load">Load .vrm…</option>
+      </select>
+      <input type="file" id="avatar-file" accept=".vrm" hidden>
+      <span id="avatar-name"></span>
+
       <label for="scenario">Scenario</label>
       <textarea id="scenario" maxlength="500" rows="3"
         placeholder="e.g. ordering at a ramen shop (leave empty for free chat)"></textarea>
@@ -70,7 +79,7 @@
       </div>
     </section>
   </main>
-  <footer id="voice-credit"></footer>
+  <footer><span id="voice-credit"></span> <span id="avatar-credit"></span></footer>
   <script type="module" src="app.js"></script>
 </body>
 </html>

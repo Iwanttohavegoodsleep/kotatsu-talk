@@ -221,19 +221,19 @@
       - larger than **100 MB** → "That file is too big (over 100 MB). Pick a smaller .vrm.";
     - `saveAvatar(blob, name) -> Promise<void>`, `loadSavedAvatar() -> Promise<{blob, name} | null>`, `clearAvatar() -> Promise<void>`, using IndexedDB database `japanese-tutor` with store `avatar`.
 
-- [ ] **Step 1: Tests first** (`web/avatar-store.test.js`): `checkVrmFile` covers each message and a valid case (`name: "Miku.VRM"` is valid; extensions are case-insensitive). The IndexedDB functions are covered by the browser check, not by node. Run → FAIL. Implement → PASS.
-- [ ] **Step 2: Page.**
+- [x] **Step 1: Tests first** (`web/avatar-store.test.js`): `checkVrmFile` covers each message and a valid case (`name: "Miku.VRM"` is valid; extensions are case-insensitive). The IndexedDB functions are covered by the browser check, not by node. Run → FAIL. Implement → PASS.
+- [x] **Step 2: Page.**
   - Choosing `Load .vrm…` opens the file picker. A file that passes `checkVrmFile` is loaded into the avatar. On success it is saved and its name shown (`textContent`).
   - On a load failure: "That file couldn't be loaded as a VRM avatar. Using the default.", then fall back to the default and clear the stored file.
   - On start, a saved avatar is used if there is one.
   - The default avatar's credit is shown next to the existing voice credit. The README credits the default avatar and three.js / three-vrm.
-- [ ] **Step 3: Browser checks:**
+- [x] **Step 3: Browser checks:**
   - **Swap through the real file picker:** load each non-default test avatar through `#avatar-file`. Lip sync and a faked mood move its weights. After a reload, the same avatar is still in use.
   - A `.txt` file and a fake 101 MB file each show their plain messages.
   - A broken `.vrm` (random bytes) shows the fallback message, and the default is back.
   - Test avatar (c), with missing expressions, causes no page errors.
   - **A VRM with no expressions at all** (the check makes one by deleting the expressions block from a test avatar's JSON chunk): it shows, nothing throws, there are no page errors, and the chat works (Review Focus 3).
-- [ ] **Step 4: Wrap up.**
+- [x] **Step 4: Wrap up.**
   - Tick this plan's boxes, and point AGENTS.md "Current plan" at the next plan only if one exists.
   - Full suite + browser check green; paste the output into the PR.
   - Commit `feat: load your own .vrm avatar; credits`.

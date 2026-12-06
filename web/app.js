@@ -13,11 +13,13 @@ import {
 } from "./chat-state.js";
 import { hasReviewable, reviewRequest } from "./review-logic.js";
 import { parseMouth, acceptMood } from "./mouth.js";
+import { checkVrmFile, saveAvatar, loadSavedAvatar, clearAvatar, DEFAULT_AVATAR_CREDIT } from "./avatar-store.js";
 
 const LEVEL_KEY = "tutor.level";
 const AVATAR_KEY = "tutor.avatar";
 const AVATAR_URL = "/avatars/default.vrm";
 const AVATAR_ERROR = "The avatar couldn't be shown. The conversation works as usual.";
+const OWN_AVATAR_FAILED = "That file couldn't be loaded as a VRM avatar. Using the default.";
 
 const setupView = document.getElementById("setup-view");
 const chatView = document.getElementById("chat-view");
@@ -26,6 +28,11 @@ const speedSelect = document.getElementById("speed");
 const avatarToggle = document.getElementById("avatar-toggle");
 const avatarPanel = document.getElementById("avatar-panel");
 const avatarStatus = document.getElementById("avatar-status");
+const avatarSelect = document.getElementById("avatar-select");
+const avatarFile = document.getElementById("avatar-file");
+const avatarName = document.getElementById("avatar-name");
+const avatarCreditEl = document.getElementById("avatar-credit");
+const ownOption = avatarSelect.querySelector('option[value="own"]');
 const voiceCreditEl = document.getElementById("voice-credit");
 const scenarioInput = document.getElementById("scenario");
 const startBtn = document.getElementById("start-btn");
@@ -89,7 +96,110 @@ levelSelect.addEventListener("change", () => {
 });
 speedSelect.addEventListener("change", () => localStorage.setItem(SPEED_KEY, speedSelect.value));
 avatarToggle.value = localStorage.getItem(AVATAR_KEY) === "off" ? "off" : "on"; // on by default
-avatarToggle.addEventListener("change", () => localStorage.setItem(AVATAR_KEY, avatarToggle.value));
+avatarToggle.addEventListener("change", () => {
+  localStorage.setItem(AVATAR_KEY, avatarToggle.value);
+  showAvatarChoice(); // the default avatar's credit shows only while the avatar is on
+});
+
+// The learner's own .vrm (Task 5): kept in the browser, used instead of the default.
+let ownAvatar = null; // { blob, name } or null
+let avatarChoice = 0; // bumped on every choice, so a file still loading from an older choice is dropped
+const savedAvatarReady = loadSavedAvatar()
+  .then((saved) => {
+    ownAvatar = saved;
+  })
+  .catch(() => {}) // no IndexedDB (private window etc.): the default is used
+  .finally(showAvatarChoice);
+
+function showAvatarChoice() {
+  ownOption.hidden = ownAvatar === null;
+  avatarSelect.value = ownAvatar ? "own" : "default";
+  avatarName.textContent = ownAvatar ? ownAvatar.name : ""; // textContent only
+  avatarCreditEl.textContent = ownAvatar || avatarToggle.value === "off" ? "" : DEFAULT_AVATAR_CREDIT;
+}
+
+avatarSelect.addEventListener("change", async () => {
+  if (avatarSelect.value === "load") {
+    avatarSelect.value = ownAvatar ? "own" : "default"; // stays as it was if the picker is cancelled
+    avatarFile.click();
+  } else if (avatarSelect.value === "default") {
+    avatarChoice += 1; // a picked file still loading is dropped
+    const had = ownAvatar !== null;
+    ownAvatar = null;
+    showAvatarChoice();
+    if (had) {
+      showChosenAvatar();
+      await clearAvatar().catch(() => {});
+    }
+  }
+});
+
+avatarFile.addEventListener("change", async () => {
+  const file = avatarFile.files[0];
+  avatarFile.value = ""; // picking the same file again fires change again
+  if (!file) return;
+  const problem = checkVrmFile(file);
+  if (problem) {
+    avatarName.textContent = problem;
+    return;
+  }
+  avatarChoice += 1;
+  const choice = avatarChoice;
+  avatarName.textContent = "Loading…";
+  let buffer;
+  try {
+    buffer = await file.arrayBuffer(); // fails if the file was moved or deleted after picking
+    const { checkVrm } = await import("./avatar.js");
+    await checkVrm(buffer); // parse only: a broken file is caught before it is saved
+  } catch (err) {
+    if (choice !== avatarChoice) return; // the learner chose something else meanwhile
+    console.warn("own avatar:", err);
+    await useDefaultAfterFailure();
+    return;
+  }
+  if (choice !== avatarChoice) return; // the learner chose something else meanwhile
+  ownAvatar = { blob: new Blob([buffer]), name: file.name };
+  showAvatarChoice();
+  showChosenAvatar();
+  try {
+    await saveAvatar(ownAvatar.blob, ownAvatar.name);
+  } catch {
+    avatarName.textContent = `${file.name} (for now: the browser couldn't save it for next time)`;
+  }
+});
+
+// Makes the drawn model match the current choice (ownAvatar, else the default).
+// Loads run one after another, and each one checks the choice again when its turn
+// comes, so the last choice always wins: picking a file, Default, or Start while
+// a model is still loading can't leave the wrong model on screen.
+let shownAvatar = null; // the ownAvatar object, or "default", that the avatar now draws
+let avatarLoads = Promise.resolve();
+function showChosenAvatar() {
+  avatarLoads = avatarLoads.then(async () => {
+    const want = ownAvatar ?? "default";
+    if (!avatar || shownAvatar === want) return;
+    try {
+      await avatar.load(want === "default" ? AVATAR_URL : await want.blob.arrayBuffer());
+      shownAvatar = want;
+    } catch (err) {
+      console.warn("avatar:", err);
+      if (want !== "default") await useDefaultAfterFailure();
+    }
+  });
+  return avatarLoads;
+}
+
+async function useDefaultAfterFailure() {
+  ownAvatar = null;
+  showAvatarChoice();
+  avatarName.textContent = OWN_AVATAR_FAILED;
+  if (!chatView.hidden) {
+    avatarStatus.textContent = OWN_AVATAR_FAILED; // shown above the chat, which goes on as usual
+    avatarStatus.hidden = false;
+  }
+  await clearAvatar().catch(() => {});
+  showChosenAvatar();
+}
 
 // The avatar draws only while the chat screen shows. It is created (and its
 // model loaded) the first time the chat shows with the avatar on, and thrown
@@ -122,10 +232,22 @@ async function startAvatar() {
   avatarPanel.hidden = false;
   avatarStatus.hidden = true;
   let made = null;
+  let loaded = null; // what this start loaded: the ownAvatar object or "default"
   try {
     const { createAvatar } = await import("./avatar.js");
     made = createAvatar(canvas, { player });
-    await made.load(AVATAR_URL);
+    await savedAvatarReady;
+    loaded = ownAvatar ?? "default";
+    if (loaded !== "default") {
+      try {
+        await made.load(await loaded.blob.arrayBuffer());
+      } catch (err) {
+        console.warn("own avatar:", err);
+        loaded = "default";
+        await useDefaultAfterFailure();
+      }
+    }
+    if (loaded === "default") await made.load(AVATAR_URL);
   } catch (err) {
     console.warn("avatar:", err);
     made?.dispose();
@@ -136,8 +258,10 @@ async function startAvatar() {
     return;
   }
   avatar = made;
+  shownAvatar = loaded;
   if (!turnFinished) avatar.setMood(turnMood); // a mood that came while the model was loading
   syncAvatar(); // active only if the chat still shows and the avatar is still on
+  await showChosenAvatar(); // a choice made while this was loading wins
 }
 
 // For experiments/browser_check.py only: read the face and load other test models.
@@ -354,13 +478,14 @@ async function requestReply(userText, spoken = false) {
     tutorTurn += 1;
     turnFinished = false;
     turnMood = "neutral";
+    avatar?.setMood("neutral"); // an old mood never carries into this reply
     lastTutorEntry.turn = tutorTurn;
     const speakable = speakableText(body.reply.text);
     // Speech never waits for the mood. The mood is asked for once the speech audio
     // has arrived (or failed): run at the same time, Qwen and VOICEVOX share the CPU
     // and /api/speak took 0.8 s → 1.4 s (measured 2026-12-07). It still lands ~0.5 s in.
-    const mood = () => requestMood(messages, body.reply.text, turn, conversationId);
     const turn = tutorTurn;
+    const mood = () => requestMood(messages, body.reply.text, turn, conversationId);
     if (speakable) speakReply(speakable, conversationId, mood);
     else mood();
   } catch (err) {

@@ -225,7 +225,7 @@ ruby rt {
   margin-top: 0.75rem;
 }
 
-#voice-credit {
+footer {
   max-width: 640px;
   margin: 0 auto;
   padding: 0 1rem 1rem;
@@ -250,4 +250,9 @@ ruby rt {
   margin: 0;
   color: #6b6b70;
   font-size: 0.9rem;
+}
+
+#avatar-name {
+  font-size: 0.9rem;
+  color: #6b6b70;
 }
