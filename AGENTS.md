@@ -20,6 +20,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 - Do ONE plan task at a time. Stop after its commit and report: files changed, the failing test you saw first, the final test summary, any deviation from the plan and why.
 - Tests first: write the test, run it, see it FAIL, then implement until it passes.
 - Run the whole suite before every commit. Never commit with failing tests.
+- Research online first when a task depends on what's current: choosing a model, library, tool or version, or checking prices and limits. Your built-in knowledge is months old and small models improve every few months. Write down what you searched and the sources (in the decision doc or PR). Never pick from memory alone.
 - Follow the plan's names and interfaces exactly; later tasks depend on them. If the plan is wrong, make the smallest fix and say so.
 - Tests never call the real Ollama or the network; use `httpx.MockTransport`.
 - Work only on your own task branch. You may push it and open its pull request into `master` (`gh pr create`). Never merge, rebase, force-push, or touch other branches.
