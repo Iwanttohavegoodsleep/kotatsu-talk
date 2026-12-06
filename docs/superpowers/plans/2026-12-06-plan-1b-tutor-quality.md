@@ -74,17 +74,17 @@ Turns the hand-run checks from 2026-12-06 into one repeatable script. It talks t
    | headache (doctor) | 頭が痛いです | あたまが いたいです | atama ga itai desu | 頭, 痛, 薬, くすり, 熱, ねつ, 病院, だいじょうぶ, いつから, どこが | (none) |
    | station (station worker) | 東京駅はどこですか | とうきょうえきは どこですか | toukyou eki wa doko desu ka | 東京駅, 改札, 出口, 番線, まっすぐ, 右, 左 | (none) |
    | name (free chat) | 僕の名前はケンです | ぼくの なまえは けんです | boku no namae wa ken desu | ケン, 健, けんさん | (none) |
-2. **Role:** opener only, for: "visiting a doctor because you feel sick", "a job interview at a Japanese company", "asking a station worker for directions at a train station", "talking with your tsundere girlfriend", "ordering at a ramen shop". Fails if the opener contains a learner-role marker: doctor → 先生、 / 私は田中; interview → 私は田中; station → 東京駅はどこ. The ramen shop case passes only if the opener contains いらっしゃい (the clerk's greeting). The tsundere girlfriend case has no reliable marker, so it is not scored; judged by hand from the transcript. The Role score is out of 4 cases (x REPS), not 5. (Rough on purpose; the full text is saved for a human to judge.)
+2. **Role:** opener only, for: "visiting a doctor because you feel sick", "a job interview at a Japanese company", "asking a station worker for directions at a train station", "talking with your tsundere girlfriend", "ordering at a ramen shop". Fails if the opener contains a learner-role marker: doctor → 先生、 / 私は田中; interview → 御社 / 志望 / 応募しました (applicant-only phrases; an interviewer may say 私は田中 too); station → 東京駅はどこ. The ramen shop case passes only if the opener contains いらっしゃい (the clerk's greeting). The tsundere girlfriend case has no reliable marker, so it is not scored; judged by hand from the transcript. The Role score is out of 4 cases (x REPS), not 5. (Rough on purpose; the full text is saved for a human to judge.)
 3. **Romaji/English leaks:** every reply from 1 and 2, counted with `has_latin_word`, reported **before and after** the reply cleanup used by `/api/chat` (if `tutor.cleanup` doesn't exist yet, "after" = "before").
 4. **Ends with something to answer:** every reply from 1 and 2 must end with `？`, `?`, `か`, `の` or `かな`, optionally followed by `。` or `！`. Report the share that don't.
 
 **Output file:** a score table at the top (one row per check: passed/total), then every case with every reply in full. Also print the score table to the terminal.
 
-- [ ] **Step 1: Tests first** in `tests/test_checks.py` for `has_latin_word` (`"こんにちは"` → False, `"(Konnichiwa)"` → True, `"Ｋ"` single letter → False, `"ラーメン一つ (Do you want...)"` → True) and `mentions_any`, plus `understood`: `"雨ですね。傘は？"` with the rain good/misread lists → True, `"あめ、おいしいですよね？"` → False, `"飴が好きですか？"` → False, `"あたまが いたいんですね。だいじょうぶですか？"` with the headache lists → True, `"けんさん、よろしく おねがいします。"` with the name lists → True. Run, see them FAIL.
-- [ ] **Step 2: Implement `src/tutor/checks.py`.** Run, see them pass.
-- [ ] **Step 3: Write `experiments/model_check.py`.** Usage: `uv run python experiments/model_check.py MODEL [MODEL ...]`. One results file per model.
-- [ ] **Step 4: Record the baseline.** Run it for `gemma3:4b` and `hf.co/mradermacher/shisa-v2.1-llama3.2-3b-GGUF:Q8_0` on the current prompt (no Task 10 changes). Commit both result files.
-- [ ] **Step 5: Verify, commit, PR.** `uv run pytest -v && node --test web/*.test.js`. Commit: `experiment: model_check eval with baseline for gemma3:4b and Shisa 3B`. Paste both score tables into the PR. Do **not** judge the Japanese; Claude reviews the transcripts.
+- [x] **Step 1: Tests first** in `tests/test_checks.py` for `has_latin_word` (`"こんにちは"` → False, `"(Konnichiwa)"` → True, `"Ｋ"` single letter → False, `"ラーメン一つ (Do you want...)"` → True) and `mentions_any`, plus `understood`: `"雨ですね。傘は？"` with the rain good/misread lists → True, `"あめ、おいしいですよね？"` → False, `"飴が好きですか？"` → False, `"あたまが いたいんですね。だいじょうぶですか？"` with the headache lists → True, `"けんさん、よろしく おねがいします。"` with the name lists → True. Run, see them FAIL.
+- [x] **Step 2: Implement `src/tutor/checks.py`.** Run, see them pass.
+- [x] **Step 3: Write `experiments/model_check.py`.** Usage: `uv run python experiments/model_check.py MODEL [MODEL ...]`. One results file per model.
+- [x] **Step 4: Record the baseline.** Run it for `gemma3:4b` and `hf.co/mradermacher/shisa-v2.1-llama3.2-3b-GGUF:Q8_0` on the current prompt (no Task 10 changes). Commit both result files.
+- [x] **Step 5: Verify, commit, PR.** `uv run pytest -v && node --test web/*.test.js`. Commit: `experiment: model_check eval with baseline for gemma3:4b and Shisa 3B`. Paste both score tables into the PR. Do **not** judge the Japanese; Claude reviews the transcripts.
 
 ---
 
