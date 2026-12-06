@@ -1,7 +1,7 @@
 # Review after the conversation (design)
 
 Date: 2026-12-06
-Status: draft, waiting for the developer's approval.
+Status: approved by the developer 2026-12-06.
 Parent spec: `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md` (build step 5 "Review"; goal 9)
 
 ## 1. Intent and why
