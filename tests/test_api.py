@@ -197,3 +197,13 @@ def test_transcribe_model_missing_is_503():
     r = post_wav(TestClient(app), wav_bytes(0.5))
     assert r.status_code == 503
     assert r.json()["detail"] == "The speech model isn't downloaded yet. Run: uv run japanese-tutor-models"
+
+
+def test_startup_without_speech_model_still_serves(tmp_path, monkeypatch):
+    # Startup warms the recognizer, but a missing model folder must not break
+    # the app: the lifespan ignores SpeechModelMissing and /api/health works.
+    monkeypatch.setenv("TUTOR_ASR_MODEL_DIR", str(tmp_path))  # empty dir: no model files
+    with TestClient(app) as client:  # "with" runs the lifespan startup
+        r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}

@@ -67,7 +67,8 @@ test("speakableText keeps a decimal number inside a sentence", () => {
 });
 
 test("speakableText still splits at a dot followed by a space", () => {
-  assert.equal(speakableText("それは3. 次は4です。"), "それは3. 次は4です。");
+  // Only passes if the split happens: the English-only piece after "3. " is dropped.
+  assert.equal(speakableText("それは3. Next one."), "それは3.");
 });
 
 test("playbackErrorMessage: AbortError is silent (playback interrupted on purpose)", () => {

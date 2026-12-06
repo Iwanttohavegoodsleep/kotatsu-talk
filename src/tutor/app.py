@@ -1,5 +1,6 @@
 """The web server: JSON API under /api, and the web page from web/."""
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
@@ -28,7 +29,23 @@ from tutor.voice import VoiceError, VoicevoxClient
 
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
 
-app = FastAPI(title="Japanese Tutor")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Load the speech model at startup in a worker thread, so the learner's
+    # first spoken turn doesn't pay the ~2.5 s load. A missing model is ignored
+    # here; /api/transcribe still returns its plain 503 later.
+    def warm_recognizer():
+        try:
+            get_recognizer()
+        except SpeechModelMissing:
+            pass
+
+    await run_in_threadpool(warm_recognizer)
+    yield
+
+
+app = FastAPI(title="Japanese Tutor", lifespan=lifespan)
 
 _client: OllamaClient | None = None
 _voice: VoicevoxClient | None = None

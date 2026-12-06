@@ -1,6 +1,8 @@
 import { renderRuby } from "./ruby.js";
 import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText, playbackErrorMessage } from "./speech.js";
 import { createPlayer } from "./player.js";
+import { createRecorder } from "./recorder.js";
+import { isTalkKey, holdResult } from "./talk.js";
 import {
   createChatState,
   startConversation,
@@ -22,13 +24,18 @@ const startBtn = document.getElementById("start-btn");
 const messagesEl = document.getElementById("messages");
 const sendForm = document.getElementById("send-form");
 const messageInput = document.getElementById("message-input");
+const talkBtn = document.getElementById("talk-btn");
 const sendBtn = document.getElementById("send-btn");
 const endBtn = document.getElementById("end-btn");
 
 const state = createChatState();
 const player = createPlayer();
+const recorder = createRecorder();
 let abortController = null;
 let lastTutorEntry = null; // the reply bubble speakReply attaches audio to
+let recording = false;
+let pressedAt = 0;
+let voiceTurnStart = null; // performance.now() when a spoken turn was released
 
 levelSelect.value = localStorage.getItem(LEVEL_KEY) || "N5";
 speedSelect.value = chosenSpeed(localStorage.getItem(SPEED_KEY), levelSelect.value);
@@ -71,9 +78,96 @@ sendForm.addEventListener("submit", (e) => {
   const text = messageInput.value.trim();
   if (!text) return;
   messageInput.value = "";
+  voiceTurnStart = null; // timing log is for spoken turns only
   addLearnerTurn(text);
   requestReply(text);
 });
+
+// Hold to talk, mouse and touch: press = start, release or leaving = stop.
+talkBtn.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  startTalk();
+});
+talkBtn.addEventListener("pointerup", endTalk);
+talkBtn.addEventListener("pointerleave", endTalk);
+talkBtn.addEventListener("pointercancel", endTalk);
+
+// Space bar works the same when the cursor is not in a text field.
+window.addEventListener("keydown", (e) => {
+  if (isTalkKey(e)) {
+    e.preventDefault(); // keep the page from scrolling
+    startTalk();
+  }
+});
+window.addEventListener("keyup", (e) => {
+  if (e.code === "Space" && recording) endTalk();
+});
+
+async function startTalk() {
+  if (recording || talkBtn.disabled) return; // a turn is already in flight
+  recording = true;
+  pressedAt = performance.now();
+  player.stop(); // talking over the tutor stops its voice (and keeps it out of the mic)
+  talkBtn.textContent = "Recording… release to send";
+  talkBtn.classList.add("recording");
+  try {
+    await recorder.start();
+  } catch {
+    recording = false;
+    talkBtn.textContent = "Hold to talk";
+    talkBtn.classList.remove("recording");
+    addError("The app can't use your microphone. Allow microphone access in the browser, or type instead.");
+  }
+}
+
+async function endTalk() {
+  if (!recording) return;
+  recording = false;
+  talkBtn.textContent = "Hold to talk";
+  talkBtn.classList.remove("recording");
+  const releasedAt = performance.now();
+  const wav = await recorder.stop(); // also stops the mic track
+  if (holdResult(pressedAt, releasedAt) === "ignore") return; // mis-click
+  await sendSpokenTurn(wav, releasedAt);
+}
+
+// Sends one recorded turn: WAV -> /api/transcribe -> chat. Talk and Send stay
+// disabled until the reply arrives or fails, so turns can't overlap.
+async function sendSpokenTurn(wav, releasedAt) {
+  const conversationId = currentConversation(state);
+  setWaiting(true);
+  let text;
+  try {
+    const res = await fetch("/api/transcribe", {
+      method: "POST",
+      headers: { "Content-Type": "audio/wav" },
+      body: wav,
+    });
+    if (!res.ok) {
+      if (!isStale(state, conversationId)) {
+        addError(await errorDetail(res));
+        setWaiting(false);
+      }
+      return;
+    }
+    const body = await res.json();
+    if (isStale(state, conversationId)) return;
+    text = body.text;
+  } catch {
+    if (isStale(state, conversationId)) return;
+    addError("Could not reach the server. Is it running?");
+    setWaiting(false);
+    return;
+  }
+  if (!text) {
+    addError("I didn't catch that. Hold the button and try again.");
+    setWaiting(false);
+    return;
+  }
+  voiceTurnStart = releasedAt;
+  addLearnerTurn(text, { spoken: true });
+  await requestReply(text); // re-enables Talk/Send when the reply arrives or fails
+}
 
 async function requestReply(userText) {
   setWaiting(true);
@@ -161,6 +255,11 @@ async function speakReply(text, conversationId) {
 // error, and Replay stays available on the entry either way.
 async function playEntry(blob, conversationId) {
   try {
+    if (voiceTurnStart !== null) {
+      // Step 6 timing: letting go of Talk -> this turn's reply audio starts.
+      console.info("voice turn: release → reply audio", Math.round(performance.now() - voiceTurnStart), "ms");
+      voiceTurnStart = null;
+    }
     await player.play(blob);
   } catch (err) {
     if (isStale(state, conversationId)) return;
@@ -182,19 +281,24 @@ async function errorDetail(res) {
 
 function setWaiting(waiting) {
   sendBtn.disabled = waiting;
+  talkBtn.disabled = waiting;
   messageInput.disabled = waiting;
 }
 
-function addLearnerTurn(text) {
+// The "What I heard" label marks spoken turns only; typed turns get no label.
+function addLearnerTurn(text, { spoken = false } = {}) {
   const entry = document.createElement("div");
   entry.className = "message learner";
-  const label = document.createElement("div");
-  label.className = "label";
-  label.textContent = "What I heard";
+  if (spoken) {
+    const label = document.createElement("div");
+    label.className = "label";
+    label.textContent = "What I heard";
+    entry.append(label);
+  }
   const body = document.createElement("div");
   body.className = "body";
   body.textContent = text; // textContent: learner text is never HTML
-  entry.append(label, body);
+  entry.append(body);
   messagesEl.append(entry);
   scrollDown();
 }
