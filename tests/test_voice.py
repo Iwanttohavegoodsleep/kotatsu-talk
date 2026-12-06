@@ -3,6 +3,7 @@ import json
 import httpx
 import pytest
 
+from tutor.config import load_settings
 from tutor.voice import VoiceError, VoicevoxClient
 
 
@@ -54,17 +55,52 @@ async def test_timeout():
     def h(req):
         raise httpx.ReadTimeout("slow")
 
-    with pytest.raises(VoiceError, match="took too long"):
+    with pytest.raises(VoiceError, match=r"took too long.*Try a shorter reply or restart VOICEVOX"):
         await client_with(h).speak("はい。", "slow")
 
 
 async def test_engine_error_status():
     h = lambda req: httpx.Response(500, json={"detail": "x"})
-    with pytest.raises(VoiceError, match="^Voice engine error: x$"):
+    with pytest.raises(VoiceError, match=r"^Voice engine error: x\. Restart VOICEVOX and try again\.$"):
+        await client_with(h).speak("はい。", "slow")
+
+
+async def test_engine_error_message_key():
+    h = lambda req: httpx.Response(500, json={"message": "y"})
+    with pytest.raises(VoiceError, match=r"^Voice engine error: y\. Restart VOICEVOX and try again\.$"):
         await client_with(h).speak("はい。", "slow")
 
 
 async def test_engine_error_status_non_json():
     h = lambda req: httpx.Response(500, content=b"<html>oops</html>")
-    with pytest.raises(VoiceError, match="^Voice engine error"):
+    with pytest.raises(VoiceError, match=r"^Voice engine error: 500\. Restart VOICEVOX and try again\.$"):
         await client_with(h).speak("はい。", "slow")
+
+
+async def test_unknown_speaker_422_message_body():
+    # The real engine (0.26.2) answers an unknown speaker ID with 422 and a "message" key.
+    h = lambda req: httpx.Response(422, json={"message": "指定されたスタイルが見つかりませんでした。"})
+    with pytest.raises(VoiceError, match=r"no voice with speaker ID 2\. Set TUTOR_VOICE"):
+        await client_with(h).speak("はい。", "slow")
+
+
+async def test_audio_query_200_non_json():
+    h = lambda req: httpx.Response(200, content=b"not json")
+    with pytest.raises(VoiceError, match="unexpected reply.*Restart VOICEVOX"):
+        await client_with(h).speak("はい。", "slow")
+
+
+async def test_error_body_json_list():
+    h = lambda req: httpx.Response(500, json=["oops"])
+    with pytest.raises(VoiceError, match="unexpected reply.*Restart VOICEVOX"):
+        await client_with(h).speak("はい。", "slow")
+
+
+def test_voice_timeout_from_env(monkeypatch):
+    monkeypatch.setenv("TUTOR_VOICE_TIMEOUT", "12.5")
+    assert load_settings().voice_timeout_s == 12.5
+
+
+def test_voice_timeout_default(monkeypatch):
+    monkeypatch.delenv("TUTOR_VOICE_TIMEOUT", raising=False)
+    assert load_settings().voice_timeout_s == 30

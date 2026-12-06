@@ -31,20 +31,46 @@ class VoicevoxClient:
         except httpx.ConnectError as e:
             raise VoiceError(f"Can't reach the voice engine at {self.base_url}. Start VOICEVOX (see README).") from e
         except httpx.TimeoutException as e:
-            raise VoiceError(f"The voice engine took too long to answer (over {self.timeout_s:.0f}s).") from e
+            raise VoiceError(
+                f"The voice engine took too long to answer (over {self.timeout_s:.0f}s). Try a shorter reply or restart VOICEVOX."
+            ) from e
 
         if r.status_code != 200:
-            try:
-                detail = r.json().get("detail") or r.status_code
-            except ValueError:
-                detail = r.status_code
-            raise VoiceError(f"Voice engine error: {detail}")
+            raise VoiceError(self._error_message(path, r))
         return r
+
+    def _error_message(self, path: str, r: httpx.Response) -> str:
+        try:
+            body = r.json()
+        except ValueError:
+            body = None
+        if isinstance(body, dict):
+            detail = body.get("detail") or body.get("message")
+            message = body.get("message")
+            if r.status_code == 422 and (
+                path == "/audio_query"
+                or (isinstance(message, str) and ("スタイル" in message or "speaker" in message))
+            ):
+                return (
+                    f"The voice engine has no voice with speaker ID {self.speaker}. "
+                    "Set TUTOR_VOICE to a valid ID (see README) or remove it to use the default."
+                )
+            if detail:
+                return f"Voice engine error: {detail}. Restart VOICEVOX and try again."
+        elif body is not None:
+            # JSON but not an object (list/string): unexpected body, never a bare 500.
+            return "The voice engine sent an unexpected reply. Restart VOICEVOX and try again."
+        return f"Voice engine error: {r.status_code}. Restart VOICEVOX and try again."
 
     async def audio_query(self, text: str, speed: Literal["slow", "normal"]) -> dict:
         # Kept separate from synthesis: the query carries per-mora timing, which lip sync will need later.
         r = await self._post("/audio_query", params={"text": text, "speaker": self.speaker})
-        query = r.json()
+        try:
+            query = r.json()
+        except ValueError:
+            query = None
+        if not isinstance(query, dict):
+            raise VoiceError("The voice engine sent an unexpected reply. Restart VOICEVOX and try again.")
         query["speedScale"] = SPEED_SCALE[speed]
         return query
 

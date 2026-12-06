@@ -19,6 +19,7 @@ class Settings:
     timeout_s: float
     voicevox_url: str
     voice_speaker: int
+    voice_timeout_s: float
 
 
 def load_settings() -> Settings:
@@ -28,4 +29,5 @@ def load_settings() -> Settings:
         timeout_s=float(os.environ.get("TUTOR_LLM_TIMEOUT", "60")),
         voicevox_url=os.environ.get("TUTOR_VOICEVOX_URL", "http://127.0.0.1:50021"),
         voice_speaker=int(os.environ.get("TUTOR_VOICE", str(DEFAULT_VOICE))),
+        voice_timeout_s=float(os.environ.get("TUTOR_VOICE_TIMEOUT", "30")),
     )

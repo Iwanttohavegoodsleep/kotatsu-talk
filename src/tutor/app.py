@@ -45,7 +45,7 @@ def get_voice() -> VoicevoxClient:
     global _voice
     if _voice is None:
         s = load_settings()
-        _voice = VoicevoxClient(s.voicevox_url, s.voice_speaker, s.timeout_s)
+        _voice = VoicevoxClient(s.voicevox_url, s.voice_speaker, s.voice_timeout_s)
     return _voice
 
 
