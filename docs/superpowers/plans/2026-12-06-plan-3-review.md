@@ -179,7 +179,7 @@
   - **Buttons:** `#again-btn` starts a fresh conversation with the same level and scenario. `#new-btn` shows setup. Skip goes straight to the end buttons.
   - **Leaving the review aborts the `/api/review` fetch (AbortController) and stops audio and any recording.** A late review answer is dropped (a review id compared like `isStale`).
   - **Errors:** the server's plain `detail`, or "Could not reach the server. Is it running?", in `#review-status`, with the end buttons.
-- [ ] **Step 3: Browser checks** in `experiments/browser_check.py`, with `/api/review` faked in the page (`page.route`):
+- [x] **Step 3: Browser checks** in `experiments/browser_check.py`, with `/api/review` faked in the page (`page.route`):
   - End with Japanese lines shows the review; End with only romaji goes to setup.
   - Try → `.fix-heard`, `.fix-better`, `.fix-why` shown, and the try was not sent to `/api/chat`.
   - Show me skips the try. Misheard has no `.review-talk-btn`. 0 fixes → "Nothing to fix this time.". Phrase ▶ plays.
@@ -193,4 +193,4 @@
   And **one real leave-early**: start a real review, press Try this scenario again after 1 s; the new opening line is spoken within 10 s, and the page aborted the review request.
 
   Run `uv run python experiments/browser_check.py`: all PASS, exit 0.
-- [ ] **Step 4: Wrap up.** Tick this plan's boxes. Update AGENTS.md "Current plan" only if a next plan exists. Full suite + browser check green; paste the browser check output into the PR. Commit `feat: review after the conversation`.
+- [x] **Step 4: Wrap up.** Tick this plan's boxes. Update AGENTS.md "Current plan" only if a next plan exists. Full suite + browser check green; paste the browser check output into the PR. Commit `feat: review after the conversation`.
