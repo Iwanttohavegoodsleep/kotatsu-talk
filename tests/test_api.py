@@ -1,9 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from tutor.app import app, get_llm
+from tutor.app import app, get_llm, get_voice
+from tutor.config import VOICE_CREDIT
 from tutor.llm import LLMError
 from tutor.prompts import OPENING_CUE
+from tutor.voice import VoiceError
 
 
 class FakeLLM:
@@ -17,8 +19,24 @@ class FakeLLM:
         return self.reply
 
 
+class FakeVoice:
+    def __init__(self, wav=b"RIFF...", error=None):
+        self.wav, self.error, self.calls = wav, error, []
+
+    async def speak(self, text, speed):
+        self.calls.append((text, speed))
+        if self.error:
+            raise self.error
+        return self.wav
+
+
 def make(fake):
     app.dependency_overrides[get_llm] = lambda: fake
+    return TestClient(app)
+
+
+def make_voice(fake):
+    app.dependency_overrides[get_voice] = lambda: fake
     return TestClient(app)
 
 
@@ -79,3 +97,29 @@ def test_chat_strips_romaji_asides_before_furigana():
     reply = r.json()["reply"]
     assert reply["text"] == "こんにちは。"
     assert "".join(s["text"] for s in reply["segments"]) == "こんにちは。"
+
+
+def test_speak_returns_wav():
+    fake = FakeVoice(wav=b"RIFF....WAVE")
+    r = make_voice(fake).post("/api/speak", json={"text": "こんにちは。", "speed": "slow"})
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("audio/wav")
+    assert r.content == b"RIFF....WAVE"
+    assert fake.calls == [("こんにちは。", "slow")]
+
+
+def test_speak_rejects_empty_and_bad_speed():
+    client = make_voice(FakeVoice())
+    assert client.post("/api/speak", json={"text": "   ", "speed": "slow"}).status_code == 422
+    assert client.post("/api/speak", json={"text": "こんにちは。", "speed": "fast"}).status_code == 422
+
+
+def test_speak_voice_error_is_503():
+    r = make_voice(FakeVoice(error=VoiceError("msg"))).post(
+        "/api/speak", json={"text": "こんにちは。", "speed": "normal"})
+    assert r.status_code == 503 and r.json() == {"detail": "msg"}
+
+
+def test_voice_credit():
+    r = make_voice(FakeVoice()).get("/api/voice")
+    assert r.status_code == 200 and r.json() == {"credit": VOICE_CREDIT}
