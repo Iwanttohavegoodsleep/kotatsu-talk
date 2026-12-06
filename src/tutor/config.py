@@ -3,8 +3,8 @@
 import os
 from dataclasses import dataclass
 
-# Chosen in Plan 1 Task 3: see docs/decisions/2026-12-model-choice.md
-DEFAULT_MODEL = "gemma3:4b"
+# Chosen in Plan 1b Task 10 from scored candidates: see docs/decisions/2026-12-model-choice.md
+DEFAULT_MODEL = "qwen3.5:9b"
 
 
 @dataclass(frozen=True)

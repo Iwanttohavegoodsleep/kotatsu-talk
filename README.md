@@ -16,7 +16,7 @@ nothing you say leaves your machine.
 ## Setup
 
 ```bash
-ollama pull gemma3:4b   # the default tutor model
+ollama pull qwen3.5:9b   # the default tutor model (6.6 GB)
 uv sync
 ```
 
@@ -40,7 +40,7 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | Variable | Default | Meaning |
 |---|---|---|
 | `TUTOR_OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama is listening |
-| `TUTOR_MODEL` | `gemma3:4b` | The tutor model (`ollama pull <name>` first) |
+| `TUTOR_MODEL` | `qwen3.5:9b` | The tutor model (`ollama pull <name>` first) |
 | `TUTOR_LLM_TIMEOUT` | `60` | Seconds to wait for a tutor reply |
 
 ## Credits
