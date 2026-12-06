@@ -43,3 +43,7 @@ class SpeakRequest(BaseModel):
 
 class VoiceResponse(BaseModel):
     credit: str
+
+
+class TranscribeResponse(BaseModel):
+    text: str

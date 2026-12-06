@@ -26,6 +26,8 @@ uv sync
 # is wiped on reboot), then run:
 #   ./run --host 127.0.0.1 --port 50021
 # Keep it running while you use the app.
+
+uv run japanese-tutor-models   # the speech-to-text model (~700 MB download, ~150 MB kept; once, into ~/.cache/japanese-tutor/)
 ```
 
 ## Run
@@ -53,10 +55,12 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_VOICEVOX_URL` | `http://127.0.0.1:50021` | Where the VOICEVOX engine is listening |
 | `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
 | `TUTOR_VOICE_TIMEOUT` | `30` | Seconds to wait for the voice engine |
+| `TUTOR_ASR_MODEL_DIR` | `~/.cache/japanese-tutor/sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01` | Where the speech-to-text model lives (filled by `uv run japanese-tutor-models`) |
 
 Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style has an `id`); use your `TUTOR_VOICEVOX_URL` instead of `http://127.0.0.1:50021` if you changed it. Check that character's terms and credit before switching.
 
 ## Credits
 
 - Voice: VOICEVOX:四国めたん (speaker 2, ノーマル; see `docs/decisions/2026-12-voice-choice.md` for the terms)
+- Speech-to-text: [ReazonSpeech k2 zipformer](https://huggingface.co/reazon-research/reazonspeech-k2-v2) (Apache-2.0), run locally with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the CPU
 - Avatar credits will be listed here (Plan 5).
