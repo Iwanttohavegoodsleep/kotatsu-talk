@@ -69,7 +69,7 @@ look natural, not be phonetically exact.
 - **No romaji, escaping rules, plain-English errors** as in AGENTS.md hard rules. Model
   output never reaches the page as HTML (the mood is one word from a fixed list).
 - VRM 0.x and 1.0 files both load (three-vrm handles both).
-- **License (spec §6):** the default avatar's own embedded VRM license must allow
+- **License (main spec §5):** the default avatar's own embedded VRM license must allow
   redistribution; credited in the README and in the app. Live2D stays out.
 - `"think": false` stays in `llm.py`.
 
@@ -78,13 +78,13 @@ look natural, not be phonetically exact.
 | | Approach | Trade-off |
 |---|---|---|
 | A | The tutor model returns the mood with its reply (JSON: text + mood) | No extra call, but changes the tuned and scored tutor prompt and reply format; risks the Japanese quality. |
-| **B ✅ chosen** | **A second, tiny call to the same model, in parallel with speech** | Tutor prompt untouched; no added wait (the face changes when the mood arrives, usually under ~0.5 s); costs a little GPU time per turn, measured. If it fails, she stays neutral. |
+| **B ✅ chosen** | **A second, tiny call to the same model, in parallel with speech** | Tutor prompt untouched; no added wait (the face changes when the mood arrives, the measured mood call takes ~0.75 s warm, see §6); costs a little GPU time per turn, measured. If it fails, she stays neutral. |
 | C | Keyword rules in code (いいですね → happy, ？ → surprised) | Free and instant, but reacts to words, not to how the conversation is going. |
 
 The developer picked **B** (2026-12-07).
 
 How the avatar is drawn (three.js + three-vrm, VRM files) and lip sync driven by
-VOICEVOX's per-syllable timing were already decided in the main spec (§5).
+VOICEVOX's per-syllable timing were already decided in the main spec (§7).
 
 ## 5. How it works
 
@@ -185,7 +185,7 @@ If the mood arrives after the audio ended or after a newer turn started, it is d
 
 ## 6. How we know it works
 
-**Already measured (2026-12-07, before this design was approved):** a mood-style call
+**Already measured (2026-12-07, before this design was approved; `experiments/results/2026-12-07-mood-call-timing.md`):** a mood-style call
 (81 prompt tokens, JSON schema) takes ~0.75 s warm, and it does **not** slow the next
 tutor reply: over 5 rounds of a 20-turn conversation, tutor replies took 0.65 s median
 normally and 0.55 s right after a mood call (re-reading the ~700-token conversation
@@ -210,7 +210,7 @@ neutral without a learner-facing error; tutor prompt unchanged.
 **Scored mood check (`experiments/mood_check.py`, needs Ollama, like `review_check.py`):**
 fixed short conversations, 3 reps, run against the real `/api/mood` steps:
 - **Learner mistakes, nothing to be angry about in the story** (several wrong particles
-  or conjugations, polite friendly scene): **angry ≤ 5%** of these replies. This is the
+  or conjugations, polite friendly scene): **angry ≤ 5%** of these replies (8 conversations × 3 reps = 24 replies: at most 1 angry). This is the
   gate for allowing angry; if it fails after tuning the mood prompt (up to 3 tries, as
   in Plan 3), stop and report to the developer.
 - **The character has a reason** (the learner insults the food, is very late, cancels
@@ -228,9 +228,13 @@ stale drop).
   mouth is closed.
 - A mood arrives and its expression weight rises; a late mood for an old turn is
   dropped.
-- **Swap check:** a second, different VRM (one VRM 0.x and one VRM 1.0 between the
-  two) loads through "Load .vrm…"; lip sync, moods and framing work on both, and the
-  choice is remembered after a reload.
+- **Any VRM the learner brings must work (developer, 2026-12-07: "don't focus too much
+  on the default, make sure it works with models given by the user").** Every avatar
+  check runs on **3 different test avatars**: a VRoid VRM 0.x girl, a VRM 1.0 model, and
+  one from another tool with different proportions and missing expressions (one of
+  them a typical heavy VTuber model). Each loads through "Load .vrm…"; lip sync, moods,
+  blinks and framing work on all three, and the choice is remembered after a reload.
+  The default is simply one of them that may be redistributed.
 - Failure cases: avatar file 404 / broken `.vrm` → plain message, chat still works;
   `/api/mood` error or slow → speech plays on time, face stays neutral; WebGL disabled
   → chat works.
@@ -256,8 +260,9 @@ stale drop).
 
 - Six moods: happy, surprised, sad, relaxed, angry, neutral (the standard VRM set).
 - Angry's gate: ≤ 5% angry on mistake-only conversations (§6).
-- Model-agnostic: head-bone framing, partial mouth-shape fallback, a swap check with a
-  second VRM (developer said "yeah ok", 2026-12-07).
+- Model-agnostic: head-bone framing, partial mouth-shape fallback, every avatar check
+  run on 3 different test VRMs (developer said "yeah ok", then "make sure it works with
+  models given by the user", 2026-12-07).
 - Avatar panel above the messages, head and shoulders; layout polish left to step 7.
 - Mouth timings travel as an `X-Mouth` header on the existing `/api/speak`, so its
   callers and tests stay as they are.
