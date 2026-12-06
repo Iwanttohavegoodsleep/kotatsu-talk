@@ -28,6 +28,33 @@ class ChatResponse(BaseModel):
     reply: TutorReply
 
 
+class ReviewMessage(Message):
+    spoken: bool = False
+
+
+class ReviewRequest(BaseModel):
+    level: Level
+    scenario: str = Field(default="", max_length=500)
+    messages: list[ReviewMessage] = Field(default_factory=list, max_length=400)
+
+
+class Fix(BaseModel):
+    kind: Literal["wrong", "awkward", "misheard"]
+    said: str
+    better: TutorReply
+    why: str
+
+
+class Phrase(BaseModel):
+    text: TutorReply
+    english: str
+
+
+class ReviewResponse(BaseModel):
+    fixes: list[Fix]
+    phrases: list[Phrase]
+
+
 class TranslateRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
 

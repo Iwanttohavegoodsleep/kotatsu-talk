@@ -1,0 +1,232 @@
+"""Tests for the review rules and prompt (Plan 3, Task 1)."""
+
+from tutor.furigana import to_segments
+from tutor.prompts import build_review_prompt
+from tutor.review import (
+    MAX_CHARS,
+    MAX_LINES,
+    REVIEW_SCHEMA,
+    Line,
+    apply_rules,
+    fix_limit,
+    format_transcript,
+    is_reviewable,
+    match_line,
+    select_lines,
+)
+from tutor.schemas import ReviewMessage
+
+
+def test_fix_limit_by_level():
+    assert fix_limit("N5") == 3
+    assert fix_limit("N4") == 3
+    assert fix_limit("N3") == 5
+    assert fix_limit("N2") == 5
+    assert fix_limit("N1") == 5
+
+
+def test_is_reviewable_japanese_lines():
+    assert is_reviewable("すしがすきです") is True
+    assert is_reviewable("Tシャツをください") is True
+
+
+def test_is_reviewable_rejects_romaji_and_english():
+    assert is_reviewable("sushi ga suki") is False
+    assert is_reviewable("I like すし") is False
+    assert is_reviewable("ｏｋです") is False
+    assert is_reviewable("OK") is False
+
+
+def test_format_transcript_cuts_long_lines():
+    out = format_transcript([Line("", "あ" * 400, True)])
+    assert "あ" * MAX_CHARS in out
+    assert "あ" * (MAX_CHARS + 1) not in out
+
+
+def test_format_transcript_numbers_lines_with_context():
+    out = format_transcript([Line("こんにちは。", "すしがすきです", False)])
+    assert "1. Tutor: こんにちは。" in out
+    assert "Learner: すしがすきです" in out
+
+
+def test_select_lines_returns_last_20_in_order_with_context():
+    messages = []
+    for i in range(25):
+        messages.append(ReviewMessage(role="assistant", content=f"てチューター{i}"))
+        messages.append(ReviewMessage(role="user", content=f"ライン{i}", spoken=(i % 2 == 0)))
+    lines = select_lines(messages)
+    assert len(lines) == MAX_LINES == 20
+    assert lines[0].text == "ライン5"
+    assert lines[-1].text == "ライン24"
+    assert lines[0].context == "てチューター5"
+    assert lines[-1].context == "てチューター24"
+    assert lines[0].spoken is False
+    assert lines[-1].spoken is True
+
+
+def test_select_lines_skips_romaji_and_english_lines():
+    messages = [
+        ReviewMessage(role="assistant", content="はい。"),
+        ReviewMessage(role="user", content="sushi ga suki"),
+        ReviewMessage(role="user", content="OK"),
+        ReviewMessage(role="user", content="すしがすきです", spoken=True),
+    ]
+    lines = select_lines(messages)
+    assert [l.text for l in lines] == ["すしがすきです"]
+    assert lines[0].spoken is True
+
+
+def test_match_line_ignores_spaces_and_punctuation():
+    line = Line("", "ラーメンを ください。", True)
+    assert match_line("ラーメンをください", [line]) is line
+    assert match_line("みずをください", [line]) is None
+
+
+L1 = Line("いらっしゃいませ。", "ラーメンを一つください です", True)
+L2 = Line("そうですか。", "わたしはみずがほしいです", False)
+LINES = [L1, L2]
+
+
+def _fix(kind, said, better, why="That is more natural."):
+    return {"kind": kind, "said": said, "better": better, "why": why}
+
+
+def _raw(fixes, phrases=None):
+    return {"fixes": fixes, "phrases": phrases or []}
+
+
+def test_apply_rules_keeps_valid_fix():
+    raw = _raw([_fix("wrong", "ラーメンを一つください です", "ラーメンを一つください")])
+    resp = apply_rules(raw, LINES, "N5")
+    assert len(resp.fixes) == 1
+    f = resp.fixes[0]
+    assert f.kind == "wrong"
+    assert f.said == L1.text
+    assert f.better.text == "ラーメンを一つください"
+    assert f.better.segments == to_segments("ラーメンを一つください")
+
+
+def test_apply_rules_drops_invented_said():
+    raw = _raw([_fix("wrong", "きつねうどんください", "ラーメンをください")])
+    assert apply_rules(raw, LINES, "N5").fixes == []
+
+
+def test_apply_rules_drops_better_equal_to_said():
+    raw = _raw([_fix("wrong", "ラーメンを一つください です", "ラーメンを一つくださいです")])
+    assert apply_rules(raw, LINES, "N5").fixes == []
+
+
+def test_apply_rules_misheard_only_on_spoken_lines():
+    typed = _raw([_fix("misheard", L2.text, "わたしはみずがほしいですか")])
+    assert apply_rules(typed, LINES, "N5").fixes == []
+    spoken = _raw([_fix("misheard", L1.text, "ラーメンを一つください")])
+    resp = apply_rules(spoken, LINES, "N5")
+    assert len(resp.fixes) == 1
+    assert resp.fixes[0].kind == "misheard"
+
+
+def test_apply_rules_keeps_only_first_fix_per_line():
+    raw = _raw([
+        _fix("wrong", L1.text, "ラーメンを一つください"),
+        _fix("awkward", "ラーメンを 一つください。", "ラーメンを一杯ください"),
+    ])
+    resp = apply_rules(raw, LINES, "N5")
+    assert len(resp.fixes) == 1
+    assert resp.fixes[0].better.text == "ラーメンを一つください"
+
+
+def _five_lines():
+    return [Line(f"t{i}", f"ライン{i}です", True) for i in range(5)]
+
+
+def _five_fixes(lines):
+    return [_fix("wrong", l.text, l.text.replace("です", "だ")) for l in lines]
+
+
+def test_apply_rules_respects_fix_limit():
+    lines = _five_lines()
+    assert len(apply_rules(_raw(_five_fixes(lines)), lines, "N5").fixes) == 3
+    assert len(apply_rules(_raw(_five_fixes(lines)), lines, "N3").fixes) == 5
+
+
+def test_apply_rules_drops_romaji_empty_better_and_empty_why():
+    romaji = _raw([_fix("wrong", L1.text, "please ramen をください")])
+    assert apply_rules(romaji, LINES, "N5").fixes == []
+    empty_better = _raw([_fix("wrong", L1.text, "   ")])
+    assert apply_rules(empty_better, LINES, "N5").fixes == []
+    empty_why = _raw([_fix("wrong", L1.text, "ラーメンを一つください", "  ")])
+    assert apply_rules(empty_why, LINES, "N5").fixes == []
+
+
+def test_apply_rules_phrases_limit_and_checks():
+    phrases = [
+        {"text": "いらっしゃいませ", "english": "Welcome"},
+        {"text": "ごちゅうもんは？", "english": "What will you have?"},
+        {"text": "おかいけいおねがいします", "english": "The bill, please"},
+        {"text": "おいしいですね", "english": "It is delicious"},
+    ]
+    resp = apply_rules(_raw([], phrases), LINES, "N5")
+    assert [p.text.text for p in resp.phrases] == [
+        "いらっしゃいませ", "ごちゅうもんは？", "おかいけいおねがいします",
+    ]
+    bad = _raw([], [
+        {"text": "sushi をください", "english": "Sushi please"},
+        {"text": " thanks ", "english": ""},
+        {"text": " " , "english": "empty"},
+    ])
+    assert apply_rules(bad, LINES, "N5").phrases == []
+
+
+def test_review_schema_shape():
+    props = REVIEW_SCHEMA["properties"]
+    assert set(props) == {"fixes", "phrases"}
+    fix_props = props["fixes"]["items"]["properties"]
+    assert set(fix_props) == {"kind", "said", "better", "why"}
+    assert fix_props["kind"]["enum"] == ["wrong", "awkward", "misheard"]
+    assert set(props["phrases"]["items"]["properties"]) == {"text", "english"}
+
+
+def test_build_review_prompt_contents():
+    p = build_review_prompt("N5", "ramen shop", 3)
+    for needle in ["3", "N5", "ramen shop", "misheard", "awkward", "wrong"]:
+        assert needle in p
+
+
+def test_build_review_prompt_free_conversation():
+    p = build_review_prompt("N5", "", 3)
+    assert "free conversation" in p.lower()
+
+
+def test_apply_rules_survives_odd_model_output():
+    # Structured output should prevent these, but a null list or a non-object item must not crash.
+    lines = [Line("", "ラーメンを一つください です", True)]
+    assert apply_rules({"fixes": None, "phrases": None}, lines, "N5").fixes == []
+    assert apply_rules({}, lines, "N5").phrases == []
+    out = apply_rules({"fixes": ["oops", 3, None], "phrases": ["x"]}, lines, "N5")
+    assert out.fixes == [] and out.phrases == []
+
+
+def test_build_review_prompt_bans_romaji_in_reasons():
+    p = build_review_prompt("N5", "", 3)
+    assert "kana" in p and "romaji" in p.split('"why"')[1]
+
+
+def test_fix_on_a_long_line_matches_the_cut_text_the_model_saw():
+    long_line = "きのうはともだちといっしょにえきのちかくのレストランでばんごはんをたべました" * 5
+    lines = [Line("", long_line, True)]
+    shown = long_line[:MAX_CHARS]  # what format_transcript shows the model
+    out = apply_rules(_raw([_fix("awkward", shown, "きのう、ともだちとばんごはんをたべました。")]), lines, "N5")
+    assert len(out.fixes) == 1 and out.fixes[0].said == long_line
+
+
+def test_capitals_allowed_in_better_and_phrases_like_in_learner_lines():
+    lines = [Line("", "ATMはどこありますか", False)]
+    out = apply_rules(_raw([_fix("wrong", "ATMはどこありますか", "ATMはどこにありますか")],
+                           [{"text": "Tシャツをください", "english": "A T-shirt, please"}]), lines, "N5")
+    assert len(out.fixes) == 1 and len(out.phrases) == 1
+    # lowercase Latin (romaji) in better is still dropped
+    assert apply_rules(_raw([_fix("wrong", "ATMはどこありますか", "ATM wa doko ni arimasu ka")]), lines, "N5").fixes == []
+
+
+def test_review_prompt_sentences_end_properly():
+    assert "level N5. When it names" in build_review_prompt("N5", "", 3)
