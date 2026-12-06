@@ -3,10 +3,12 @@
 from pathlib import Path
 
 import uvicorn
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
+from tutor.asr import MAX_SECONDS, SAMPLE_RATE, TOO_LONG_MSG, AudioError, ReazonRecognizer, SpeechModelMissing, pad, read_wav
 from tutor.cleanup import strip_romaji_asides
 from tutor.config import VOICE_CREDIT, load_settings
 from tutor.furigana import to_segments
@@ -16,6 +18,7 @@ from tutor.schemas import (
     ChatRequest,
     ChatResponse,
     SpeakRequest,
+    TranscribeResponse,
     TranslateRequest,
     TranslateResponse,
     TutorReply,
@@ -29,6 +32,7 @@ app = FastAPI(title="Japanese Tutor")
 
 _client: OllamaClient | None = None
 _voice: VoicevoxClient | None = None
+_recognizer: ReazonRecognizer | None = None
 
 
 def get_llm() -> OllamaClient:
@@ -49,6 +53,15 @@ def get_voice() -> VoicevoxClient:
     return _voice
 
 
+def get_recognizer() -> ReazonRecognizer:
+    # Loaded once, lazily; tests replace this with a fake via dependency_overrides.
+    global _recognizer
+    if _recognizer is None:
+        s = load_settings()
+        _recognizer = ReazonRecognizer(s.asr_model_dir)
+    return _recognizer
+
+
 @app.exception_handler(LLMError)
 async def llm_error_handler(_req, exc: LLMError) -> JSONResponse:
     # str(LLMError) is already a plain English message saying what to do.
@@ -58,6 +71,18 @@ async def llm_error_handler(_req, exc: LLMError) -> JSONResponse:
 @app.exception_handler(VoiceError)
 async def voice_error_handler(_req, exc: VoiceError) -> JSONResponse:
     # str(VoiceError) is already a plain English message saying what to do.
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+@app.exception_handler(AudioError)
+async def audio_error_handler(_req, exc: AudioError) -> JSONResponse:
+    # str(AudioError) is already a plain English message saying what to do.
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(SpeechModelMissing)
+async def speech_model_missing_handler(_req, exc: SpeechModelMissing) -> JSONResponse:
+    # str(SpeechModelMissing) is already a plain English message saying what to do.
     return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 
@@ -92,6 +117,18 @@ async def speak(req: SpeakRequest, voice: VoicevoxClient = Depends(get_voice)) -
 @app.get("/api/voice", response_model=VoiceResponse)
 def voice_credit() -> VoiceResponse:
     return VoiceResponse(credit=VOICE_CREDIT)
+
+
+@app.post("/api/transcribe", response_model=TranscribeResponse)
+async def transcribe(request: Request, rec: ReazonRecognizer = Depends(get_recognizer)) -> TranscribeResponse:
+    body = await request.body()
+    # Reject oversized uploads before parsing: 30 s of 16 kHz 16-bit mono plus the WAV header.
+    if len(body) > MAX_SECONDS * SAMPLE_RATE * 2 + 1024:
+        raise AudioError(TOO_LONG_MSG)
+    audio = pad(read_wav(body))
+    # Recognition blocks the event loop, so it runs in a worker thread; the LLM keeps the GPU, ASR stays on the CPU.
+    text = await run_in_threadpool(rec.transcribe, audio)
+    return TranscribeResponse(text=text.strip())
 
 
 # Mounted last so it doesn't shadow the /api routes.

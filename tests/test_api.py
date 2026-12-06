@@ -1,7 +1,11 @@
+import io
+import wave
+
 import pytest
 from fastapi.testclient import TestClient
 
-from tutor.app import app, get_llm, get_voice
+from tutor.app import app, get_llm, get_recognizer, get_voice
+from tutor.asr import SpeechModelMissing
 from tutor.config import VOICE_CREDIT
 from tutor.llm import LLMError
 from tutor.prompts import OPENING_CUE
@@ -38,6 +42,34 @@ def make(fake):
 def make_voice(fake):
     app.dependency_overrides[get_voice] = lambda: fake
     return TestClient(app)
+
+
+class FakeRecognizer:
+    def __init__(self, text="雨が降っています"):
+        self.text, self.lengths = text, []
+
+    def transcribe(self, audio):
+        self.lengths.append(len(audio))
+        return self.text
+
+
+def make_recognizer(fake):
+    app.dependency_overrides[get_recognizer] = lambda: fake
+    return TestClient(app)
+
+
+def wav_bytes(seconds):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x00" * int(seconds * 16000))
+    return buf.getvalue()
+
+
+def post_wav(client, data):
+    return client.post("/api/transcribe", content=data, headers={"Content-Type": "audio/wav"})
 
 
 @pytest.fixture(autouse=True)
@@ -123,3 +155,39 @@ def test_speak_voice_error_is_503():
 def test_voice_credit():
     r = make_voice(FakeVoice()).get("/api/voice")
     assert r.status_code == 200 and r.json() == {"credit": VOICE_CREDIT}
+
+
+def test_transcribe_returns_text():
+    fake = FakeRecognizer()
+    r = post_wav(make_recognizer(fake), wav_bytes(1.0))
+    assert r.status_code == 200
+    assert r.json() == {"text": "雨が降っています"}
+    assert fake.lengths == [16000 + 9600]  # padding applied before transcribe
+
+
+def test_transcribe_strips_and_allows_empty():
+    r = post_wav(make_recognizer(FakeRecognizer("  ")), wav_bytes(0.5))
+    assert r.status_code == 200
+    assert r.json() == {"text": ""}
+
+
+def test_transcribe_bad_audio_is_422():
+    r = post_wav(make_recognizer(FakeRecognizer()), b"not a wav")
+    assert r.status_code == 422
+    assert r.json()["detail"] == "The recording isn't in the expected format (16 kHz mono WAV)."
+
+
+def test_transcribe_too_long_is_422():
+    r = post_wav(make_recognizer(FakeRecognizer()), wav_bytes(31))
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Recording too long (over 30 s). Keep each turn shorter."
+
+
+def test_transcribe_model_missing_is_503():
+    def raise_missing():
+        raise SpeechModelMissing("The speech model isn't downloaded yet. Run: uv run japanese-tutor-models")
+
+    app.dependency_overrides[get_recognizer] = raise_missing
+    r = post_wav(TestClient(app), wav_bytes(0.5))
+    assert r.status_code == 503
+    assert r.json()["detail"] == "The speech model isn't downloaded yet. Run: uv run japanese-tutor-models"

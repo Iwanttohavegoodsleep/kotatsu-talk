@@ -2,6 +2,9 @@
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
+
+from tutor.asr import MODEL_FOLDER
 
 # Chosen in Plan 1b Task 10 from scored candidates: see docs/decisions/2026-12-model-choice.md
 DEFAULT_MODEL = "qwen3.5:9b"
@@ -20,6 +23,7 @@ class Settings:
     voicevox_url: str
     voice_speaker: int
     voice_timeout_s: float
+    asr_model_dir: Path
 
 
 def load_settings() -> Settings:
@@ -30,4 +34,10 @@ def load_settings() -> Settings:
         voicevox_url=os.environ.get("TUTOR_VOICEVOX_URL", "http://127.0.0.1:50021"),
         voice_speaker=int(os.environ.get("TUTOR_VOICE", str(DEFAULT_VOICE))),
         voice_timeout_s=float(os.environ.get("TUTOR_VOICE_TIMEOUT", "30")),
+        asr_model_dir=Path(
+            os.environ.get(
+                "TUTOR_ASR_MODEL_DIR",
+                str(Path.home() / ".cache" / "japanese-tutor" / MODEL_FOLDER),
+            )
+        ),
     )

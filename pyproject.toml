@@ -11,13 +11,16 @@ dependencies = [
     "fastapi>=0.165.2",
     "fugashi>=1.5.2",
     "httpx>=0.29.0",
+    "numpy>=2.5.5",
     "pydantic>=2.14.4",
+    "sherpa-onnx>=2.0.3",
     "unidic-lite>=1.0.8",
     "uvicorn[standard]>=0.55.0",
 ]
 
 [project.scripts]
 japanese-tutor = "tutor.app:main"
+japanese-tutor-models = "tutor.models:main"
 
 [build-system]
 requires = ["uv_build>=0.11.26,<0.12.0"]
