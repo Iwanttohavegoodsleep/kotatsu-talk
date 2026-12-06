@@ -136,8 +136,9 @@ async function speakReply(text, conversationId) {
       body: JSON.stringify({ text, speed: speedSelect.value }),
     });
     if (!res.ok) {
-      if (isStale(state, conversationId)) return;
-      addError(await errorDetail(res));
+      const detail = await errorDetail(res);
+      if (isStale(state, conversationId)) return; // old conversation: drop silently
+      addError(detail);
       return;
     }
     blob = await res.blob();

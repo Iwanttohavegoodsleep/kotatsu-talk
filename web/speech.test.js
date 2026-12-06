@@ -58,6 +58,18 @@ test("speakableText keeps katakana names in a Japanese sentence", () => {
   );
 });
 
+test("speakableText keeps a decimal number with the part before the dot", () => {
+  assert.equal(speakableText("3.5キロです。"), "3.5キロです。");
+});
+
+test("speakableText keeps a decimal number inside a sentence", () => {
+  assert.equal(speakableText("今日は 1.5 時間 勉強しました。"), "今日は 1.5 時間 勉強しました。");
+});
+
+test("speakableText still splits at a dot followed by a space", () => {
+  assert.equal(speakableText("それは3. 次は4です。"), "それは3. 次は4です。");
+});
+
 test("playbackErrorMessage: AbortError is silent (playback interrupted on purpose)", () => {
   assert.equal(playbackErrorMessage({ name: "AbortError" }), null);
 });
