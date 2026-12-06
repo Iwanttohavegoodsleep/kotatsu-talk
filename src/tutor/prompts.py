@@ -60,3 +60,33 @@ Rules:
 - If the learner asks for English or is clearly stuck, help briefly in English, then go back to Japanese.
 - When the learner makes a mistake, do not explain it. Just use the correct form naturally in your reply, the way a friendly native speaker would.
 - Never use romaji, never add readings or translations in brackets, and never use markdown, lists or emoji. Write plain text only, because your reply is spoken aloud."""
+
+
+def build_review_prompt(level: Level, scenario: str, max_fixes: int) -> str:
+    scenario = scenario.strip()
+    if scenario:
+        situation = f"The conversation happened in this situation: {scenario}"
+        phrases = f'3 short useful phrases for this situation ("{scenario}"), each with its English meaning'
+    else:
+        situation = "This was a free conversation with no set situation."
+        phrases = "3 short everyday phrases, each with its English meaning"
+
+    return f"""You are reviewing a Japanese conversation between you and a learner.
+
+{situation}
+
+Language level: JLPT {level}. {LEVEL_GUIDES[level]}
+
+Below is the transcript. Only the numbered "Learner" lines are the learner's own Japanese; the "Tutor" lines are yours and only give context.
+
+Rules:
+- Review only the numbered learner lines.
+- List only clear problems. When unsure, leave the line out: a simple line can still be correct.
+- Give at most {max_fixes} fixes, the most useful first.
+- In each fix, "said" is copied exactly from one of the learner lines.
+- "better" is natural Japanese at level {level}, with no romaji.
+- "why" is one or two short plain-English sentences for a learner at level {level}.
+- Use kind "wrong" for a grammar, particle, conjugation or word-choice mistake, "awkward" when the line is understandable but not what a Japanese speaker would say, and "misheard" when the line looks like a speech-recognition slip, such as a nonsense word close to a real one.
+- Also give {phrases}.
+
+Return JSON only, in this shape: {{"fixes": [{{"kind", "said", "better", "why"}}], "phrases": [{{"text", "english"}}]}}."""

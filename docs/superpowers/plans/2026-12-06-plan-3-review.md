@@ -57,7 +57,7 @@
   - `review.apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse`.
   - `prompts.build_review_prompt(level: Level, scenario: str, max_fixes: int) -> str`.
 
-- [ ] **Step 1: Tests first in `tests/test_review.py`:**
+- [x] **Step 1: Tests first in `tests/test_review.py`:**
   - `fix_limit("N5") == 3`, `fix_limit("N4") == 3`, `fix_limit("N3") == 5`, `fix_limit("N1") == 5`.
   - `is_reviewable("すしがすきです") is True`; `is_reviewable("Tシャツをください") is True`; `is_reviewable("sushi ga suki")`, `is_reviewable("I like すし")`, `is_reviewable("ｏｋです")` and `is_reviewable("OK")` are all `False`.
   - `format_transcript` cuts a 400-character line to 150 characters.
@@ -75,7 +75,7 @@
   - `build_review_prompt("N5", "ramen shop", 3)` contains `"3"`, `"N5"`, `"ramen shop"` and the words `"misheard"`, `"awkward"`, `"wrong"`; with `scenario=""` it says free conversation.
 
   Run: `uv run pytest tests/test_review.py -v`. Expected: FAIL (module missing).
-- [ ] **Step 2: Implement** the schemas, `review.py` and `build_review_prompt`. The prompt (English instructions) must say:
+- [x] **Step 2: Implement** the schemas, `review.py` and `build_review_prompt`. The prompt (English instructions) must say:
   - review only the numbered learner lines;
   - list **only clear problems**, and leave a line out when unsure (a simple line can be correct);
   - at most `max_fixes`, most useful first;
@@ -86,7 +86,7 @@
   - 3 short useful phrases for the scenario (everyday phrases if free conversation), each with English.
 
   Run: `uv run pytest tests/test_review.py -v`. Expected: PASS.
-- [ ] **Step 3: Verify and commit.** `uv run pytest -v && node --test web/*.test.js` green. Commit `feat: review rules and prompt`.
+- [x] **Step 3: Verify and commit.** `uv run pytest -v && node --test web/*.test.js` green. Commit `feat: review rules and prompt`.
 
 ### Task 2: `POST /api/review` with a structured Ollama call
 
