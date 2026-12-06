@@ -184,6 +184,20 @@ SAMPLE_SPEECH = """() => { window.__sample = (async () => {
   return { maxMouth, maxHappy, after: mouth(window.__avatar.weights() || {}), keys: [...keys] };
 })(); }"""
 
+# Samples the avatar's body for ms: per bone axis its range and mean frame-to-frame change.
+POSE_SAMPLE = """async (ms) => {
+  const rows = []; const t0 = performance.now();
+  while (performance.now() - t0 < ms) { rows.push(window.__avatar.pose()); await new Promise(r => setTimeout(r, 33)); }
+  const out = {};
+  for (const bone of ['head', 'spine', 'chest']) for (const i of [0, 1, 2]) {
+    const xs = rows.map(r => r[bone] ? r[bone][i] : 0);
+    const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const moves = xs.slice(1).reduce((a, x, j) => a + Math.abs(x - xs[j]), 0) / Math.max(1, xs.length - 1);
+    out[bone + 'xyz'[i]] = { range: Math.max(...xs) - Math.min(...xs), mean, moves };
+  }
+  return out;
+}"""
+
 MOUTH_NOW = "(() => { const w = window.__avatar.weights() || {}; return ['aa','ih','ou','ee','oh'].reduce((s, k) => s + (w[k] || 0), 0); })()"
 
 # Share of canvas pixels that differ from its background (the most common colour), decoded by the browser.
@@ -326,9 +340,21 @@ with sync_playwright() as p:
               head and 0 < head["y"] < 1 and abs(head["x"]) < 1, f"head at {head}")
         share = drawn_share()
         check(f"[{name}] the canvas draws the avatar on the chat screen", share > 0.05, f"{share:.0%} of pixels drawn")
+        audio_idle()
+        idle = page.evaluate(POSE_SAMPLE, 4000)
+        check(f"[{name}] body moves while idle (head and spine, range > 0.02 rad over 4 s)",
+              idle["headx"]["range"] + idle["heady"]["range"] > 0.02 and idle["spinez"]["range"] > 0.02,
+              f"head {idle['headx']['range']:.3f}/{idle['heady']['range']:.3f}, spine {idle['spinez']['range']:.3f}")
         biggest = page.evaluate("window.__maxTexture")
         check(f"[{name}] largest uploaded texture at most 1024 px", 0 < biggest <= 1024, f"{biggest} px")
-        res = speak_typed("すしがすきです。")
+        wait_ready(); audio_idle()
+        page.evaluate(SAMPLE_SPEECH)
+        page.fill("#message-input", "すしがすきです。にほんのたべものはおいしいですね。"); page.keyboard.press("Enter")
+        wait_speaking()
+        talk = page.evaluate(POSE_SAMPLE, 1500)
+        check(f"[{name}] her head moves more while she speaks (nods)", talk["headx"]["moves"] > 1.5 * idle["headx"]["moves"],
+              f"speaking {talk['headx']['moves']:.4f} vs idle {idle['headx']['moves']:.4f} rad/frame")
+        res = page.evaluate("window.__sample")
         if res is None:
             check(f"[{name}] reply spoken", False, "no audio within 60 s")
             continue
@@ -346,6 +372,14 @@ with sync_playwright() as p:
               f"{len(res['keys'])} written of {len(exprs)}")
     page.unroute("**/api/mood")
     page.evaluate("u => window.__avatar.load(u)", "/avatars/default.vrm")
+
+    # Holding Talk: she leans in and tilts her head (listening)
+    wait_ready(); audio_idle(); page.wait_for_timeout(1500)
+    before = page.evaluate(POSE_SAMPLE, 1500)
+    page.evaluate("window.__clip = null"); page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(600)
+    held = page.evaluate(POSE_SAMPLE, 1000); page.mouse.up(); page.wait_for_timeout(2500)
+    check("holding Talk: she leans in (spine forward)", held["spinex"]["mean"] > before["spinex"]["mean"] + 0.03,
+          f"spine x {before['spinex']['mean']:.3f} → {held['spinex']['mean']:.3f}")
 
     # Talking over her closes the mouth within 300 ms (Review Focus 1)
     wait_ready(); audio_idle(); page.fill("#message-input", "きょうはなにをしますか。"); page.keyboard.press("Enter")

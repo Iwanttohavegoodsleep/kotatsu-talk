@@ -238,3 +238,20 @@
   - Full suite + browser check green; paste the output into the PR.
   - Commit `feat: load your own .vrm avatar; credits`.
 - [ ] **Step 5: Developer feel test:** have a conversation and watch her talk and react; try loading your own `.vrm`.
+
+### Task 6: Body motion (developer, 2026-12-07: "A now, B later", lively; design §7 "Body motion")
+
+**Files:**
+- Create: `web/motion.js`, `web/motion.test.js`
+- Modify: `web/avatar.js` (apply the pose each frame; `setListening(on)`), `web/app.js` (listening while Hold to talk), `experiments/browser_check.py`
+
+**Interfaces:**
+- `motion.js` (pure, no DOM): `bodyPose(t, { speaking, mouth, mood, moodWeight, listening }) -> { [bone]: [x, y, z] }` in radians, VRM 1.0 directions (+x on head/spine = forward/down). Bones: `hips spine chest neck head leftShoulder rightShoulder leftUpperArm rightUpperArm leftLowerArm rightLowerArm`. Every angle stays within ±1.4 (upper arms include their ±1.2 "arms down" base).
+- `avatar.js`: `setListening(on)`; each frame eases every bone the model has toward `bodyPose(...)`, mirroring x and z for VRM 0.x; `pose()` (current head/spine/chest rotations, for the browser check).
+
+- [x] **Step 1: Tests first** (`web/motion.test.js`): bounded and finite over a 60 s sweep in every state; deterministic; idle head and spine really move (range > 0.02 rad over 10 s); speaking moves the head more than idle; listening leans the spine forward on average; sad lowers the head, surprised leans back on average; a glance happens within any 15 s. Run → FAIL.
+- [x] **Step 2: Implement `motion.js`.** → PASS.
+- [x] **Step 3: Page.** `avatar.js` applies the pose (replaces the static arms and the chest-only breathing); `app.js` calls `setListening` while Hold to talk records.
+- [x] **Step 4: Browser checks:** on each of the 3 test avatars the head and spine move while idle; while speaking the head moves more; holding Talk leans her in; the timing gate still passes. Screenshots of a VRM 1.0 and a VRM 0.x model checked by hand (nod direction).
+- [x] **Step 5: Verify and commit** `feat: avatar body motion (breathing, sway, nods, mood poses, listening)`.
+- [x] **Step 6: Developer feel test:** does she look alive, not like a picture? Lively enough, not too much?

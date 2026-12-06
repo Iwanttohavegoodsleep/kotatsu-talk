@@ -1,15 +1,19 @@
 // The avatar: draws a VRM model on a canvas with three.js + three-vrm.
-// Her mouth follows player.mouth while the audio plays, she blinks and breathes,
-// looks at the camera, and shows the mood set by setMood (eased in and out).
+// Her mouth follows player.mouth while the audio plays, she blinks, moves her body
+// (motion.js: breathing, sway, glances, nods while speaking, mood poses, leaning in
+// while listening), looks at the camera, and shows the mood set by setMood.
 // createAvatar throws if WebGL can't start; load() rejects if the model can't load.
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { vowelAt, mouthTargets, ease, moodTargets, blinkScale } from "./mouth.js";
+import { bodyPose, BONES } from "./motion.js";
 
 const MAX_TEXTURE = 1024; // longer side, px: saves GPU memory for the tutor model
 const MOOD_TAU_MS = 250;
+const POSE_TAU_MS = 180; // body pose easing: smooths jumps when speaking, mood or listening change
+const MOUTH_SHAPES = ["aa", "ih", "ou", "ee", "oh"];
 const MOOD_HOLD_MS = 1000; // after the speech ends, the mood fades back to neutral after this
 const BLINK_MS = 150;
 
@@ -39,7 +43,11 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   let vrm = null;
   let available = new Set();
   let headBone = null;
-  let chest = null;
+  let bones = {}; // BONES name → normalized bone node, for the bones this model has
+  let mirror = 1; // -1 for VRM 0.x: rotateVRM0 turns it 180°, which mirrors x and z
+  let listening = false;
+  let poseMood = "neutral"; // the mood whose pose is showing (kept while it fades out)
+  let poseMoodLevel = 0; // 0..1, eased
   const weights = {};
   let mood = "neutral";
   let spokeSinceMood = false;
@@ -81,8 +89,16 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     for (const k of Object.keys(weights)) delete weights[k];
     mood = "neutral";
     headBone = vrm.humanoid.getNormalizedBoneNode("head");
-    chest = vrm.humanoid.getNormalizedBoneNode("chest") || vrm.humanoid.getNormalizedBoneNode("spine");
-    relaxArms();
+    mirror = vrm.meta && vrm.meta.metaVersion === "0" ? -1 : 1;
+    bones = {};
+    for (const name of BONES) {
+      const node = vrm.humanoid.getNormalizedBoneNode(name);
+      if (node) bones[name] = node;
+    }
+    poseMood = "neutral";
+    poseMoodLevel = 0;
+    applyPose(performance.now() / 1000, 0); // straight into the pose: no T-pose on the first frame
+    vrm.update(0);
     frameHead();
     if (vrm.lookAt) vrm.lookAt.target = camera;
     return new Set(available);
@@ -100,15 +116,30 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     camera.updateMatrixWorld(true);
   }
 
-  // Models load in a T-pose; lower the upper arms so she stands naturally.
-  function relaxArms() {
-    const left = vrm.humanoid.getNormalizedBoneNode("leftUpperArm");
-    const right = vrm.humanoid.getNormalizedBoneNode("rightUpperArm");
-    // rotateVRM0 turns a VRM 0.x model 180°, which mirrors the arms' z rotation.
-    const side = vrm.meta && vrm.meta.metaVersion === "0" ? -1 : 1;
-    if (left) left.rotation.z = -1.2 * side;
-    if (right) right.rotation.z = 1.2 * side;
-    vrm.update(0);
+  // Moves every bone the model has toward bodyPose (dtMs 0 = jump there at once).
+  function applyPose(seconds, dtMs, speaking = false) {
+    const mouth = MOUTH_SHAPES.reduce((sum, k) => sum + (weights[k] ?? 0), 0);
+    const pose = bodyPose(seconds, { speaking, mouth, mood: poseMood, moodWeight: poseMoodLevel, listening });
+    for (const [name, node] of Object.entries(bones)) {
+      const [x, y, z] = pose[name];
+      const r = node.rotation;
+      if (dtMs === 0) r.set(x * mirror, y, z * mirror);
+      else r.set(ease(r.x, x * mirror, dtMs, POSE_TAU_MS), ease(r.y, y, dtMs, POSE_TAU_MS), ease(r.z, z * mirror, dtMs, POSE_TAU_MS));
+    }
+  }
+
+  // Current rotations of a few bones, in the model's own directions. For the checks.
+  function pose() {
+    const out = {};
+    for (const name of ["head", "spine", "chest"]) {
+      const node = bones[name];
+      if (node) out[name] = [node.rotation.x * mirror, node.rotation.y, node.rotation.z * mirror];
+    }
+    return out;
+  }
+
+  function setListening(on) {
+    listening = on;
   }
 
   // Where the head is on the canvas, in clip space (-1..1; y > 0 is the upper half). For the checks.
@@ -162,7 +193,10 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
         setValue("blink", shape * blinkScale(weights.happy ?? 0));
       }
     }
-    if (chest) chest.rotation.x = Math.sin(now / 1000 * 1.5) * 0.02; // slow breathing
+    // The body pose follows the mood shown on the face, and fades with it.
+    if (mood !== "neutral") poseMood = mood;
+    poseMoodLevel = ease(poseMoodLevel, mood === "neutral" ? 0 : 1, dtMs, MOOD_TAU_MS);
+    applyPose(now / 1000, dtMs, speaking);
     vrm.update(dtMs / 1000);
     renderer.render(scene, camera);
   }
@@ -204,6 +238,8 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     setMood,
     setActive,
     weights: () => ({ ...weights }),
+    pose,
+    setListening,
     expressions: () => [...available],
     headPosition,
     dispose,

@@ -270,6 +270,7 @@ window.__avatar = {
   expressions: () => (avatar ? avatar.expressions() : null),
   load: async (source) => (avatar ? [...(await avatar.load(source))] : null),
   headPosition: () => (avatar ? avatar.headPosition() : null),
+  pose: () => (avatar ? avatar.pose() : null),
   ready: () => avatar !== null,
 };
 
@@ -348,6 +349,7 @@ async function startTalk() {
   pressedAt = performance.now();
   player.stop(); // talking over the tutor stops its voice (and keeps it out of the mic)
   turnFinished = true; // and ends her turn: a late mood for it is dropped
+  avatar?.setListening(true); // she leans in while the learner talks
   talkBtn.textContent = "Recording… release to send";
   talkBtn.classList.add("recording");
   starting = recorder.start();
@@ -355,6 +357,7 @@ async function startTalk() {
     await starting;
   } catch {
     recording = false;
+    avatar?.setListening(false);
     talkBtn.textContent = "Hold to talk";
     talkBtn.classList.remove("recording");
     addError("The app can't use your microphone. Allow microphone access in the browser, or type instead.");
@@ -366,6 +369,7 @@ async function startTalk() {
 // never came on and there is nothing to stop.
 async function settleRecording() {
   recording = false;
+  avatar?.setListening(false);
   talkBtn.textContent = "Hold to talk";
   talkBtn.classList.remove("recording");
   if (starting) {

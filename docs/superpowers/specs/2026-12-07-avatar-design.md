@@ -36,7 +36,9 @@ look natural, not be phonetically exact.
    the button (spec). The avatar adds no wait before speech.
 
 **Non-goals (this step)**
-- Body animation beyond breathing/idle (no gestures, no walking, no hand motion).
+- ~~Body animation beyond breathing/idle~~: changed by the developer after the feel
+  test, see §7 "Body motion". Still out: walking, full gestures from recordings
+  (motion-capture `.vrma` animations are a later follow-up).
 - Final layout and look of the page: that is build step 7 (UI). This step places the
   avatar simply and sensibly.
 - An avatar on the review screen (step 7 can decide).
@@ -255,6 +257,30 @@ stale drop).
 - Browser: Chrome. GPU cost is measured there.
 - Asked "are you sure the GPU is the bottleneck?": measured instead of assumed (§6);
   the mood call doesn't slow replies, the avatar's GPU cost is still to measure.
+
+### Body motion (developer, 2026-12-07, after the Task 5 feel test)
+
+"They are kinda boring and look like pictures, they just blink and move their mouths."
+Chosen: **A now, B later**, and **lively**.
+- **A (now): motion made in code** on the normalized humanoid bones, so it works on
+  any `.vrm` with no new files or libraries and no extra GPU cost:
+  - always: visible breathing (chest, shoulders), a sway of the upper body and hips,
+    head drifts and tilts, a glance to the side every ~8–15 s;
+  - while she speaks: head nods and bobs with the syllables, a lean forward, arm and
+    hand movement;
+  - with her mood: happy (head tilt, bounce), sad (head and shoulders down),
+    surprised (lean back, head up), angry (lean in, stiff), relaxed (slower, tilted);
+  - while the learner holds to talk: she leans in and tilts her head (listening).
+  The pose is a pure function of time and state (`web/motion.js`, tested in node);
+  `avatar.js` eases toward it each frame. VRM 0.x models get x and z mirrored, like
+  the arms fix in Task 5.
+- **B (later): motion-capture `.vrma` animations** (free packs, licences and
+  `@pixiv/three-vrm-animation` to research first), layered under A's reactions.
+- Feel test (developer, 2026-12-07, own model): "wow its soo good"; lively is right.
+- **Later idea (developer):** one-off *reactions* when a mood arrives, before she
+  settles into its pose: a happy hop, an angry huff/pout, a surprised jump back, a sad
+  sigh ("she moves based on the convo"). Small ones can be made in code; big full-body
+  ones (jumping, crossing arms) want B's `.vrma` animations, so B's research comes first.
 
 ## 8. Calls made in this design (not decided by the developer; correct any)
 
