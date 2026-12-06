@@ -228,9 +228,13 @@ stale drop).
   mouth is closed.
 - A mood arrives and its expression weight rises; a late mood for an old turn is
   dropped.
-- **Swap check:** a second, different VRM (one VRM 0.x and one VRM 1.0 between the
-  two) loads through "Load .vrm…"; lip sync, moods and framing work on both, and the
-  choice is remembered after a reload.
+- **Any VRM the learner brings must work (developer, 2026-12-07: "don't focus too much
+  on the default, make sure it works with models given by the user").** Every avatar
+  check runs on **3 different test avatars**: a VRoid VRM 0.x girl, a VRM 1.0 model, and
+  one from another tool with different proportions and missing expressions (one of
+  them a typical heavy VTuber model). Each loads through "Load .vrm…"; lip sync, moods,
+  blinks and framing work on all three, and the choice is remembered after a reload.
+  The default is simply one of them that may be redistributed.
 - Failure cases: avatar file 404 / broken `.vrm` → plain message, chat still works;
   `/api/mood` error or slow → speech plays on time, face stays neutral; WebGL disabled
   → chat works.

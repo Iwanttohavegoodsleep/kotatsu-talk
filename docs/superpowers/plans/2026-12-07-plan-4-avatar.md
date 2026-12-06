@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Do ONE task at a time, each on its own branch from the latest `master`, each its own pull request (AGENTS.md "Workflow", including step 5: watch your own PR until merged). Steps use checkbox (`- [ ]`) syntax; tick them as you go. Read `AGENTS.md` first.
 
-**Goal:** An anime-girl VRM avatar on the chat screen. Her mouth follows the tutor's Japanese syllable by syllable, she blinks and breathes, and her face shows a mood for each reply (happy, surprised, sad, relaxed, angry, neutral). Any `.vrm` the learner loads works the same way.
+**Goal:** An anime-girl VRM avatar on the chat screen; **any `.vrm` the learner brings must work**, so every avatar check runs on 3 different test models, not just the default. Her mouth follows the tutor's Japanese syllable by syllable, she blinks and breathes, and her face shows a mood for each reply (happy, surprised, sad, relaxed, angry, neutral).
 
 **Architecture:**
 - **Mouth timings:** `/api/speak` keeps returning the WAV and adds an `X-Mouth` header. It holds the vowel timeline built from the `audio_query` VOICEVOX already makes.
@@ -36,29 +36,33 @@
 
 ---
 
-### Task 1: Spike: GPU cost in Chrome, vendored libraries, default avatar
+### Task 1: Spike: GPU cost in Chrome, vendored libraries, test avatars
 
 **Files:**
-- Create: `web/vendor/` (three.js + three-vrm ES module builds and their LICENSE files), `web/avatars/` (default `.vrm`, or the fetch command; see Step 2), `experiments/avatar_spike.html`, `experiments/results/2026-12-avatar-gpu.md`, `docs/decisions/2026-12-avatar-choice.md`
+- Create: `web/vendor/` (three.js + three-vrm ES module builds and their LICENSE files), `web/avatars/` (default `.vrm`, or the fetch command; see Step 2), `experiments/avatars.json` (the test avatars; see Step 2), `experiments/avatar_spike.html`, `experiments/results/2026-12-avatar-gpu.md`, `docs/decisions/2026-12-avatar-choice.md`
 - Modify: `README.md` (credits), `.gitignore` if needed
 
 **Interfaces:**
 - Produces:
   - Import map names `three`, `three/addons/`, `@pixiv/three-vrm`, all resolving under `/vendor/` (later tasks put the same map in `web/index.html`);
-  - `web/avatars/default.vrm`, served at `/avatars/default.vrm`;
+  - **3 test avatars**, listed in `experiments/avatars.json` as `[{"name", "url", "file", "vrm_version", "license", "notes"}]`. The browser check fetches any missing ones once into `~/.cache/japanese-tutor/test-avatars/`; they are committed only if their license allows;
+  - `web/avatars/default.vrm`, served at `/avatars/default.vrm` (one of the test avatars that may be redistributed);
   - `DEFAULT_AVATAR_CREDIT`: a one-line credit string (name, author, license), recorded in the decision doc. Task 5 puts it in the app.
 
 - [ ] **Step 1: Research and vendor.**
   - Find the current three.js and @pixiv/three-vrm releases that work together (three-vrm states its supported three range). Write down the versions, sources and dates in the decision doc (AGENTS.md: research first).
   - Copy their ES module builds into `web/vendor/`, including `GLTFLoader` from three's addons and the LICENSE files.
-- [ ] **Step 2: Pick the default avatar.**
-  - Choose an anime-girl CC0 VRoid sample model.
-  - Open the file and read its **embedded** VRM meta (license / redistribution fields). Quote them in the decision doc. If the embedded license does not allow redistribution, pick another.
-  - Up to ~15 MB, commit it as `web/avatars/default.vrm`. Over that, add a fetch step to the existing models command (`uv run japanese-tutor-models`) that downloads it once into `~/.cache/japanese-tutor/` and serves it at the same URL. Record which in the decision doc.
-- [ ] **Step 3: Spike page.** `experiments/avatar_spike.html` (throwaway, no tests) loads the default avatar with the vendored libraries. It frames the head bone, renders at 30 fps in a ~600×400 canvas, and cycles blink + `aa`/`oh`.
+- [ ] **Step 2: Pick 3 test avatars (the point is that any VRM the learner brings works).**
+  - They must differ:
+    - (a) a VRoid Studio girl in VRM **0.x**;
+    - (b) a model in VRM **1.0**;
+    - (c) one from a different tool or style, with different proportions (chibi or tall) and **missing some standard expressions** (e.g. no `surprised`, or only `aa` for the mouth).
+  - List them in `experiments/avatars.json` with their source, VRM version, license and what makes each different. Note each one's file size and texture size; at least one should be a typical heavy VTuber model (≥ 20 MB).
+  - **Default:** the simplest of them whose **embedded** VRM license allows redistribution (read the file's meta, quote it in the decision doc). Don't spend more time on the default than that. Up to ~15 MB it is committed as `web/avatars/default.vrm`; over that, the models command fetches it once into `~/.cache/japanese-tutor/`. Record which.
+- [ ] **Step 3: Spike page.** `experiments/avatar_spike.html` (throwaway, no tests) loads a test avatar chosen by `?avatar=` (default: the heaviest) with the vendored libraries. It frames the head bone, renders at 30 fps in a ~600×400 canvas, and cycles blink + `aa`/`oh`.
 - [ ] **Step 4: Measure in Chrome** (hardware acceleration on; check `chrome://gpu` says WebGL is hardware accelerated). Load Qwen with one `/api/chat` call first.
-  - Record `nvidia-smi` memory and the CPU/GPU split from `ollama ps`, with the spike page closed and then open.
-  - Time 10 `/api/chat` replies on a 20-turn conversation with a small script `experiments/avatar_timing.py`, spike page closed, then open.
+  - Record `nvidia-smi` memory and the CPU/GPU split from `ollama ps`, with the spike page closed, then open with **each** test avatar.
+  - Time 10 `/api/chat` replies on a 20-turn conversation with a small script `experiments/avatar_timing.py`, spike page closed, then open with the **heaviest** test avatar.
   - Write the table into `experiments/results/2026-12-avatar-gpu.md`.
 - [ ] **Step 5: Decide by the rule.**
   - If the median reply with the avatar open is within **+15%** of the median without it, and Qwen's GPU share drops by **≤ 5 points**, it fits. Note "fits" in the results file.
@@ -184,7 +188,7 @@
     - The avatar is active only while the chat screen shows.
     - On any load or WebGL error, `#avatar-status` gets "The avatar couldn't be shown. The conversation works as usual." and the panel collapses.
   - **Import map:** the same as Task 1's, in `index.html`.
-- [ ] **Step 4: Browser checks** in `experiments/browser_check.py`. Expose `window.__avatar = { weights, expressions }` from the page.
+- [ ] **Step 4: Browser checks** in `experiments/browser_check.py`. The page exposes `window.__avatar = { weights, expressions, load }` (load = `createAvatar().load`, for the check only). **Run the avatar checks for each of the 3 test avatars** (load each through `window.__avatar.load`), not just the default. For each one, also check that the head is in the canvas's upper half (framing by the head bone) and that only the expressions it has get weights.
   - The canvas draws (some non-background pixels) on the chat screen.
   - While the tutor speaks, the sum of the mouth weights goes above 0.2 at some point. Within 300 ms of the audio ending, it is below 0.05.
   - End, or talking over her, closes the mouth within 300 ms (Review Focus 1).
@@ -219,10 +223,10 @@
   - On start, a saved avatar is used if there is one.
   - The default avatar's credit is shown next to the existing voice credit. The README credits the default avatar and three.js / three-vrm.
 - [ ] **Step 3: Browser checks:**
-  - **Swap:** load a second VRM through `#avatar-file`. Between them, the default and the second VRM cover VRM 0.x and 1.0; source the second from a redistributable sample, license noted in the check's comment. Lip sync and a faked mood move its weights. After a reload, the same avatar is still in use.
+  - **Swap through the real file picker:** load each non-default test avatar through `#avatar-file`. Lip sync and a faked mood move its weights. After a reload, the same avatar is still in use.
   - A `.txt` file and a fake 101 MB file each show their plain messages.
   - A broken `.vrm` (random bytes) shows the fallback message, and the default is back.
-  - A VRM with no expressions (if one is at hand; else the same broken-load path) causes no page errors (Review Focus 3).
+  - Test avatar (c), with missing expressions, causes no page errors (Review Focus 3).
 - [ ] **Step 4: Wrap up.**
   - Tick this plan's boxes, and point AGENTS.md "Current plan" at the next plan only if one exists.
   - Full suite + browser check green; paste the output into the PR.
