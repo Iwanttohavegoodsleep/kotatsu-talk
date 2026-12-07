@@ -3,8 +3,8 @@
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%}
 body{font:15px/1.6 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-body.dark{--bg:#262624;--panel:#30302e;--fg:#eceae4;--muted:#9c9a92;--soft:#3a3a37;--line:#454540;--accent:#d97757}
-body.light{--bg:#f7f6f2;--panel:#ffffff;--fg:#2b2a27;--muted:#7a776f;--soft:#efede6;--line:#dedbd2;--accent:#c96442}
+body.dark{--bg:#262624;--panel:#30302e;--fg:#eceae4;--muted:#9c9a92;--soft:#3a3a37;--line:#454540;--accent:#5aa9ff}
+body.light{--bg:#f7f6f2;--panel:#ffffff;--fg:#2b2a27;--muted:#7a776f;--soft:#efede6;--line:#dedbd2;--accent:#1f6fd1}
 .ic{display:block;flex:none}
 .app{height:100vh;display:flex;gap:20px;padding:16px}
 .scene{position:relative;width:44%;border-radius:14px;overflow:hidden;flex:none;background:#4a2e1f}
@@ -83,10 +83,10 @@ ruby rt{font-size:10px;color:var(--muted)}
 .mood i{width:7px;height:7px;border-radius:50%;background:#7bc47f;box-shadow:0 0 8px #7bc47f}
 
 /* v8: user on the right, richer colour */
-body.dark{--bg:#1f1e1c;--panel:#2a2927;--soft:#33312e;--accent:#e07a52;--accent2:#8fb8de;--good:#7bc47f}
-body.light{--bg:#f6f3ee;--panel:#fff;--soft:#ede8df;--accent:#c96442;--accent2:#3f7cb3;--good:#3f9a4a}
-body.dark .chat{background:radial-gradient(ellipse at 80% 0%,#e07a5214,transparent 50%),radial-gradient(ellipse at 10% 100%,#8fb8de12,transparent 55%)}
-body.light .chat{background:radial-gradient(ellipse at 80% 0%,#c964420f,transparent 50%),radial-gradient(ellipse at 10% 100%,#3f7cb30d,transparent 55%)}
+body.dark{--bg:#1f1e1c;--panel:#2a2927;--soft:#33312e;--accent:#5aa9ff;--accent2:#c4a7ff;--good:#7bc47f}
+body.light{--bg:#f6f3ee;--panel:#fff;--soft:#ede8df;--accent:#1f6fd1;--accent2:#3f7cb3;--good:#3f9a4a}
+body.dark .chat{background:radial-gradient(ellipse at 80% 0%,#5aa9ff14,transparent 50%),radial-gradient(ellipse at 10% 100%,#8fb8de12,transparent 55%)}
+body.light .chat{background:radial-gradient(ellipse at 80% 0%,#1f6fd10f,transparent 50%),radial-gradient(ellipse at 10% 100%,#3f7cb30d,transparent 55%)}
 .chat{border-radius:14px;padding:6px 10px 10px}
 .u{align-self:flex-end;max-width:78%}
 .u .txt{display:block;border-left:0;border-radius:14px 14px 4px 14px;padding:9px 15px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 30%,var(--soft)),color-mix(in srgb,var(--accent) 14%,var(--soft)));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
