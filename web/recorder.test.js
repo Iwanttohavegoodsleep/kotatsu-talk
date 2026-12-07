@@ -57,3 +57,14 @@ test("stop() with nothing recording returns an empty WAV", async () => {
   const wav = await createRecorder().stop();
   assert.equal(wav.length, 44);
 });
+
+test("level is the latest mic level while recording, 0 otherwise", async () => {
+  const rec = createRecorder();
+  assert.equal(rec.level, 0); // not recording
+  await rec.start();
+  assert.equal(rec.level, 0); // recording, but no audio yet
+  feed(5); // 0.5-amplitude samples
+  assert.ok(rec.level > 0.4 && rec.level <= 1, `level ${rec.level}`);
+  await rec.stop();
+  assert.equal(rec.level, 0); // stopped
+});

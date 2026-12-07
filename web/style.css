@@ -537,6 +537,207 @@ body.light .message.error {
   box-shadow: 0 0 8px var(--good);
 }
 
+/* The dot colour per mood (happy is the green default). */
+#status-mood[data-mood="neutral"] i {
+  background: var(--muted);
+  box-shadow: none;
+}
+
+#status-mood[data-mood="angry"] i {
+  background: #e5484d;
+  box-shadow: 0 0 8px #e5484d;
+}
+
+#status-mood[data-mood="sad"] i {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+
+#status-mood[data-mood="relaxed"] i,
+#status-mood[data-mood="surprised"] i {
+  background: var(--accent2);
+  box-shadow: 0 0 8px var(--accent2);
+}
+
+/* ---------- The live touches (plan 5 task 5) ---------- */
+
+/* Thinking line: a spinning star, a shimmering verb, a live timer. */
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 2px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.thinking .spark {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+  animation: spin 1.6s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.thinking .w {
+  background: linear-gradient(90deg, var(--muted) 30%, var(--fg) 50%, var(--muted) 70%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shine 1.6s linear infinite;
+}
+
+@keyframes shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.thinking .sec {
+  opacity: 0.7;
+}
+
+/* The reveal: units fade in from a slight blur, in time with the voice. */
+.message.tutor .body .ch {
+  opacity: 0;
+  filter: blur(4px);
+  transition: opacity 0.35s ease-out, filter 0.35s ease-out;
+}
+
+.message.tutor .body .ch.on {
+  opacity: 1;
+  filter: none;
+}
+
+.message.tutor .body.revealed .ch {
+  opacity: 1;
+  filter: none;
+  transition: none;
+}
+
+/* Detail line under a message; the little branch is drawn, not a character. */
+.detail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.detail::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-left: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  opacity: 0.6;
+}
+
+/* Speaking glow rising from the bottom of the avatar window. */
+#avatar-panel .glow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 45%;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+#avatar-panel.speaking .glow {
+  opacity: 1;
+  animation: glowpulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes glowpulse {
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* Recording: the input box lights up and shows the live wave instead of the hint. */
+#send-form.rec {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 8px 30px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+#send-form.rec .hint {
+  display: none;
+}
+
+.wave {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+}
+
+#send-form.rec .wave {
+  display: flex;
+}
+
+.wave i {
+  width: 3px;
+  height: 4px;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: height 0.08s;
+}
+
+#talk-btn {
+  transition: transform 0.15s;
+}
+
+#talk-btn:active {
+  transform: scale(0.96);
+}
+
+#talk-btn.recording {
+  animation: ring 1.2s ease-out infinite;
+}
+
+@keyframes ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+/* Reduced motion: the reveal and the moving effects turn off, text shows at once. */
+@media (prefers-reduced-motion: reduce) {
+  .message.tutor .body .ch {
+    opacity: 1 !important;
+    filter: none !important;
+    transition: none !important;
+  }
+
+  .message,
+  .thinking .spark,
+  .thinking .w,
+  #talk-btn.recording,
+  #avatar-panel.speaking .glow {
+    animation: none !important;
+  }
+}
+
 /* ---------- Review screen, same style ---------- */
 
 #review-status {

@@ -184,6 +184,29 @@ SAMPLE_SPEECH = """() => { window.__sample = (async () => {
   return { maxMouth, maxHappy, after: mouth(window.__avatar.weights() || {}), keys: [...keys] };
 })(); }"""
 
+# Samples the newest tutor line's reveal units right after its audio starts, or
+# null when no audio plays. Sampled here, in the page: a poll from the checker can
+# land a second or more late while the avatar is drawn.
+#   visible: how many .ch units are fully shown
+#   revealed: the page's own all-at-once path (.body.revealed) ran instead
+#   lastDelay: the newest unit's staggered delay, e.g. "3024ms" ("" when unstaggered)
+SAMPLE_REVEAL = """() => { window.__reveal = (async () => {
+  const t0 = performance.now();
+  while (!(window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0)) {
+    if (performance.now() - t0 > 60000) return null;
+    await new Promise(r => setTimeout(r, 10));
+  }
+  await new Promise(r => setTimeout(r, 20));
+  const es = [...document.querySelectorAll('.message.tutor')];
+  const b = es[es.length - 1].querySelector('.body');
+  const units = [...b.querySelectorAll('.ch')];
+  const a = window.__lastAudio;
+  return { t: a.currentTime, d: a.duration, total: units.length,
+           visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length,
+           revealed: b.classList.contains('revealed'),
+           lastDelay: units.length ? units[units.length - 1].style.transitionDelay : '' };
+})(); }"""
+
 # Samples the avatar's body for ms: per bone axis its range and mean frame-to-frame change.
 POSE_SAMPLE = """async (ms) => {
   const rows = []; const t0 = performance.now();
@@ -230,6 +253,9 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: page_errors.append(str(e)))  # uncaught exceptions in the page
     requests = []
     page.on("request", lambda r: requests.append(r.url))
+    events = []  # ("req"|"resp", url) in order, for the request-order checks (plan 5 task 5)
+    page.on("request", lambda r: events.append(("req", r.url)))
+    page.on("response", lambda r: events.append(("resp", r.url)))
 
     page.goto(URL)
     # Stored junk from an old version (plan 5 task 4): a made-up theme and place
@@ -658,6 +684,304 @@ with sync_playwright() as p:
     end_to_setup()
     page.select_option("#avatar-toggle", "on")
     page.unroute("**/api/review")
+
+    # ---------- The live touches (plan 5 task 5) ----------
+    verbs = page.evaluate("() => import('./thinking.js').then(m => m.THINKING_VERBS)")
+
+    # Role name: /api/role is asked only after the first speech audio of the
+    # conversation, and its answer becomes #chat-title.
+    page.route("**/api/role", lambda r: r.fulfill(json={"role": "店員さん"}))
+    mark = len(events)
+    plays0 = page.evaluate("window.__plays")
+    page.click("#start-btn")
+    try:
+        page.wait_for_function(f"window.__plays > {plays0}", timeout=60000)
+        page.wait_for_function("document.getElementById('chat-title').textContent === '店員さん'", timeout=30000)
+        title_ok = True
+    except PlaywrightTimeout:
+        title_ok = False
+    wait_ready()
+    role_req = next((i for i, (k, u) in enumerate(events[mark:], mark) if k == "req" and "/api/role" in u), None)
+    speak_resp = next((i for i, (k, u) in enumerate(events[mark:], mark) if k == "resp" and "/api/speak" in u), None)
+    title = page.evaluate("document.getElementById('chat-title').textContent")
+    check("role name: /api/role is asked only after the first /api/speak response, and #chat-title shows it",
+          title_ok and role_req is not None and speak_resp is not None and role_req > speak_resp and title == "店員さん",
+          f"role req at {role_req}, first speak resp at {speak_resp}, title {title!r}")
+
+    # Thinking line: a verb from the list and a counting-up timer, gone once the reply shows.
+    wait_ready(); audio_idle()
+    page.fill("#message-input", "きょうはなにをしますか。"); page.keyboard.press("Enter")
+    think = page.evaluate("""() => { const t = document.querySelector('.thinking'); if (!t) return null;
+        const w = t.querySelector('.w'), s = t.querySelector('.sec');
+        return { verb: w ? w.textContent : '', sec: s ? s.textContent : '' }; }""")
+    check("thinking line: after sending, a verb from THINKING_VERBS and a timer show",
+          think is not None and think["verb"] in verbs and re.fullmatch(r"\(\d+\.\ds\)", think["sec"] or "") is not None,
+          f"{think}")
+    s1 = s2 = None
+    try:
+        s1 = page.evaluate("document.querySelector('.thinking .sec').textContent")
+        page.wait_for_timeout(400)
+        s2 = page.evaluate("document.querySelector('.thinking .sec').textContent")
+        counting = s1 != s2 and float(s2.strip("()s")) > float(s1.strip("()s"))
+    except Exception:
+        counting = False
+    check("thinking line: the timer counts up", counting, f"{s1!r} -> {s2!r}")
+    wait_ready()
+    check("thinking line: gone once the reply text shows",
+          page.locator(".thinking").count() == 0 and page.locator(".message.tutor .body").count() >= 1)
+
+    # Reveal with the voice: units appear over the audio; all visible by its end.
+    # A fixed short clip answers /api/speak at once.
+    page.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
+    wait_ready(); audio_idle()
+    page.evaluate(SAMPLE_REVEAL)
+    page.fill("#message-input", "すしがすきです。"); page.keyboard.press("Enter")
+    rev = page.evaluate("window.__reveal")
+    if rev is None:
+        mid_ok, end_ok, mid_detail = False, False, "speech never started"
+    else:
+        # The units are staggered over the audio: some must still be hidden as it starts.
+        mid_ok = (rev["total"] > 0 and rev["visible"] < rev["total"] and not rev["revealed"]
+                  and re.fullmatch(r"\d+(\.\d+)?ms", rev["lastDelay"]) is not None
+                  and float(rev["lastDelay"][:-2]) > 0)
+        mid_detail = (f"{rev['visible']}/{rev['total']} visible at {rev['t']:.2f}s of {rev['d']:.1f}s, "
+                      f"revealed at once {rev['revealed']}, last delay {rev['lastDelay']!r}")
+        try:
+            page.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
+        except PlaywrightTimeout:
+            pass
+        page.wait_for_timeout(400)  # the last unit's fade finishes after the audio
+        end = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
+            const units = [...b.querySelectorAll('.ch')];
+            return { total: units.length, visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length }; }""")
+        end_ok = end["total"] > 0 and end["visible"] == end["total"]
+    check("reveal: when the speech starts, the newest tutor line has .ch units and not all are visible yet", mid_ok, mid_detail)
+    check("reveal: by the end of the audio every unit is visible", end_ok)
+    page.unroute("**/api/speak")
+
+    # Speaking glow and the detail line, on the next turn.
+    wait_ready(); audio_idle()
+    page.fill("#message-input", "コーヒーをのみます。"); page.keyboard.press("Enter")
+    glow_on = glow_off = False
+    try:
+        page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0", timeout=60000)
+        glow_on = page.evaluate("document.getElementById('avatar-panel').classList.contains('speaking')")
+        page.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
+        page.wait_for_timeout(300)
+        glow_off = page.evaluate("document.getElementById('avatar-panel').classList.contains('speaking')")
+    except PlaywrightTimeout:
+        pass
+    check("speaking glow: #avatar-panel has .speaking while the audio plays, not after it ends",
+          glow_on and not glow_off, f"on {glow_on}, after end {glow_off}")
+    detail = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const d = es[es.length-1].querySelector('.detail');
+        return d ? d.textContent : null; }""")
+    check("detail line: the tutor line gets a .detail 'replied in Xs( · voice Ys)?'",
+          detail is not None and re.fullmatch(r"replied in \d+\.\ds( · voice \d+\.\ds)?", detail) is not None, repr(detail))
+    wait_ready(); audio_idle()
+
+    # Mic wave: while Talk is held, the input box has .rec and the bars move.
+    wait_ready(); audio_idle()
+    page.evaluate("c => { window.__clip = c; }", b64(CLIPS[4]))
+    page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(700)
+    rec = page.evaluate("document.getElementById('send-form').classList.contains('rec')")
+    h1 = page.evaluate("[...document.querySelectorAll('#wave i')].map(b => b.getBoundingClientRect().height)")
+    page.wait_for_timeout(250)
+    h2 = page.evaluate("[...document.querySelectorAll('#wave i')].map(b => b.getBoundingClientRect().height)")
+    page.mouse.up()
+    wave_ok = rec and len(h1) > 0 and h1 != h2 and all(h > 0 for h in h1 + h2)
+    check("mic wave: while holding Talk the input box has .rec and the wave bars change height",
+          wave_ok, f"rec {rec}, bars {len(h1)}, changed {h1 != h2}")
+    wait_ready(); page.wait_for_timeout(2500); audio_idle()
+
+    # No voice: /api/speak 503 -> the reply shows in full at once, plus the plain error.
+    page.route("**/api/speak", lambda r: r.fulfill(status=503, json={"detail": "TEST SPEAK ERROR: voice is down."}))
+    wait_ready(); audio_idle()
+    before = page.locator(".message.tutor").count()
+    errs0 = page.locator(".message.error").count()
+    page.fill("#message-input", "おみずをください。"); page.keyboard.press("Enter")
+    try:
+        page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {before}", timeout=90000)
+        page.wait_for_timeout(500)  # the 503 has arrived by now; no 3 s fallback wait
+        full = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
+            const units = [...b.querySelectorAll('.ch')];
+            return { total: units.length, visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length, text: b.textContent }; }""")
+        err_shown = page.locator(".message.error").count() > errs0 and "TEST SPEAK ERROR" in page.locator("#messages").inner_text()
+        novoice_ok = full["total"] > 0 and full["visible"] == full["total"] and full["text"].strip() != "" and err_shown
+    except PlaywrightTimeout:
+        novoice_ok, full, err_shown = False, {}, False
+    check("no voice (/api/speak 503): the reply shows in full at once and the plain error appears", novoice_ok,
+          f"{full.get('visible')}/{full.get('total')} visible, error shown {err_shown}")
+    page.unroute("**/api/speak")
+    wait_ready()
+
+    # Slow voice: /api/speak held 4 s in the page -> the text waits for the voice
+    # (still hidden 3.3 s after the reply) and then reveals with it, all visible by the end.
+    page.evaluate("""() => { window.__origFetch = window.fetch; window.fetch = async (u, o) => {
+        const res = await window.__origFetch(u, o);
+        if (!String(u).includes('/api/speak')) return res;
+        const body = await res.blob();
+        await new Promise(r => setTimeout(r, 4000));
+        return new Response(body, { status: res.status, headers: res.headers }); }; }""")
+    wait_ready(); audio_idle()
+    before = page.locator(".message.tutor").count()
+    page.fill("#message-input", "ゆっくりおねがいします。"); page.keyboard.press("Enter")
+    LAST_UNITS = """() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
+        const units = [...b.querySelectorAll('.ch')]; return { total: units.length, visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length }; }"""
+    try:
+        page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {before}", timeout=90000)
+        page.wait_for_timeout(3300)  # the voice is still held back
+        waiting = page.evaluate(LAST_UNITS)
+        page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0", timeout=30000)
+        page.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
+        page.wait_for_timeout(400)  # the last unit's fade
+        done = page.evaluate(LAST_UNITS)
+        slow_ok = waiting["total"] > 0 and waiting["visible"] < waiting["total"] and done["visible"] == done["total"]
+    except PlaywrightTimeout:
+        slow_ok, waiting, done = False, None, None
+    check("slow voice (/api/speak held 4 s): the text waits for the voice, then reveals with it (all visible by the end)",
+          slow_ok, f"at 3.3 s {waiting}, at the end {done}")
+    page.evaluate("() => { window.fetch = window.__origFetch; }")
+    page.wait_for_timeout(5000)  # the held speak answer arrives and plays out
+    wait_ready(); audio_idle()
+
+    # A late voice from an older reply never plays once the next message is sent:
+    # reply A's voice is held 1.5 s, the learner sends B at once, B's reply is held 3 s.
+    page.evaluate("""() => { window.__origFetch2 = window.fetch; window.__slowChat = false; window.__plays = 0;
+        const op = HTMLMediaElement.prototype.play; window.__origPlay = op;
+        HTMLMediaElement.prototype.play = function () { window.__plays += 1; return op.apply(this, arguments); };
+        window.fetch = async (u, o) => {
+            const res = await window.__origFetch2(u, o);
+            const url = String(u);
+            if (url.includes('/api/speak')) { const b = await res.blob(); await new Promise(r => setTimeout(r, 1500));
+                return new Response(b, { status: res.status, headers: res.headers }); }
+            if (url.includes('/api/chat') && window.__slowChat) { const b = await res.blob(); await new Promise(r => setTimeout(r, 3000));
+                return new Response(b, { status: res.status, headers: res.headers }); }
+            return res; }; }""")
+    wait_ready(); audio_idle()
+    n = page.locator(".message.tutor").count()
+    page.fill("#message-input", "はい、そうです。"); page.keyboard.press("Enter")
+    late_ok, plays_during = False, None
+    try:
+        page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {n}", timeout=90000)
+        wait_ready()
+        page.evaluate("() => { window.__slowChat = true; window.__plays = 0; }")
+        page.fill("#message-input", "もういちどおねがいします。"); page.keyboard.press("Enter")
+        page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {n + 1}", timeout=90000)
+        plays_during = page.evaluate("window.__plays")
+        late_ok = plays_during == 0
+    except PlaywrightTimeout:
+        pass
+    check("late voice: an older reply's voice does not play after the next message is sent",
+          late_ok, f"audio started {plays_during} time(s) while the next reply was pending")
+    page.evaluate("() => { window.fetch = window.__origFetch2; HTMLMediaElement.prototype.play = window.__origPlay; window.__slowChat = false; }")
+    page.wait_for_timeout(4000)
+    wait_ready(); audio_idle()
+
+    # Translate mid-reveal: the English shows in full; switching back shows the full Japanese.
+    wait_ready(); audio_idle()
+    page.fill("#message-input", "みそラーメンをおねがいします。"); page.keyboard.press("Enter")
+    try:
+        page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0", timeout=60000)
+        page.wait_for_timeout(200)  # mid-reveal
+        page.locator(".message.tutor").last.locator(".english-toggle").click()
+        page.wait_for_function("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
+            return b.classList.contains('en'); }""", timeout=30000)
+        en = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
+            return { text: b.textContent, ch: b.querySelectorAll('.ch').length }; }""")
+        en_ok = en["ch"] == 0 and len(en["text"].strip()) > 0
+    except PlaywrightTimeout:
+        en_ok, en = False, {}
+    check("Translate mid-reveal: the English shows in full (no hidden units left)", en_ok,
+          f"ch {en.get('ch')}, text {en.get('text', '')[:40]!r}")
+    try:
+        page.locator(".message.tutor").last.locator(".english-toggle").click()
+        page.wait_for_function("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
+            return !b.classList.contains('en') && !!b.querySelector('ruby'); }""", timeout=30000)
+        ja = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
+            const units = [...b.querySelectorAll('.ch')];
+            return { text: b.textContent, ch: units.length, hidden: units.filter(u => parseFloat(getComputedStyle(u).opacity) <= 0.99).length }; }""")
+        ja_ok = ja["text"].strip() != "" and (ja["ch"] == 0 or ja["hidden"] == 0)
+    except PlaywrightTimeout:
+        ja_ok, ja = False, {}
+    check("Translate back mid-reveal: the full Japanese shows at once", ja_ok, f"{ja}")
+    wait_ready(); audio_idle()
+
+    # End mid-reveal: nothing from the old conversation shows afterwards.
+    wait_ready(); audio_idle()
+    page.fill("#message-input", "おかいけいをおねがいします。"); page.keyboard.press("Enter")
+    try:
+        page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0", timeout=60000)
+        old = page.evaluate("() => { const es = [...document.querySelectorAll('.message.tutor')]; return es[es.length-1].innerText; }")
+        ended = True
+    except PlaywrightTimeout:
+        old, ended = "", False
+    page.click("#end-btn")
+    if page.is_visible("#review-view"):
+        page.click("#new-btn")
+    page.click("#start-btn"); wait_ready()
+    txt = page.locator("#messages").inner_text()
+    check("End mid-reveal: nothing from the old conversation shows afterwards",
+          ended and old.strip() not in txt and page.locator(".message.tutor").count() == 1 and page.locator(".thinking").count() == 0,
+          f"old line {old[:30]!r}, tutor lines {page.locator('.message.tutor').count()}")
+
+    # Status mood: a faked mood answer shows in #status-mood.
+    page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "happy"}))
+    wait_ready(); audio_idle()
+    page.fill("#message-input", "げんきです。"); page.keyboard.press("Enter")
+    try:
+        page.wait_for_function("document.getElementById('status-mood').innerText.includes('happy')", timeout=30000)
+        mood_ok = True
+    except PlaywrightTimeout:
+        mood_ok = False
+    check("status mood: after a mood answer, #status-mood shows it", mood_ok,
+          page.evaluate("document.getElementById('status-mood').innerText"))
+    page.unroute("**/api/mood")
+    wait_ready(); audio_idle()
+
+    # Role name: a null role leaves the title as "Tutor".
+    page.unroute("**/api/role")
+    page.route("**/api/role", lambda r: r.fulfill(json={"role": None}))
+    end_to_setup()
+    plays0 = page.evaluate("window.__plays")
+    page.click("#start-btn")
+    try:
+        page.wait_for_function(f"window.__plays > {plays0}", timeout=60000)
+        page.wait_for_timeout(1500)  # the null role answer has arrived by now
+        title_null = page.evaluate("document.getElementById('chat-title').textContent")
+        null_ok = title_null == "Tutor"
+    except PlaywrightTimeout:
+        null_ok, title_null = False, "?"
+    check("role name: a null role leaves the title as 'Tutor'", null_ok, repr(title_null))
+    page.unroute("**/api/role")
+    end_to_setup()  # back at setup for the sections below
+
+    # Reduced motion (and a 503 role) in a fresh context: the reply shows in full at once.
+    rc = browser.new_context(reduced_motion="reduce")
+    rp = rc.new_page()
+    rp.add_init_script(INIT)
+    rp.route("**/api/role", lambda r: r.fulfill(status=503, body="role down", content_type="text/plain"))
+    rp.goto(URL)
+    rp.select_option("#level", "N5")
+    rp.click("#start-btn")
+    try:
+        rp.wait_for_function("document.querySelectorAll('.message.tutor .body .ch').length > 0", timeout=60000)
+        rm = rp.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor .body')]; const b = es[es.length-1];
+            const units = [...b.querySelectorAll('.ch')];
+            return { total: units.length, visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length }; }""")
+        rm_ok = rm["total"] > 0 and rm["visible"] == rm["total"]
+        rm_detail = f"{rm['visible']}/{rm['total']} visible"
+    except PlaywrightTimeout:
+        rm_ok, rm_detail = False, "no .ch units"
+    check("reduced motion: the reply shows in full at once", rm_ok, rm_detail)
+    try:
+        rp.wait_for_function("window.__plays >= 1", timeout=60000)
+        rp.wait_for_timeout(1500)
+        title3 = rp.evaluate("document.getElementById('chat-title').textContent")
+        ok3 = title3 == "Tutor"
+    except PlaywrightTimeout:
+        ok3, title3 = False, "?"
+    check("role name: a 503 from /api/role leaves the title as 'Tutor'", ok3, repr(title3))
+    rc.close()
 
     # Mic blocked
     page.select_option("#speed", "normal")
