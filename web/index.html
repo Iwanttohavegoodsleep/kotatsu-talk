@@ -15,57 +15,87 @@
 </head>
 <body>
   <main id="app">
-    <h1>Japanese Tutor</h1>
-
     <section id="setup-view">
-      <label for="level">Your JLPT level</label>
-      <select id="level">
-        <option value="N5">N5</option>
-        <option value="N4">N4</option>
-        <option value="N3">N3</option>
-        <option value="N2">N2</option>
-        <option value="N1">N1</option>
-      </select>
+      <h1>Japanese Tutor</h1>
 
-      <label for="speed">Speech speed</label>
-      <select id="speed">
-        <option value="slow">Slow</option>
-        <option value="normal">Normal</option>
-      </select>
+      <div class="group">
+        <label for="level">Your JLPT level</label>
+        <select id="level">
+          <option value="N5">N5</option>
+          <option value="N4">N4</option>
+          <option value="N3">N3</option>
+          <option value="N2">N2</option>
+          <option value="N1">N1</option>
+        </select>
 
-      <label for="avatar-toggle">Avatar</label>
-      <select id="avatar-toggle">
-        <option value="on">On</option>
-        <option value="off">Off (for slower computers)</option>
-      </select>
+        <label for="speed">Speech speed</label>
+        <select id="speed">
+          <option value="slow">Slow</option>
+          <option value="normal">Normal</option>
+        </select>
+      </div>
 
-      <label for="avatar-select">Avatar model</label>
-      <select id="avatar-select">
-        <option value="default">Default</option>
-        <option value="own" hidden>Your model</option>
-        <option value="load">Load .vrm…</option>
-      </select>
-      <input type="file" id="avatar-file" accept=".vrm" hidden>
-      <span id="avatar-name"></span>
+      <div class="group">
+        <label for="place">Place</label>
+        <select id="place"></select>
 
-      <label for="scenario">Scenario</label>
-      <textarea id="scenario" maxlength="500" rows="3"
-        placeholder="e.g. ordering at a ramen shop (leave empty for free chat)"></textarea>
+        <label for="scenario">Scenario</label>
+        <textarea id="scenario" maxlength="500" rows="3"
+          placeholder="e.g. ordering at a ramen shop (leave empty for free chat)"></textarea>
+      </div>
+
+      <div class="group">
+        <label for="avatar-toggle">Avatar</label>
+        <select id="avatar-toggle">
+          <option value="on">On</option>
+          <option value="off">Off (for slower computers)</option>
+        </select>
+
+        <label for="avatar-select">Avatar model</label>
+        <select id="avatar-select">
+          <option value="default">Default</option>
+          <option value="own" hidden>Your model</option>
+          <option value="load">Load .vrm…</option>
+        </select>
+        <input type="file" id="avatar-file" accept=".vrm" hidden>
+        <span id="avatar-name"></span>
+      </div>
 
       <button id="start-btn" type="button">Start</button>
+
+      <footer><span id="voice-credit"></span> <span id="avatar-credit"></span> <span id="place-credit"></span></footer>
     </section>
 
     <section id="chat-view" hidden>
       <div id="avatar-panel" hidden>
+        <div id="scene"></div>
+        <span id="place-tag"></span>
         <p id="avatar-status" hidden></p>
       </div>
-      <div id="messages" aria-live="polite"></div>
-      <form id="send-form">
-        <input id="message-input" type="text" autocomplete="off" placeholder="Type your Japanese here">
-        <button id="talk-btn" type="button">Hold to talk</button>
-        <button id="send-btn" type="submit">Send</button>
-        <button id="end-btn" type="button">End conversation</button>
-      </form>
+      <div id="chat-panel">
+        <div class="chat-top">
+          <span class="title"><b id="chat-title">Tutor</b> · <span id="chat-place"></span></span>
+          <span class="top-btns">
+            <button id="theme-btn" type="button" class="btn" aria-label="Switch dark or light"></button>
+            <button id="end-btn" type="button" class="btn"></button>
+          </span>
+        </div>
+        <div id="messages" aria-live="polite"></div>
+        <form id="send-form">
+          <div class="line"><span class="p">&gt;</span><input id="message-input" type="text" autocomplete="off" placeholder="Reply in Japanese…"></div>
+          <div class="row">
+            <span class="hint">Hold Space or the button to talk</span>
+            <span class="form-btns">
+              <button id="talk-btn" type="button"></button>
+              <button id="send-btn" type="submit" aria-label="Send"></button>
+            </span>
+          </div>
+        </form>
+        <div id="status-line">
+          <span><span class="lv" id="status-level">N5</span><span id="status-place"></span> · <span id="status-speed"></span></span>
+          <span id="status-mood"><i></i><span>mood: neutral</span></span>
+        </div>
+      </div>
     </section>
 
     <section id="review-view" hidden>
@@ -79,7 +109,6 @@
       </div>
     </section>
   </main>
-  <footer><span id="voice-credit"></span> <span id="avatar-credit"></span></footer>
   <script type="module" src="app.js"></script>
 </body>
 </html>
