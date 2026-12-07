@@ -214,6 +214,9 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     lastIdleClip = name;
     const next = mixer.clipAction(clip);
     next.reset();
+    // three.js keeps one action per clip, and reset() leaves .weight alone: a clip
+    // parked earlier (setEffectiveWeight(0)) would come back invisible.
+    next.weight = 1;
     next.setLoop(kind === "explain" ? THREE.LoopRepeat : THREE.LoopOnce, kind === "explain" ? Infinity : 1);
     next.clampWhenFinished = true;
     next.enabled = true;
