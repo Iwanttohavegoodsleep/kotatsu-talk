@@ -1,6 +1,6 @@
 # Avatar gestures: she moves like a person, with the conversation
 
-Date: 2026-12-08. Status: draft for the developer's approval.
+Date: 2026-12-08. Status: approved by the developer (approaches A and B, §3).
 Builds on: `2026-12-07-avatar-design.md` §7 "Body motion" (this is its follow-up **B**, `.vrma` animations, and the "reactions" idea).
 
 ## 1. Intent
@@ -69,7 +69,7 @@ Copied into `web/motions/` with short ASCII names (pack folder `立ち` = standi
 - **Base layer, looping, crossfaded ~0.5 s:** an idle clip while she waits (a different idle picked at random every few loops); an `explain-*` clip while her voice plays. Base follows the existing "speaking" state.
 - **Reaction slot, plays once, then crossfades back to the base (~0.4 s in/out):**
   - (A) when the mood for a reply arrives: happy → one of clap / fist-pump / cheeks; surprised → surprise; relaxed → shy or cheek-tilt; angry, sad, neutral → no clip (angry/sad use the code pose).
-  - (A) fixed moment: chat starts (her opening line) → `wave`. (No bow at End: End hides the chat view and the avatar at once, so it could not be seen; she bows through B on thanks or goodbye.)
+  - (A) fixed moment: chat starts (her opening line) → `wave`; it wins over that reply's mood or gesture reaction (the mood still sets the face). (No bow at End: End hides the chat view and the avatar at once, so it could not be seen; she bows through B on thanks or goodbye.)
   - (B) if the reply came with a gesture other than `none`, its clip plays instead of the mood's.
   - A new reaction replaces a running one; a reaction from an older turn is dropped (same turn-number rule as moods today).
   - Same clip twice in a row is avoided when there is a variant.
@@ -92,10 +92,10 @@ Copied into `web/motions/` with short ASCII names (pack folder `立ち` = standi
 - Everything local; no new network calls; clips (~4 MB) are served by our own server.
 - GPU budget unchanged: animation is CPU-side bone maths, no new GPU load beyond what the avatar already draws.
 - Speed target unchanged; browser-check timing must stay within spec.
-- Pure logic (which clip for which mood/gesture/state, variant picking, stale-turn dropping) goes in a node-tested module (e.g. `web/gestures.js`), like `motion.js`.
+- Pure logic (which clip for which mood/gesture/state, variant picking; stale-turn dropping stays in `requestMood`'s existing turn check) goes in a node-tested module (e.g. `web/gestures.js`), like `motion.js`.
 
 ## 6. Checks (tests first, per AGENTS.md)
-- node tests: mapping mood/gesture → clip, idle/explain switching on the speaking state, no repeat when a variant exists, stale-turn drop, angry/sad → no clip.
+- node tests: mapping mood/gesture → clip, idle/explain switching on the speaking state, no repeat when a variant exists, angry/sad → no clip.
 - pytest (B): schema, `pick_gesture` fallback to `none`, `/api/mood` returns gesture.
 - browser check: a clip actually plays (bones change beyond the code-made range) on the 3 test avatars; a surprised mood plays the surprise clip; hips x/z stay put; a 404 on a clip falls back to code motion without errors; timing still in spec.
 - (B) `mood_check.py` gesture table pasted into the PR.

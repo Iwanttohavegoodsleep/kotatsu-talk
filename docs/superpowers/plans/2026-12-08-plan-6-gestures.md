@@ -56,7 +56,7 @@ The pack zip is at `~/Downloads/VRMA.zip` (BOOTH 9262554); unpack it into a scra
   - `react(name: string | null): void` — plays that clip once in the reaction slot, then back to base; no-op for `null`, unknown names, or when clips are off.
   - `motionState(): { clips: boolean, base: string | null, reaction: string | null }` — for the checks.
   - `setListening(true)` also ends a running reaction.
-- Consumes in `web/app.js`: when a mood is accepted in `requestMood` → `avatar?.react(reactionFor(body.mood, "none", lastReaction, Math.random()))` and remember it in `lastReaction`; when the reply is the conversation's opening line (no learner message yet) → `avatar?.react(pickClip(GESTURE_CLIPS.wave, null, Math.random()))` once its speech starts.
+- Consumes in `web/app.js`: when a mood is accepted in `requestMood` → `avatar?.react(reactionFor(body.mood, "none", lastReaction, Math.random()))` and remember it in `lastReaction`; when the reply is the conversation's opening line (no learner message yet) → `avatar?.react(pickClip(GESTURE_CLIPS.wave, null, Math.random()))` once its speech starts. The opening line's wave wins: its mood still sets the face, but no mood/gesture reaction plays for that reply (it would cut the wave short).
 
 - [x] **Step 1: Write the failing node tests** in `web/gestures.test.js` and `web/motion.test.js`:
   - `pickClip([], null, 0.5) === null`; `pickClip(["a"], "a", 0.9) === "a"`; for `["a","b"]` with `last "a"` and any rand → `"b"`.
@@ -73,7 +73,7 @@ The pack zip is at `~/Downloads/VRMA.zip` (BOOTH 9262554); unpack it into a scra
 - [x] **Step 8: Add browser checks** in `experiments/browser_check.py` (run on the 3 test avatars where the existing avatar checks do):
   - clips on: `motionState().clips === true` after load; base is `"idle"` before the first reply and `"explain"` while the voice plays.
   - a faked `/api/mood` answer `{"mood": "surprised"}` → `motionState().reaction === "surprise"` within 2 s; `{"mood": "angry"}` → no reaction.
-  - opening line → reaction `wave` or `wave-small`.
+  - opening line with a faked `{"mood": "happy"}` → reaction `wave` or `wave-small`, still the same clip 1.5 s after the mood answer (not replaced by a happy clip).
   - Hold to talk during a reaction → `reaction` becomes `null` within 1 s.
   - hips x/z within 0.02 of rest after 10 turns.
   - all `/motions/*` routes faked to 404 → `clips === false`, idle body still moves (existing idle-motion check passes), no page errors.
@@ -84,7 +84,7 @@ The pack zip is at `~/Downloads/VRMA.zip` (BOOTH 9262554); unpack it into a scra
 ### Task 2: The model names a gesture (spec approach B)
 
 **Files:**
-- Modify: `src/tutor/mood.py`, `src/tutor/prompts.py` (`build_mood_prompt`), `src/tutor/app.py` (`MoodResponse`, `/api/mood`)
+- Modify: `src/tutor/mood.py`, `src/tutor/prompts.py` (`build_mood_prompt`), `src/tutor/schemas.py` (`MoodResponse`), `src/tutor/app.py` (`/api/mood`)
 - Modify: `tests/test_mood.py`, `tests/test_api.py`
 - Modify: `web/app.js` (pass `body.gesture`), `experiments/mood_check.py`, `experiments/browser_check.py`
 
