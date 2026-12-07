@@ -187,7 +187,23 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     hipsRest = null;
   }
 
+  // Fades the base back in once no reaction is playing. fadeIn/fadeOut always
+  // schedule from 1/0, so they are guarded by the current weight to avoid snaps.
+  function fadeBaseIn() {
+    if (!baseAction || reactionAction || baseAction.getEffectiveWeight() > 0.999) return;
+    // startBase() parked the base with setEffectiveWeight(0), which zeroes the
+    // base weight that fading multiplies — restore it before fading back in.
+    baseAction.weight = 1;
+    baseAction.reset().fadeIn(BASE_FADE_S).play();
+  }
+
+  function fadeBaseOut(secs) {
+    if (baseAction && baseAction.getEffectiveWeight() > 0.001) baseAction.fadeOut(secs);
+  }
+
   // Starts the looping base layer of the given kind, crossfaded from the old one.
+  // While a reaction plays, the new base starts at weight 0 and only fades in
+  // when the reaction ends (the reaction replaces the base, not blends with it).
   function startBase(kind) {
     const pool = kind === "explain" ? EXPLAIN_CLIPS : IDLE_CLIPS;
     const name = kind === "explain"
@@ -201,8 +217,13 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     next.setLoop(kind === "explain" ? THREE.LoopRepeat : THREE.LoopOnce, kind === "explain" ? Infinity : 1);
     next.clampWhenFinished = true;
     next.enabled = true;
-    if (baseAction) baseAction.fadeOut(BASE_FADE_S);
-    next.fadeIn(BASE_FADE_S).play();
+    fadeBaseOut(BASE_FADE_S);
+    if (reactionAction) {
+      next.setEffectiveWeight(0);
+      next.play();
+    } else {
+      next.fadeIn(BASE_FADE_S).play();
+    }
     baseAction = next;
     baseKind = kind;
   }
@@ -214,17 +235,19 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
       reactionAction = null;
       reactionName = null;
       action.fadeOut(REACTION_FADE_S);
-      if (baseAction) baseAction.reset().fadeIn(BASE_FADE_S).play();
+      fadeBaseIn();
     } else if (action === baseAction && baseKind === "idle") {
       startBase("idle"); // an idle loop ended: rotate to another idle
     }
   }
 
   // Plays a reaction clip once in the reaction slot, then back to the base.
-  // No-op for null, unknown names, or when clips are off.
+  // The base fades out while the reaction plays. No-op for null, unknown names,
+  // or when clips are off.
   function react(name) {
     if (!clipsOn || !mixer || !name || !clips[name]) return;
     if (reactionAction) reactionAction.fadeOut(REACTION_FADE_S);
+    fadeBaseOut(REACTION_FADE_S);
     const action = mixer.clipAction(clips[name]);
     action.reset();
     action.setLoop(THREE.LoopOnce, 1);
@@ -240,6 +263,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     reactionAction.fadeOut(REACTION_FADE_S);
     reactionAction = null;
     reactionName = null;
+    fadeBaseIn();
   }
 
   // One frame of clips mode: base + reaction on the mixer, then the code-made
@@ -421,7 +445,12 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     pose,
     setListening,
     react,
-    motionState: () => ({ clips: clipsOn, base: clipsOn ? baseKind : null, reaction: reactionName }),
+    motionState: () => ({
+      clips: clipsOn,
+      base: clipsOn ? baseKind : null,
+      reaction: reactionName,
+      baseWeight: clipsOn && baseAction ? baseAction.getEffectiveWeight() : null,
+    }),
     expressions: () => [...available],
     headPosition,
     hipsPosition,

@@ -505,7 +505,13 @@ with sync_playwright() as p:
     check("mood 'surprised' → reaction 'surprise' within 2 s", sur_ok,
           f"{time.time() - t0:.1f} s, {page.evaluate('window.__avatar.motionState()')}")
 
-    # Holding Talk during a reaction ends it within 1 s (Review Focus 1).
+    # While the reaction plays, the base clip is faded out (not blended 50/50).
+    page.wait_for_timeout(600)  # ~0.6 s into the reaction, after the 0.4 s fade
+    bw = page.evaluate("window.__avatar.motionState().baseWeight")
+    check("~0.6 s into a reaction the base clip is faded out (baseWeight < 0.1)",
+          bw is not None and bw < 0.1, f"baseWeight {bw}")
+
+    # Holding Talk during a reaction ends it within 1 s (Review Focus 1), and the base returns.
     page.evaluate("window.__clip = null")
     page.hover("#talk-btn"); page.mouse.down()
     try:
@@ -516,7 +522,32 @@ with sync_playwright() as p:
     page.mouse.up()
     check("Hold to talk during a reaction → the reaction ends within 1 s", end_react_ok,
           str(page.evaluate("window.__avatar.motionState()")))
+    page.wait_for_timeout(1000)  # 1 s after the reaction was cut
+    bw3 = page.evaluate("window.__avatar.motionState().baseWeight")
+    check("1 s after Hold to talk cut the reaction the base is back (baseWeight > 0.9)",
+          end_react_ok and bw3 is not None and bw3 > 0.9, f"baseWeight {bw3}")
     page.wait_for_timeout(2500); wait_ready(); audio_idle()
+
+    # A reaction that plays to its end also brings the base back.
+    n = page.locator(".message.tutor").count()
+    page.fill("#message-input", "ほんとうですか。"); page.keyboard.press("Enter")
+    page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {n}", timeout=90000)
+    try:
+        page.wait_for_function("window.__avatar.motionState().reaction === 'surprise'", timeout=2000)
+        sur2 = True
+    except PlaywrightTimeout:
+        sur2 = False
+    try:
+        page.wait_for_function("window.__avatar.motionState().reaction === null", timeout=20000)
+        react_ended = True
+    except PlaywrightTimeout:
+        react_ended = False
+    page.wait_for_timeout(1000)  # 1 s after the reaction ended by itself
+    bw2 = page.evaluate("window.__avatar.motionState().baseWeight")
+    check("1 s after the reaction played to its end the base is back (baseWeight > 0.9)",
+          sur2 and react_ended and bw2 is not None and bw2 > 0.9,
+          f"reaction started {sur2}, ended {react_ended}, baseWeight {bw2}")
+    wait_ready(); audio_idle()
 
     # A faked mood 'angry' plays no reaction clip (the pack has none; the pose stays code-made).
     page.unroute("**/api/mood")
