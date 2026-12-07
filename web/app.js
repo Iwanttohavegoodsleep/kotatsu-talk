@@ -1,5 +1,4 @@
 import { renderRuby } from "./ruby.js";
-import { REVEAL_FALLBACK_MS, revealDelays, renderRevealRuby } from "./reveal.js";
 import { pickVerb, formatElapsed, formatDetail } from "./thinking.js";
 import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText, playbackErrorMessage } from "./speech.js";
 import { createPlayer } from "./player.js";
@@ -74,11 +73,8 @@ let starting = null; // the pending recorder.start() promise, so endTalk can wai
 let pressedAt = 0;
 let voiceTurnStart = null; // performance.now() when a spoken turn was released
 
-// Live touches (plan 5 task 5): the reveal fallback timers, the mic wave frame,
-// and the role request that is sent once per conversation, after the first
+// Live touches (plan 5 task 5): the mic wave frame and the role request that is sent once per conversation, after the first
 // speech audio ("Try this scenario again" keeps the role).
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const revealTimers = new Set();
 let waveFrame = null;
 let roleRequested = false;
 
@@ -383,8 +379,6 @@ fetch("/api/voice")
 // Clears the messages and every live-touch timer bound to them.
 function clearMessages() {
   messagesEl.querySelectorAll(".thinking").forEach((t) => t._stopTimer?.());
-  for (const t of revealTimers) clearTimeout(t);
-  revealTimers.clear();
   messagesEl.replaceChildren();
 }
 
@@ -587,7 +581,6 @@ async function sendSpokenTurn(wav, releasedAt) {
 async function requestReply(userText, spoken = false) {
   setWaiting(true);
   replySeq += 1;
-  if (lastTutorEntry) revealAll(lastTutorEntry); // a new reply shows any older line in full
   const waiting = addThinking();
   const conversationId = currentConversation(state);
   abortController = new AbortController();
@@ -627,12 +620,6 @@ async function requestReply(userText, spoken = false) {
     setStatusMood("neutral");
     avatar?.setMood("neutral"); // an old mood never carries into this reply
     lastTutorEntry.turn = tutorTurn;
-    // If the speech audio has not started when this timer fires, the text shows in full.
-    if (entry._revealPending) {
-      const timer = setTimeout(() => revealAll(entry), REVEAL_FALLBACK_MS);
-      entry._revealTimer = timer;
-      revealTimers.add(timer);
-    }
     const speakable = speakableText(body.reply.text);
     // Speech never waits for the mood or the role name. Both are asked for once the
     // speech audio has arrived (or failed): run at the same time, Qwen and VOICEVOX
@@ -645,7 +632,6 @@ async function requestReply(userText, spoken = false) {
     if (speakable) speakReply(speakable, conversationId, onAudio);
     else {
       entry._detail.textContent = formatDetail(entry._chatMs, null);
-      revealAll(entry); // nothing speakable: the text shows at once
       onAudio();
     }
   } catch (err) {
@@ -721,7 +707,6 @@ async function speakReply(text, conversationId, onAudio = () => {}) {
     });
     if (!res.ok) {
       onAudio();
-      revealAll(entry); // no voice: the text shows in full at once
       if (entry?._detail) entry._detail.textContent = formatDetail(entry._chatMs, null);
       const detail = await errorDetail(res);
       if (isStale(state, conversationId)) return; // old conversation: drop silently
@@ -734,7 +719,6 @@ async function speakReply(text, conversationId, onAudio = () => {}) {
     if (entry?._detail) entry._detail.textContent = formatDetail(entry._chatMs, performance.now() - speakStart);
   } catch (err) {
     onAudio();
-    revealAll(entry); // no voice: the text shows in full at once
     if (entry?._detail) entry._detail.textContent = formatDetail(entry._chatMs, null);
     if (isStale(state, conversationId)) return;
     addError("Could not reach the server. Is it running?");
@@ -765,12 +749,10 @@ async function playEntry(blob, conversationId, mouth = [], turn = null) {
     const playing = player.play(blob, mouth); // stops the old clip first (its onFinish runs now)
     speakingTurn = turn;
     avatarPanel.classList.add("speaking"); // the glow rises while the tutor speaks
-    // Wait for the playback to start before scheduling the reveal: audio.duration
-    // is NaN until the clip's metadata has loaded, and a NaN duration would put
-    // every unit on screen at once.
     await playing;
-    scheduleReveal(player.audio.duration * 1000); // the reply reveals with the voice
   } catch (err) {
+    // Playback failed (e.g. blocked by the browser): the speaking glow goes off.
+    avatarPanel.classList.remove("speaking");
     if (isStale(state, conversationId)) return;
     const message = playbackErrorMessage(err);
     if (message !== null) addError(message);
@@ -835,37 +817,6 @@ function removeWaiting(el) {
   el?.remove();
 }
 
-// Shows every reveal unit of the entry at once (no voice, the fallback timer,
-// Translate, End or a new reply).
-function revealAll(entry) {
-  if (!entry) return;
-  if (entry._revealTimer) {
-    clearTimeout(entry._revealTimer);
-    revealTimers.delete(entry._revealTimer);
-    entry._revealTimer = null;
-  }
-  entry._revealPending = false;
-  entry.querySelector(".body")?.classList.add("revealed");
-}
-
-// Schedules the entry's reveal units over the audio's length. Runs once per
-// entry, so Replay does not re-run the reveal.
-function scheduleReveal(durationMs) {
-  const entry = lastTutorEntry;
-  if (!entry || !entry._revealPending) return;
-  entry._revealPending = false;
-  if (entry._revealTimer) {
-    clearTimeout(entry._revealTimer);
-    revealTimers.delete(entry._revealTimer);
-    entry._revealTimer = null;
-  }
-  const delays = revealDelays(entry._units.length, durationMs);
-  entry._units.forEach((unit, i) => {
-    unit.style.transitionDelay = `${delays[i]}ms`;
-    unit.classList.add("on");
-  });
-}
-
 function addTutorTurn(reply, chatMs) {
   const entry = document.createElement("div");
   entry.className = "message tutor";
@@ -873,11 +824,7 @@ function addTutorTurn(reply, chatMs) {
   entry._chatMs = chatMs;
   const body = document.createElement("div");
   body.className = "body";
-  const reveal = renderRevealRuby(reply.segments); // tutor text only via renderRevealRuby (escapes everything)
-  body.innerHTML = reveal.html;
-  entry._units = [...body.querySelectorAll(".ch")];
-  entry._revealPending = !reducedMotion && reveal.count > 0;
-  if (!entry._revealPending) body.classList.add("revealed");
+  body.innerHTML = renderRuby(reply.segments); // tutor text only via renderRuby (escapes everything)
   const tools = document.createElement("div");
   tools.className = "tools";
   let translation = null;
@@ -912,9 +859,7 @@ function addTutorTurn(reply, chatMs) {
       }
     }
     // The translation swaps the line's content in place; there is no separate line.
-    // Both directions show the full text at once (a mid-reveal line included).
     showingEnglish = !showingEnglish;
-    revealAll(entry);
     if (showingEnglish) {
       body.textContent = translation; // textContent: the English is never HTML
       body.classList.add("en");

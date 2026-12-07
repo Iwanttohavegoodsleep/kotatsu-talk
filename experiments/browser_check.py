@@ -184,29 +184,6 @@ SAMPLE_SPEECH = """() => { window.__sample = (async () => {
   return { maxMouth, maxHappy, after: mouth(window.__avatar.weights() || {}), keys: [...keys] };
 })(); }"""
 
-# Samples the newest tutor line's reveal units right after its audio starts, or
-# null when no audio plays. Sampled here, in the page: a poll from the checker can
-# land a second or more late while the avatar is drawn.
-#   visible: how many .ch units are fully shown
-#   revealed: the page's own all-at-once path (.body.revealed) ran instead
-#   lastDelay: the newest unit's staggered delay, e.g. "3024ms" ("" when unstaggered)
-SAMPLE_REVEAL = """() => { window.__reveal = (async () => {
-  const t0 = performance.now();
-  while (!(window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0)) {
-    if (performance.now() - t0 > 60000) return null;
-    await new Promise(r => setTimeout(r, 10));
-  }
-  await new Promise(r => setTimeout(r, 20));
-  const es = [...document.querySelectorAll('.message.tutor')];
-  const b = es[es.length - 1].querySelector('.body');
-  const units = [...b.querySelectorAll('.ch')];
-  const a = window.__lastAudio;
-  return { t: a.currentTime, d: a.duration, total: units.length,
-           visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length,
-           revealed: b.classList.contains('revealed'),
-           lastDelay: units.length ? units[units.length - 1].style.transitionDelay : '' };
-})(); }"""
-
 # Samples the avatar's body for ms: per bone axis its range and mean frame-to-frame change.
 POSE_SAMPLE = """async (ms) => {
   const rows = []; const t0 = performance.now();
@@ -730,35 +707,6 @@ with sync_playwright() as p:
     check("thinking line: gone once the reply text shows",
           page.locator(".thinking").count() == 0 and page.locator(".message.tutor .body").count() >= 1)
 
-    # Reveal with the voice: units appear over the audio; all visible by its end.
-    # A fixed short clip answers /api/speak at once.
-    page.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
-    wait_ready(); audio_idle()
-    page.evaluate(SAMPLE_REVEAL)
-    page.fill("#message-input", "すしがすきです。"); page.keyboard.press("Enter")
-    rev = page.evaluate("window.__reveal")
-    if rev is None:
-        mid_ok, end_ok, mid_detail = False, False, "speech never started"
-    else:
-        # The units are staggered over the audio: some must still be hidden as it starts.
-        mid_ok = (rev["total"] > 0 and rev["visible"] < rev["total"] and not rev["revealed"]
-                  and re.fullmatch(r"\d+(\.\d+)?ms", rev["lastDelay"]) is not None
-                  and float(rev["lastDelay"][:-2]) > 0)
-        mid_detail = (f"{rev['visible']}/{rev['total']} visible at {rev['t']:.2f}s of {rev['d']:.1f}s, "
-                      f"revealed at once {rev['revealed']}, last delay {rev['lastDelay']!r}")
-        try:
-            page.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
-        except PlaywrightTimeout:
-            pass
-        page.wait_for_timeout(400)  # the last unit's fade finishes after the audio
-        end = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
-            const units = [...b.querySelectorAll('.ch')];
-            return { total: units.length, visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length }; }""")
-        end_ok = end["total"] > 0 and end["visible"] == end["total"]
-    check("reveal: when the speech starts, the newest tutor line has .ch units and not all are visible yet", mid_ok, mid_detail)
-    check("reveal: by the end of the audio every unit is visible", end_ok)
-    page.unroute("**/api/speak")
-
     # Speaking glow and the detail line, on the next turn.
     wait_ready(); audio_idle()
     page.fill("#message-input", "コーヒーをのみます。"); page.keyboard.press("Enter")
@@ -793,7 +741,7 @@ with sync_playwright() as p:
           wave_ok, f"rec {rec}, bars {len(h1)}, changed {h1 != h2}")
     wait_ready(); page.wait_for_timeout(2500); audio_idle()
 
-    # No voice: /api/speak 503 -> the reply shows in full at once, plus the plain error.
+    # No voice: /api/speak 503 -> the reply text is there, plus the plain error.
     page.route("**/api/speak", lambda r: r.fulfill(status=503, json={"detail": "TEST SPEAK ERROR: voice is down."}))
     wait_ready(); audio_idle()
     before = page.locator(".message.tutor").count()
@@ -801,48 +749,17 @@ with sync_playwright() as p:
     page.fill("#message-input", "おみずをください。"); page.keyboard.press("Enter")
     try:
         page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {before}", timeout=90000)
-        page.wait_for_timeout(500)  # the 503 has arrived by now; no 3 s fallback wait
+        page.wait_for_timeout(500)  # the 503 has arrived by now
         full = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
-            const units = [...b.querySelectorAll('.ch')];
-            return { total: units.length, visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length, text: b.textContent }; }""")
+            return { text: b.innerText }; }""")
         err_shown = page.locator(".message.error").count() > errs0 and "TEST SPEAK ERROR" in page.locator("#messages").inner_text()
-        novoice_ok = full["total"] > 0 and full["visible"] == full["total"] and full["text"].strip() != "" and err_shown
+        novoice_ok = full["text"].strip() != "" and err_shown
     except PlaywrightTimeout:
         novoice_ok, full, err_shown = False, {}, False
-    check("no voice (/api/speak 503): the reply shows in full at once and the plain error appears", novoice_ok,
-          f"{full.get('visible')}/{full.get('total')} visible, error shown {err_shown}")
+    check("no voice (/api/speak 503): the reply text shows and the plain error appears", novoice_ok,
+          f"text {full.get('text', '')[:30]!r}, error shown {err_shown}")
     page.unroute("**/api/speak")
     wait_ready()
-
-    # Slow voice: /api/speak held 4 s in the page -> the text waits for the voice
-    # (still hidden 3.3 s after the reply) and then reveals with it, all visible by the end.
-    page.evaluate("""() => { window.__origFetch = window.fetch; window.fetch = async (u, o) => {
-        const res = await window.__origFetch(u, o);
-        if (!String(u).includes('/api/speak')) return res;
-        const body = await res.blob();
-        await new Promise(r => setTimeout(r, 4000));
-        return new Response(body, { status: res.status, headers: res.headers }); }; }""")
-    wait_ready(); audio_idle()
-    before = page.locator(".message.tutor").count()
-    page.fill("#message-input", "ゆっくりおねがいします。"); page.keyboard.press("Enter")
-    LAST_UNITS = """() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
-        const units = [...b.querySelectorAll('.ch')]; return { total: units.length, visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length }; }"""
-    try:
-        page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {before}", timeout=90000)
-        page.wait_for_timeout(3300)  # the voice is still held back
-        waiting = page.evaluate(LAST_UNITS)
-        page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0", timeout=30000)
-        page.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
-        page.wait_for_timeout(400)  # the last unit's fade
-        done = page.evaluate(LAST_UNITS)
-        slow_ok = waiting["total"] > 0 and waiting["visible"] < waiting["total"] and done["visible"] == done["total"]
-    except PlaywrightTimeout:
-        slow_ok, waiting, done = False, None, None
-    check("slow voice (/api/speak held 4 s): the text waits for the voice, then reveals with it (all visible by the end)",
-          slow_ok, f"at 3.3 s {waiting}, at the end {done}")
-    page.evaluate("() => { window.fetch = window.__origFetch; }")
-    page.wait_for_timeout(5000)  # the held speak answer arrives and plays out
-    wait_ready(); audio_idle()
 
     # A late voice from an older reply never plays once the next message is sent:
     # reply A's voice is held 1.5 s, the learner sends B at once, B's reply is held 3 s.
@@ -877,36 +794,27 @@ with sync_playwright() as p:
     page.wait_for_timeout(4000)
     wait_ready(); audio_idle()
 
-    # Translate mid-reveal: the English shows in full; switching back shows the full Japanese.
+    # Playback blocked (audio.play() rejects): the reply text is there and the glow goes off (PR #41 review).
+    page.evaluate("""() => { window.__origPlay2 = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('blocked', 'NotAllowedError')); }; }""")
     wait_ready(); audio_idle()
-    page.fill("#message-input", "みそラーメンをおねがいします。"); page.keyboard.press("Enter")
+    n = page.locator(".message.tutor").count()
+    page.fill("#message-input", "すみません。"); page.keyboard.press("Enter")
+    blocked = None
     try:
-        page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0", timeout=60000)
-        page.wait_for_timeout(200)  # mid-reveal
-        page.locator(".message.tutor").last.locator(".english-toggle").click()
+        page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {n}", timeout=90000)
         page.wait_for_function("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
-            return b.classList.contains('en'); }""", timeout=30000)
-        en = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
-            return { text: b.textContent, ch: b.querySelectorAll('.ch').length }; }""")
-        en_ok = en["ch"] == 0 and len(en["text"].strip()) > 0
+            return b.innerText.trim().length > 0 && document.querySelectorAll('.message.error').length > 0; }""", timeout=20000)
+        blocked = page.evaluate("""() => ({ glow: document.getElementById('avatar-panel').classList.contains('speaking'),
+            thinking: document.querySelectorAll('.thinking').length })""")
     except PlaywrightTimeout:
-        en_ok, en = False, {}
-    check("Translate mid-reveal: the English shows in full (no hidden units left)", en_ok,
-          f"ch {en.get('ch')}, text {en.get('text', '')[:40]!r}")
-    try:
-        page.locator(".message.tutor").last.locator(".english-toggle").click()
-        page.wait_for_function("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
-            return !b.classList.contains('en') && !!b.querySelector('ruby'); }""", timeout=30000)
-        ja = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const b = es[es.length-1].querySelector('.body');
-            const units = [...b.querySelectorAll('.ch')];
-            return { text: b.textContent, ch: units.length, hidden: units.filter(u => parseFloat(getComputedStyle(u).opacity) <= 0.99).length }; }""")
-        ja_ok = ja["text"].strip() != "" and (ja["ch"] == 0 or ja["hidden"] == 0)
-    except PlaywrightTimeout:
-        ja_ok, ja = False, {}
-    check("Translate back mid-reveal: the full Japanese shows at once", ja_ok, f"{ja}")
+        pass
+    check("playback blocked: the reply text and an error show, no thinking line, the glow is off",
+          bool(blocked and not blocked["glow"] and blocked["thinking"] == 0), f"{blocked}")
+    page.evaluate("() => { HTMLMediaElement.prototype.play = window.__origPlay2; }")
     wait_ready(); audio_idle()
 
-    # End mid-reveal: nothing from the old conversation shows afterwards.
+    # End while the tutor speaks: nothing from the old conversation shows afterwards.
     wait_ready(); audio_idle()
     page.fill("#message-input", "おかいけいをおねがいします。"); page.keyboard.press("Enter")
     try:
@@ -920,7 +828,7 @@ with sync_playwright() as p:
         page.click("#new-btn")
     page.click("#start-btn"); wait_ready()
     txt = page.locator("#messages").inner_text()
-    check("End mid-reveal: nothing from the old conversation shows afterwards",
+    check("End while the tutor speaks: nothing from the old conversation shows afterwards",
           ended and old.strip() not in txt and page.locator(".message.tutor").count() == 1 and page.locator(".thinking").count() == 0,
           f"old line {old[:30]!r}, tutor lines {page.locator('.message.tutor').count()}")
 
@@ -955,24 +863,14 @@ with sync_playwright() as p:
     page.unroute("**/api/role")
     end_to_setup()  # back at setup for the sections below
 
-    # Reduced motion (and a 503 role) in a fresh context: the reply shows in full at once.
-    rc = browser.new_context(reduced_motion="reduce")
+    # A 503 from /api/role in a fresh context: the title stays "Tutor".
+    rc = browser.new_context()
     rp = rc.new_page()
     rp.add_init_script(INIT)
     rp.route("**/api/role", lambda r: r.fulfill(status=503, body="role down", content_type="text/plain"))
     rp.goto(URL)
     rp.select_option("#level", "N5")
     rp.click("#start-btn")
-    try:
-        rp.wait_for_function("document.querySelectorAll('.message.tutor .body .ch').length > 0", timeout=60000)
-        rm = rp.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor .body')]; const b = es[es.length-1];
-            const units = [...b.querySelectorAll('.ch')];
-            return { total: units.length, visible: units.filter(u => parseFloat(getComputedStyle(u).opacity) > 0.99).length }; }""")
-        rm_ok = rm["total"] > 0 and rm["visible"] == rm["total"]
-        rm_detail = f"{rm['visible']}/{rm['total']} visible"
-    except PlaywrightTimeout:
-        rm_ok, rm_detail = False, "no .ch units"
-    check("reduced motion: the reply shows in full at once", rm_ok, rm_detail)
     try:
         rp.wait_for_function("window.__plays >= 1", timeout=60000)
         rp.wait_for_timeout(1500)

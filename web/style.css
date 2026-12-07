@@ -607,24 +607,6 @@ body.light .message.error {
   opacity: 0.7;
 }
 
-/* The reveal: units fade in from a slight blur, in time with the voice. */
-.message.tutor .body .ch {
-  opacity: 0;
-  filter: blur(4px);
-  transition: opacity 0.35s ease-out, filter 0.35s ease-out;
-}
-
-.message.tutor .body .ch.on {
-  opacity: 1;
-  filter: none;
-}
-
-.message.tutor .body.revealed .ch {
-  opacity: 1;
-  filter: none;
-  transition: none;
-}
-
 /* Detail line under a message; the little branch is drawn, not a character. */
 .detail {
   display: flex;
@@ -721,14 +703,8 @@ body.light .message.error {
   }
 }
 
-/* Reduced motion: the reveal and the moving effects turn off, text shows at once. */
+/* Reduced motion: the moving effects turn off. */
 @media (prefers-reduced-motion: reduce) {
-  .message.tutor .body .ch {
-    opacity: 1 !important;
-    filter: none !important;
-    transition: none !important;
-  }
-
   .message,
   .thinking .spark,
   .thinking .w,
