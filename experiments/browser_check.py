@@ -638,6 +638,12 @@ with sync_playwright() as p:
             return { color: cs.color, fg: getComputedStyle(b).color, size: parseFloat(cs.fontSize), opacity: cs.opacity }; }""")
         check("furigana is readable: the main text colour, at least 11 px",
               rt and rt["color"] == rt["fg"] and rt["size"] >= 11 and rt["opacity"] == "1", f"rt {rt}")
+        top = page.evaluate("""() => { const m = document.getElementById('messages'); m.scrollTop = 0;
+            const r = m.querySelector('rt'); if (!r) return null;
+            const fade = parseFloat(getComputedStyle(m).maskImage.match(/(\\d+)px/)?.[1] || 0);
+            return { gap: r.getBoundingClientRect().top - m.getBoundingClientRect().top, fade }; }""")
+        check("top furigana is below the fade when scrolled to the top",
+              top and top["fade"] > 0 and top["gap"] >= top["fade"], f"{top}")
     except PlaywrightTimeout:
         check("Translate again brings the Japanese back with its <ruby>", False, "Japanese with <ruby> never came back")
 
