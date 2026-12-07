@@ -56,6 +56,7 @@ class OllamaClient:
             "messages": [{"role": "system", "content": system}, *messages],
             "stream": False,
             "think": False,  # thinking first makes replies far too slow (or empty) for a conversation
+            "keep_alive": -1,  # stay loaded: Ollama unloads after 5 idle min, and reloading costs 10-30 s
             "options": {"temperature": 0.7, "num_ctx": 8192},
         }
         r = await self._post(body, self.timeout_s, f"The tutor took too long to answer (over {self.timeout_s:.0f}s).")
@@ -70,6 +71,7 @@ class OllamaClient:
             "messages": [{"role": "system", "content": system}, *messages],
             "stream": False,
             "think": False,
+            "keep_alive": -1,
             "format": schema,
             "options": {"temperature": 0.2, "num_ctx": 8192},
         }
