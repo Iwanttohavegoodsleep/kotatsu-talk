@@ -98,10 +98,10 @@ test("pickImage returns only pictures of the matching time (random 0 and 0.999)"
 });
 
 test("pickImage falls back to all images when no picture matches the time", () => {
-  const laundromat = placeById("laundromat"); // only a day picture
+  const library = placeById("library"); // only a day picture
   assert.equal(timeOfDay(20), "night");
-  const src = pickImage(laundromat, 20, () => 0.5);
-  assert.ok(laundromat.images.some((i) => i.src === src));
+  const src = pickImage(library, 20, () => 0.5);
+  assert.ok(library.images.some((i) => i.src === src));
 });
 
 test("pickImage always returns one of the place's images, also for a bad place", () => {
@@ -115,5 +115,14 @@ test("pickImage always returns one of the place's images, also for a bad place",
   for (const bad of [null, undefined, "mars", 42, {}]) {
     const src = pickImage(bad, 10, () => 0);
     assert.ok(fallback.images.some((i) => i.src === src), String(bad));
+  }
+});
+
+test("every .webp file in web/scenes/ is listed by some place", () => {
+  const listed = new Set(PLACES.flatMap((p) => p.images.map((i) => i.src)));
+  const files = fs.readdirSync(webPath("/scenes/")).filter((f) => f.endsWith(".webp"));
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    assert.ok(listed.has("/scenes/" + file), `unreferenced file /scenes/${file}`);
   }
 });
