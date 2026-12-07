@@ -1,4 +1,5 @@
 import { renderRuby } from "./ruby.js";
+import { pickVerb, formatElapsed, formatDetail } from "./thinking.js";
 import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText, playbackErrorMessage } from "./speech.js";
 import { createPlayer } from "./player.js";
 import { createRecorder } from "./recorder.js";
@@ -52,6 +53,9 @@ const messageInput = document.getElementById("message-input");
 const talkBtn = document.getElementById("talk-btn");
 const sendBtn = document.getElementById("send-btn");
 const endBtn = document.getElementById("end-btn");
+const chatTitle = document.getElementById("chat-title");
+const statusMood = document.getElementById("status-mood");
+const waveBars = [...document.querySelectorAll("#wave i")];
 const reviewView = document.getElementById("review-view");
 const reviewStatus = document.getElementById("review-status");
 const skipReviewBtn = document.getElementById("skip-review-btn");
@@ -69,6 +73,11 @@ let starting = null; // the pending recorder.start() promise, so endTalk can wai
 let pressedAt = 0;
 let voiceTurnStart = null; // performance.now() when a spoken turn was released
 
+// Live touches (plan 5 task 5): the mic wave frame and the role request that is sent once per conversation, after the first
+// speech audio ("Try this scenario again" keeps the role).
+let waveFrame = null;
+let roleRequested = false;
+
 // Avatar and moods. Every tutor reply gets a turn number; a mood answer is kept
 // only for the current turn, before that turn's speech has finished (acceptMood).
 let avatar = null; // createAvatar(...) result while the avatar is on and working
@@ -77,10 +86,12 @@ let avatarFailed = false; // a load or WebGL error: don't try again this visit
 let tutorTurn = 0;
 let turnFinished = true;
 let speakingTurn = null; // the turn whose audio the player is playing
+let replySeq = 0; // goes up with every reply request: a voice that arrives after the learner sent the next message never auto-plays
 let turnMood = "neutral"; // the accepted mood of the current turn (shown once the model has loaded)
 player.onFinish(() => {
   if (speakingTurn !== null && speakingTurn === tutorTurn) turnFinished = true;
   speakingTurn = null;
+  avatarPanel.classList.remove("speaking"); // the glow ends with the audio
 });
 
 // Review state: the pending /api/review fetch, a review id (bumped when a
@@ -160,6 +171,13 @@ function updateStatusLine() {
   statusSpeed.textContent = speedSelect.value === "slow" ? "slow speech" : "normal speech";
 }
 updateStatusLine();
+
+// The mood in the status line; the dot colour per mood comes from CSS (data-mood).
+function setStatusMood(mood) {
+  statusMood.querySelector("span").textContent = `mood: ${mood}`; // textContent only
+  statusMood.dataset.mood = mood;
+}
+setStatusMood("neutral");
 
 // The scene picture, the place tag and the title line are fixed when a
 // conversation starts; the picture never changes mid-chat.
@@ -358,13 +376,22 @@ fetch("/api/voice")
   })
   .catch(() => {});
 
+// Clears the messages and every live-touch timer bound to them.
+function clearMessages() {
+  messagesEl.querySelectorAll(".thinking").forEach((t) => t._stopTimer?.());
+  messagesEl.replaceChildren();
+}
+
 startBtn.addEventListener("click", () => {
   abortController?.abort();
   player.stop();
   turnFinished = true;
   cancelRecording(); // a hold in progress stops the mic; no turn is sent
   startConversation(state);
-  messagesEl.replaceChildren();
+  clearMessages();
+  chatTitle.textContent = "Tutor"; // until /api/role answers
+  roleRequested = false;
+  setStatusMood("neutral");
   startScene();
   setupView.hidden = true;
   chatView.hidden = false;
@@ -380,7 +407,7 @@ endBtn.addEventListener("click", () => {
   cancelRecording(); // a hold in progress stops the mic; no turn is sent
   const history = [...state.history]; // copy before endConversation clears it
   endConversation(state);
-  messagesEl.replaceChildren();
+  clearMessages();
   chatView.hidden = true;
   if (hasReviewable(history)) startReview(history);
   else setupView.hidden = false;
@@ -430,6 +457,7 @@ async function startTalk() {
   avatar?.setListening(true); // the avatar leans in while the learner talks
   setTalkLabel("Recording… release to send");
   talkBtn.classList.add("recording");
+  startWave();
   starting = recorder.start();
   try {
     await starting;
@@ -438,8 +466,34 @@ async function startTalk() {
     avatar?.setListening(false);
     setTalkLabel("Hold to talk");
     talkBtn.classList.remove("recording");
+    stopWave();
     addError("The app can't use your microphone. Allow microphone access in the browser, or type instead.");
   }
+}
+
+// While recording, the input box lights up and its wave bars follow the mic level.
+function startWave() {
+  sendForm.classList.add("rec");
+  const tick = () => {
+    const level = recorder.level;
+    const t = performance.now();
+    waveBars.forEach((bar, k) => {
+      bar.style.height = `${4 + 18 * level * (0.5 + 0.5 * Math.abs(Math.sin(t / 250 + k * 0.9)))}px`;
+    });
+    waveFrame = requestAnimationFrame(tick);
+  };
+  waveFrame = requestAnimationFrame(tick);
+}
+
+function stopWave() {
+  sendForm.classList.remove("rec");
+  if (waveFrame !== null) {
+    cancelAnimationFrame(waveFrame);
+    waveFrame = null;
+  }
+  waveBars.forEach((bar) => {
+    bar.style.height = "";
+  });
 }
 
 // Resets the hold UI and waits out a pending recorder.start() (slow on first
@@ -450,6 +504,7 @@ async function settleRecording() {
   avatar?.setListening(false);
   setTalkLabel("Hold to talk");
   talkBtn.classList.remove("recording");
+  stopWave();
   if (starting) {
     try {
       await starting;
@@ -525,7 +580,8 @@ async function sendSpokenTurn(wav, releasedAt) {
 
 async function requestReply(userText, spoken = false) {
   setWaiting(true);
-  const waiting = addTutorBubble("…");
+  replySeq += 1;
+  const waiting = addThinking();
   const conversationId = currentConversation(state);
   abortController = new AbortController();
   // The just-typed message goes into the request but not yet into history;
@@ -533,6 +589,7 @@ async function requestReply(userText, spoken = false) {
   const messages = userText === null
     ? state.history
     : [...state.history, { role: "user", content: userText }];
+  const chatStart = performance.now();
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
@@ -547,36 +604,64 @@ async function requestReply(userText, spoken = false) {
     if (!res.ok) {
       const detail = await errorDetail(res);
       if (isStale(state, conversationId)) return; // old conversation: drop silently
-      waiting.remove();
+      removeWaiting(waiting);
       addError(detail);
       if (userText !== null) messageInput.value = userText; // let the learner retry
       return;
     }
     const body = await res.json();
     if (isStale(state, conversationId)) return; // old conversation: drop silently
-    waiting.remove();
-    addTutorTurn(body.reply);
+    removeWaiting(waiting);
+    const entry = addTutorTurn(body.reply, performance.now() - chatStart);
     commitTurn(state, userText, body.reply.text, spoken);
     tutorTurn += 1;
     turnFinished = false;
     turnMood = "neutral";
+    setStatusMood("neutral");
     avatar?.setMood("neutral"); // an old mood never carries into this reply
     lastTutorEntry.turn = tutorTurn;
     const speakable = speakableText(body.reply.text);
-    // Speech never waits for the mood. The mood is asked for once the speech audio
-    // has arrived (or failed): run at the same time, Qwen and VOICEVOX share the CPU
-    // and /api/speak took 0.8 s → 1.4 s (measured 2026-12-07). It still lands ~0.5 s in.
+    // Speech never waits for the mood or the role name. Both are asked for once the
+    // speech audio has arrived (or failed): run at the same time, Qwen and VOICEVOX
+    // share the CPU and /api/speak took 0.8 s → 1.4 s (measured 2026-12-07).
     const turn = tutorTurn;
-    const mood = () => requestMood(messages, body.reply.text, turn, conversationId);
-    if (speakable) speakReply(speakable, conversationId, mood);
-    else mood();
+    const onAudio = () => {
+      requestMood(messages, body.reply.text, turn, conversationId);
+      if (!roleRequested) requestRole(conversationId);
+    };
+    if (speakable) speakReply(speakable, conversationId, onAudio);
+    else {
+      entry._detail.textContent = formatDetail(entry._chatMs, null);
+      onAudio();
+    }
   } catch (err) {
     if (err.name === "AbortError" || isStale(state, conversationId)) return;
-    waiting.remove();
+    removeWaiting(waiting);
     addError("Could not reach the server. Is it running?");
     if (userText !== null) messageInput.value = userText;
   } finally {
     if (!isStale(state, conversationId)) setWaiting(false);
+  }
+}
+
+// Asks /api/role for the conversation partner's short Japanese role name, once
+// per conversation. Any failure is silent: the title keeps "Tutor".
+async function requestRole(conversationId) {
+  roleRequested = true;
+  try {
+    const res = await fetch("/api/role", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ level: levelSelect.value, scenario: scenarioInput.value, place: currentPlace().label }),
+    });
+    if (!res.ok) return;
+    const body = await res.json();
+    if (isStale(state, conversationId)) return; // old conversation: drop silently
+    if (body && typeof body.role === "string" && body.role !== "") {
+      chatTitle.textContent = body.role; // textContent: the role name is never HTML
+    }
+  } catch {
+    // no role name: the title stays "Tutor"
   }
 }
 
@@ -596,6 +681,7 @@ async function requestMood(messages, reply, turn, conversationId) {
     if (body && typeof body.mood === "string") {
       turnMood = body.mood;
       avatar?.setMood(body.mood);
+      setStatusMood(body.mood);
     }
   } catch {
     // no mood: the face stays as it is
@@ -609,8 +695,10 @@ async function requestMood(messages, reply, turn, conversationId) {
 async function speakReply(text, conversationId, onAudio = () => {}) {
   if (!text) return;
   const entry = lastTutorEntry; // the bubble this audio belongs to, fixed now
+  const seq = replySeq; // a newer request makes this voice Replay-only
   let blob;
   let mouth = [];
+  const speakStart = performance.now();
   try {
     const res = await fetch("/api/speak", {
       method: "POST",
@@ -619,6 +707,7 @@ async function speakReply(text, conversationId, onAudio = () => {}) {
     });
     if (!res.ok) {
       onAudio();
+      if (entry?._detail) entry._detail.textContent = formatDetail(entry._chatMs, null);
       const detail = await errorDetail(res);
       if (isStale(state, conversationId)) return; // old conversation: drop silently
       addError(detail);
@@ -627,8 +716,10 @@ async function speakReply(text, conversationId, onAudio = () => {}) {
     mouth = parseMouth(res.headers.get("X-Mouth"));
     blob = await res.blob();
     onAudio();
+    if (entry?._detail) entry._detail.textContent = formatDetail(entry._chatMs, performance.now() - speakStart);
   } catch (err) {
     onAudio();
+    if (entry?._detail) entry._detail.textContent = formatDetail(entry._chatMs, null);
     if (isStale(state, conversationId)) return;
     addError("Could not reach the server. Is it running?");
     return;
@@ -640,7 +731,9 @@ async function speakReply(text, conversationId, onAudio = () => {}) {
     const replay = entry.querySelector(".replay-btn");
     if (replay) replay.disabled = false;
   }
-  if (entry === lastTutorEntry) await playEntry(blob, conversationId, mouth, entry?.turn ?? null); // play stops any audio already playing
+  // Only the newest reply auto-plays, and only while no newer request has started
+  // (a late voice must not talk over the learner's next turn; Replay still has it).
+  if (entry === lastTutorEntry && seq === replySeq) await playEntry(blob, conversationId, mouth, entry?.turn ?? null); // play stops any audio already playing
 }
 
 // Plays a blob and reports playback failures plainly. AbortError (interrupted
@@ -655,8 +748,11 @@ async function playEntry(blob, conversationId, mouth = [], turn = null) {
     }
     const playing = player.play(blob, mouth); // stops the old clip first (its onFinish runs now)
     speakingTurn = turn;
+    avatarPanel.classList.add("speaking"); // the glow rises while the tutor speaks
     await playing;
   } catch (err) {
+    // Playback failed (e.g. blocked by the browser): the speaking glow goes off.
+    avatarPanel.classList.remove("speaking");
     if (isStale(state, conversationId)) return;
     const message = playbackErrorMessage(err);
     if (message !== null) addError(message);
@@ -698,25 +794,37 @@ function addLearnerTurn(text, { spoken = false } = {}) {
   scrollDown();
 }
 
-function addTutorBubble(text) {
-  const entry = document.createElement("div");
-  entry.className = "message tutor";
-  const body = document.createElement("div");
-  body.className = "body";
-  body.textContent = text;
-  entry.append(body);
-  messagesEl.append(entry);
+// The thinking line: a playful verb and a live timer while the tutor works on the reply.
+function addThinking() {
+  const el = document.createElement("div");
+  el.className = "thinking";
+  el.innerHTML = icons.SPARK + '<span class="w"></span><span class="sec"></span>'; // trusted icon + empty spans
+  el.querySelector(".w").textContent = pickVerb(tutorTurn); // textContent only
+  const sec = el.querySelector(".sec");
+  const t0 = performance.now();
+  sec.textContent = formatElapsed(0);
+  const timer = setInterval(() => {
+    sec.textContent = formatElapsed(performance.now() - t0);
+  }, 100);
+  el._stopTimer = () => clearInterval(timer);
+  messagesEl.append(el);
   scrollDown();
-  return entry;
+  return el;
 }
 
-function addTutorTurn(reply) {
+function removeWaiting(el) {
+  el?._stopTimer?.();
+  el?.remove();
+}
+
+function addTutorTurn(reply, chatMs) {
   const entry = document.createElement("div");
   entry.className = "message tutor";
   lastTutorEntry = entry;
+  entry._chatMs = chatMs;
   const body = document.createElement("div");
   body.className = "body";
-  body.innerHTML = renderRuby(reply.segments); // tutor text only via renderRuby
+  body.innerHTML = renderRuby(reply.segments); // tutor text only via renderRuby (escapes everything)
   const tools = document.createElement("div");
   tools.className = "tools";
   let translation = null;
@@ -774,9 +882,16 @@ function addTutorTurn(reply) {
     tools.append(replay);
   }
   tools.append(toggle);
-  entry.append(body, tools);
+  // The detail line: real timings ("replied in 1.3s · voice 0.4s"); the voice
+  // time is filled in when /api/speak answers (null when there is no voice).
+  const detail = document.createElement("div");
+  detail.className = "detail";
+  detail.textContent = formatDetail(chatMs, null);
+  entry._detail = detail;
+  entry.append(body, tools, detail);
   messagesEl.append(entry);
   scrollDown();
+  return entry;
 }
 
 function addError(text) {
@@ -803,7 +918,7 @@ skipReviewBtn.addEventListener("click", () => {
 againBtn.addEventListener("click", () => {
   leaveReview();
   startConversation(state); // fresh conversation, same level and scenario
-  messagesEl.replaceChildren();
+  clearMessages(); // the role name is kept ("Try this scenario again" reuses it)
   startScene();
   reviewView.hidden = true;
   setupView.hidden = true;

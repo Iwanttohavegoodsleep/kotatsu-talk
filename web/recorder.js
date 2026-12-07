@@ -3,6 +3,7 @@
 // The mic track is stopped after every turn; audio never leaves memory.
 
 import { downsample, encodeWav } from "./wav.js";
+import { micLevel } from "./wave.js";
 
 export function createRecorder() {
   let stream = null;
@@ -11,6 +12,7 @@ export function createRecorder() {
   let processor = null;
   let chunks = [];
   let sampleRate = 16000;
+  let level = 0; // the latest micLevel of the incoming audio while recording
 
   // start() rejects with the browser's error when there's no permission or no mic.
   async function start() {
@@ -24,8 +26,11 @@ export function createRecorder() {
     const mute = context.createGain();
     mute.gain.value = 0;
     chunks = [];
+    level = 0;
     processor.onaudioprocess = (e) => {
-      chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      const data = e.inputBuffer.getChannelData(0);
+      chunks.push(new Float32Array(data));
+      level = micLevel(data);
     };
     source.connect(processor);
     processor.connect(mute);
@@ -44,6 +49,7 @@ export function createRecorder() {
     stream = null;
     context = null;
     chunks = [];
+    level = 0;
     mine.processor?.disconnect();
     mine.source?.disconnect();
     mine.stream?.getTracks().forEach((t) => t.stop()); // mic off after each turn
@@ -58,5 +64,11 @@ export function createRecorder() {
     return encodeWav(downsample(all, mine.rate, 16000));
   }
 
-  return { start, stop };
+  return {
+    start,
+    stop,
+    get level() {
+      return stream ? level : 0;
+    },
+  };
 }
