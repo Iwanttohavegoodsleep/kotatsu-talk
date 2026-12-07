@@ -379,6 +379,56 @@ def test_mood_rejects_bad_request():
     assert client.post("/api/mood", json={"level": "N5", "messages": [], "reply": "  "}).status_code == 422
 
 
+def _role_body(**kw):
+    body = {"level": "N5", "scenario": "ordering at a ramen shop", "place": "Ramen shop"}
+    body.update(kw)
+    return body
+
+
+def test_role_returns_model_role():
+    fake = FakeLLM(raw_review={"role": "店員さん"})
+    r = make(fake).post("/api/role", json=_role_body())
+    assert r.status_code == 200 and r.json() == {"role": "店員さん"}
+
+
+def test_role_romaji_is_null():
+    fake = FakeLLM(raw_review={"role": "tenin-san"})
+    r = make(fake).post("/api/role", json=_role_body())
+    assert r.status_code == 200 and r.json() == {"role": None}
+
+
+def test_role_garbage_is_null():
+    fake = FakeLLM(raw_review="not json")
+    r = make(fake).post("/api/role", json=_role_body())
+    assert r.status_code == 200 and r.json() == {"role": None}
+
+
+def test_role_ollama_down_is_null():
+    fake = FakeLLM(error=LLMError("Can't reach Ollama at http://x. Start it with: ollama serve"))
+    r = make(fake).post("/api/role", json=_role_body())
+    assert r.status_code == 200 and r.json() == {"role": None}
+
+
+def test_role_sends_schema_and_timeout():
+    fake = FakeLLM(raw_review={"role": "店員さん"})
+    r = make(fake).post("/api/role", json=_role_body())
+    assert r.status_code == 200
+    assert fake.calls == []  # role never goes through chat()
+    assert len(fake.json_calls) == 1
+    system, messages, schema, timeout_s = fake.json_calls[0]
+    assert "N5" in system and "ramen shop" in system.lower() and "Ramen shop" in system
+    assert messages == [{"role": "user", "content": "Name the role."}]
+    assert schema["required"] == ["role"] and schema["properties"]["role"]["type"] == "string"
+    assert timeout_s == 5
+
+
+def test_role_rejects_bad_request():
+    client = make(FakeLLM())
+    assert client.post("/api/role", json={"level": "N6"}).status_code == 422
+    assert client.post("/api/role", json=_role_body(place="x" * 41)).status_code == 422
+    assert client.post("/api/role", json=_role_body(scenario="x" * 501)).status_code == 422
+
+
 # Snapshot taken before Plan 4 Task 3; build_system_prompt must not change.
 SNAPSHOT_N5_RAMEN = (
     "You are a Japanese conversation partner helping a learner practise speaking.\n\n"
