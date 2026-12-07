@@ -38,6 +38,8 @@ uv run japanese-tutor
 
 Then open http://127.0.0.1:8000 (the server binds to localhost only).
 
+The tutor model stays loaded on the GPU (~6.4 GB) while Ollama runs, so replies stay fast after a pause. To free the GPU when you're done (e.g. before a game): `ollama stop qwen3.5:9b`.
+
 The tutor is shown as an avatar that moves its mouth while speaking and shows a mood with each reply. On a slower computer, set **Avatar: Off** on the setup screen: nothing is drawn or loaded then.
 
 To use your own avatar, choose **Avatar model → Load .vrm…** on the setup screen and pick a `.vrm` file (VRoid Studio and most VTuber tools export it; up to 100 MB). It stays in this browser only and is used every time until you pick **Default** again. A plain `.glb` won't work: it needs to be a `.vrm`.
