@@ -36,7 +36,7 @@ The first approved set was Noraneko Games "Anime Backgrounds" (hand-painted). Th
 ## What was left out
 
 - Places with no Japanese-looking picture: ramen shop, convenience store, pharmacy, hotel, airport, bookstore, shrine, temple, onsen. A scenario set in one of them still works with the nearest place or Your room.
-- Pictures that look Philippine or Western (palm-tree malls, a tapsilog shop, jeepneys, tropical houses, mansions, condos), the real-life bar photos, bathrooms, joke and test renders, flood and fire scenes, dim "early morning" and "lights off" versions, and one file named after the Topaz Labs (AI upscaling) tool.
+- Pictures that look Philippine or Western (palm-tree malls, a tapsilog shop, jeepneys, tropical houses, mansions, condos), the real-life bar photos, bathrooms, joke and test renders, flood and fire scenes, dim "early morning" versions and "lights off" versions except one (`room_night_light_off`, the only night picture of the room), and one file named after the Topaz Labs (AI upscaling) tool.
 
 ## Processing
 
