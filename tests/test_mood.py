@@ -1,3 +1,5 @@
+import re
+
 from tutor.mood import MOOD_SCHEMA, MOODS, format_mood_input, pick_mood
 from tutor.prompts import build_mood_prompt
 from tutor.schemas import Message
@@ -36,6 +38,13 @@ def test_format_mood_input_keeps_last_6_and_ends_with_reply():
     assert "m4" in body[0] and "m9" in body[-1]
     assert "m3" not in out
     assert body[0].startswith("Tutor: ") and body[1].startswith("Learner: ")
+
+
+def test_mood_prompt_is_gender_neutral():
+    gendered = {"she", "her", "hers", "herself", "he", "him", "his", "himself"}
+    for scenario in ("ramen shop", ""):
+        words = re.findall(r"[a-z]+", build_mood_prompt("N5", scenario).lower())
+        assert not gendered & set(words)
 
 
 def test_build_mood_prompt_names_moods_and_never_for_mistakes():

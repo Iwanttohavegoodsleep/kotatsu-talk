@@ -79,7 +79,7 @@ test("a mood's pose scales with its weight", () => {
   assert.ok(Math.abs(h - f / 2) < 0.02, `half ${h}, full ${f}`);
 });
 
-test("she glances to the side at least once in any 15 s", () => {
+test("the avatar glances to the side at least once in any 15 s", () => {
   for (const from of [0, 15, 40, 100]) {
     const turn = series(IDLE, "head", 1, from, from + 15);
     assert.ok(Math.max(...turn.map(Math.abs)) > 0.18, `no glance in ${from}–${from + 15} s`);

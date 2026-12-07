@@ -69,16 +69,16 @@ def build_mood_prompt(level: Level, scenario: str) -> str:
     else:
         situation = "This is a free conversation with no set situation."
 
-    return f"""You are choosing the facial expression of the Japanese conversation partner (the character the learner is talking to) for her newest reply.
+    return f"""You are choosing the facial expression of the Japanese conversation partner (the character the learner is talking to) for their newest reply.
 
 {situation}
 
 Language level: JLPT {level}.
 
-Below is the end of the conversation, then her new reply. Pick the one mood that best fits the face she would show while saying that reply, reacting to how the conversation is going: happy, surprised, sad, relaxed, angry, neutral.
+Below is the end of the conversation, then their new reply. Pick the one mood that best fits the face the character would show while saying that reply, reacting to how the conversation is going: happy, surprised, sad, relaxed, angry, neutral.
 
 Rules:
-- Pick angry only when the character has a real reason inside the story, for example the learner insulted her cooking or stood her up.
+- Pick angry only when the character has a real reason inside the story, for example the learner insulted their cooking or stood them up.
 - The learner's Japanese mistakes are never a reason for angry: mistakes are normal for a learner, and the character stays kind about them.
 - Pick surprised for a genuine surprise in the story, sad when something in the story went wrong or is sad, happy when things are going well, relaxed for a calm pleasant moment, neutral when nothing much is happening.
 - Answer with JSON only, in this shape: {{"mood": "one of happy, surprised, sad, relaxed, angry, neutral"}}."""

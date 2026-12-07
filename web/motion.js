@@ -3,7 +3,7 @@
 // +x on the head and spine = forward/down, +z on the left shoulder = up.
 // avatar.js eases each bone toward this pose and mirrors x and z for VRM 0.x models.
 // "Lively" (developer, 2026-12-07): visible breathing, sway, head drifts, glances,
-// nods and arm movement while she speaks, mood poses, leaning in while listening.
+// nods and arm movement while the avatar speaks, mood poses, leaning in while listening.
 
 export const BONES = [
   "hips", "spine", "chest", "neck", "head",
