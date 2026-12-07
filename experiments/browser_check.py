@@ -690,9 +690,13 @@ with sync_playwright() as p:
 
     # End while the tutor speaks closes the mouth within 300 ms (Review Focus 1)
     wait_ready(); audio_idle(); page.fill("#message-input", "ありがとうございます。"); page.keyboard.press("Enter")
-    wait_speaking(); page.click("#end-btn"); page.wait_for_timeout(300)
+    wait_speaking(); page.evaluate("window.__avatar.react('clap')")
+    page.click("#end-btn"); page.wait_for_timeout(300)
     m = page.evaluate(MOUTH_NOW)
     check("End while the tutor speaks closes the mouth within 300 ms", m < 0.05, f"mouth {m:.3f}")
+    st_end = page.evaluate("window.__avatar.motionState()")
+    check("End mid-reaction ends the reaction (the next chat starts clean)",
+          st_end is not None and st_end["reaction"] is None, str(st_end))
     if page.is_visible("#review-view"):
         page.click("#new-btn")
     page.click("#start-btn")

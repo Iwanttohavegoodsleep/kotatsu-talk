@@ -145,7 +145,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
           if (!vrmAnimation) throw new Error("no vrmAnimation in the file");
           const clip = createVRMAnimationClip(vrmAnimation, vrm);
           // The face stays under the app's control: clips drive bones only.
-          clip.tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion") || t.name.endsWith(".position"));
+          clip.tracks = clip.tracks.filter((t) => !t.name.startsWith("VRMLookAt") && (t.name.endsWith(".quaternion") || t.name.endsWith(".position")));
           if (hipsTrackName) {
             for (const track of clip.tracks) {
               if (track.name !== hipsTrackName) continue;
@@ -414,6 +414,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
       for (const k of Object.keys(weights)) setValue(k, 0);
       vrm.expressionManager.update();
     }
+    if (!on) endReaction(); // the next chat starts clean, not mid-clap
     if (on && rafId === null) rafId = requestAnimationFrame(frame);
   }
 

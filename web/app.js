@@ -632,6 +632,7 @@ async function requestReply(userText, spoken = false) {
     const turn = tutorTurn;
     const opening = userText === null; // the conversation's opening line (no learner message yet)
     const onAudio = () => {
+      if (isStale(state, conversationId)) return; // the chat ended while the voice was coming
       requestMood(messages, body.reply.text, turn, conversationId, opening);
       if (!roleRequested) requestRole(conversationId);
       // The opening line gets a wave once its speech starts; the wave wins over the
