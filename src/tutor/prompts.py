@@ -84,6 +84,30 @@ Rules:
 - Answer with JSON only, in this shape: {{"mood": "one of happy, surprised, sad, relaxed, angry, neutral"}}."""
 
 
+def build_role_prompt(level: Level, scenario: str, place: str) -> str:
+    scenario = scenario.strip()
+    place = place.strip()
+    if scenario:
+        situation = f"The conversation happens in this situation: {scenario}"
+    else:
+        situation = "This is a free conversation with no set situation."
+    if place:
+        situation += f"\nThe place is: {place}"
+
+    return f"""You are choosing the role name of the Japanese conversation partner (the character the learner is talking to).
+
+{situation}
+
+Language level: JLPT {level}.
+
+Name the role of the person the learner talks to, as one short Japanese word a learner at level {level} can read, with さん where natural (for example 店員さん, 駅員さん, 先生, 友だち). Keep it to at most 8 characters, written only in hiragana, katakana or kanji: no romaji, no Latin letters, no spaces, no punctuation.
+
+Rules:
+- The role must never say or imply a gender: the character can be of any gender. Do not use a word that names one gender, and do not use a family word that implies one.
+- For a free conversation, use the place only to pick the role.
+- Answer with JSON only, in this shape: {{"role": "店員さん"}}."""
+
+
 def build_review_prompt(level: Level, scenario: str, max_fixes: int) -> str:
     scenario = scenario.strip()
     if scenario:

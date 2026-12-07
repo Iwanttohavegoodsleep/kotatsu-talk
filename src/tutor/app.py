@@ -16,14 +16,17 @@ from tutor.config import VOICE_CREDIT, load_settings
 from tutor.furigana import to_segments
 from tutor.llm import LLMError, OllamaClient
 from tutor.mood import MOOD_SCHEMA, format_mood_input, pick_mood
-from tutor.prompts import OPENING_CUE, TRANSLATE_SYSTEM_PROMPT, build_mood_prompt, build_review_prompt, build_system_prompt
+from tutor.prompts import OPENING_CUE, TRANSLATE_SYSTEM_PROMPT, build_mood_prompt, build_review_prompt, build_role_prompt, build_system_prompt
 from tutor.review import REVIEW_SCHEMA, apply_rules, fix_limit, format_transcript, select_lines, until_disconnected
+from tutor.role import ROLE_SCHEMA, pick_role
 from tutor.schemas import (
     ChatRequest,
     ChatResponse,
     MoodRequest,
     MoodResponse,
     ReviewRequest,
+    RoleRequest,
+    RoleResponse,
     ReviewResponse,
     SpeakRequest,
     TranscribeResponse,
@@ -153,6 +156,18 @@ async def mood(req: MoodRequest, llm: OllamaClient = Depends(get_llm)) -> MoodRe
     except LLMError:
         return MoodResponse(mood="neutral")
     return MoodResponse(mood=pick_mood(raw))
+
+
+@app.post("/api/role", response_model=RoleResponse)
+async def role(req: RoleRequest, llm: OllamaClient = Depends(get_llm)) -> RoleResponse:
+    # A role call never fails in a way the learner sees: any error or bad answer is null.
+    system = build_role_prompt(req.level, req.scenario, req.place)
+    messages = [{"role": "user", "content": "Name the role."}]
+    try:
+        raw = await llm.chat_json(system, messages, ROLE_SCHEMA, load_settings().role_timeout_s)
+    except LLMError:
+        return RoleResponse(role=None)
+    return RoleResponse(role=pick_role(raw))
 
 
 @app.post("/api/translate", response_model=TranslateResponse)
