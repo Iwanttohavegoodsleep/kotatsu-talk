@@ -38,6 +38,13 @@ def test_format_mood_input_keeps_last_6_and_ends_with_reply():
     assert body[0].startswith("Tutor: ") and body[1].startswith("Learner: ")
 
 
+def test_mood_prompt_is_gender_neutral():
+    gendered = {"she", "her", "hers", "herself", "he", "him", "his", "himself"}
+    for scenario in ("ramen shop", ""):
+        words = build_mood_prompt("N5", scenario).lower().split()
+        assert not gendered & set(words)
+
+
 def test_build_mood_prompt_names_moods_and_never_for_mistakes():
     p = build_mood_prompt("N5", "ramen shop")
     for m in MOODS:

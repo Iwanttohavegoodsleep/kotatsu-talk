@@ -348,8 +348,8 @@ async function startTalk() {
   recording = true;
   pressedAt = performance.now();
   player.stop(); // talking over the tutor stops its voice (and keeps it out of the mic)
-  turnFinished = true; // and ends her turn: a late mood for it is dropped
-  avatar?.setListening(true); // she leans in while the learner talks
+  turnFinished = true; // and ends the tutor's turn: a late mood for it is dropped
+  avatar?.setListening(true); // the avatar leans in while the learner talks
   talkBtn.textContent = "Recording… release to send";
   talkBtn.classList.add("recording");
   starting = recorder.start();

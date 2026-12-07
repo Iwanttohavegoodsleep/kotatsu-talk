@@ -1,5 +1,5 @@
 // The avatar: draws a VRM model on a canvas with three.js + three-vrm.
-// Her mouth follows player.mouth while the audio plays, she blinks, moves her body
+// Its mouth follows player.mouth while the audio plays, it blinks, moves its body
 // (motion.js: breathing, sway, glances, nods while speaking, mood poses, leaning in
 // while listening), looks at the camera, and shows the mood set by setMood.
 // createAvatar throws if WebGL can't start; load() rejects if the model can't load.
@@ -177,7 +177,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
       lastSpeakingAt = now;
       spokeSinceMood = true;
     }
-    // The mood fades back to neutral ~1 s after her speech for it ended.
+    // The mood fades back to neutral ~1 s after the avatar's speech for it ended.
     if (mood !== "neutral" && spokeSinceMood && !speaking && now - lastSpeakingAt > MOOD_HOLD_MS) mood = "neutral";
 
     if (vrm.expressionManager) {
