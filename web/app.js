@@ -349,6 +349,7 @@ window.__avatar = {
   expressions: () => (avatar ? avatar.expressions() : null),
   load: async (source) => (avatar ? [...(await avatar.load(source))] : null),
   headPosition: () => (avatar ? avatar.headPosition() : null),
+  hipsPosition: () => (avatar ? avatar.hipsPosition() : null),
   pose: () => (avatar ? avatar.pose() : null),
   ready: () => avatar !== null,
 };

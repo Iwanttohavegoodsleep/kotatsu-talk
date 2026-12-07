@@ -380,6 +380,9 @@ with sync_playwright() as p:
         head = page.evaluate("window.__avatar.headPosition()")
         check(f"[{name}] framed on the head bone: head in the canvas's upper half",
               head and 0 < head["y"] < 1 and abs(head["x"]) < 1, f"head at {head}")
+        hips = page.evaluate("window.__avatar.hipsPosition()")
+        check(f"[{name}] waist-up: hips in the canvas's lower part, so the scene shows around the avatar",
+              hips and -1 < hips["y"] < -0.4, f"hips at {hips}")
         share = drawn_share()
         check(f"[{name}] the canvas draws the avatar on the chat screen", share > 0.05, f"{share:.0%} of pixels drawn")
         audio_idle()
