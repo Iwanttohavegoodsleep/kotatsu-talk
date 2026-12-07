@@ -307,6 +307,7 @@ with sync_playwright() as p:
     except (PlaywrightError, PlaywrightTimeout) as e:
         heavy_ok, renderer = False, str(e)[:120]
     check(f"heaviest test avatar loaded for the timed turns ({AVATARS[HEAVIEST][0]})", heavy_ok, renderer)
+    hips_before = page.evaluate("window.__avatar.hipsWorld()")  # clips keep the hips in place (Plan 6 Task 1)
 
     def learner_count():
         return page.locator(".message.learner").count()
@@ -362,6 +363,11 @@ with sync_playwright() as p:
           f"median {statistics.median(good):.0f} ms" if good else "no timings")
     check("timing: slowest under 3000 ms (spec)", good and max(good) < 3000, f"slowest {max(good)} ms" if good else "no timings")
     check("no console errors during normal use", not console_errors, "; ".join(console_errors[:3]))
+    hips_after = page.evaluate("window.__avatar.hipsWorld()")
+    check("clips on: the hips stay in place over 10 turns (world x/z within 0.02 of the start)",
+          hips_before and hips_after
+          and abs(hips_after["x"] - hips_before["x"]) <= 0.02 and abs(hips_after["z"] - hips_before["z"]) <= 0.02,
+          f"{hips_before} -> {hips_after}")
 
     # ---------- Avatar checks (plan 4 task 4), on each of the 3 test avatars ----------
     def audio_idle():
@@ -385,6 +391,13 @@ with sync_playwright() as p:
     for n, (name, path) in enumerate(AVATARS):
         page.evaluate("window.__maxTexture = 0")
         exprs = set(page.evaluate("u => window.__avatar.load(u)", f"/test-avatars/{n}.vrm"))
+        try:
+            page.wait_for_function("window.__avatar.motionState().clips === true", timeout=30000)
+            clips_on = True
+        except PlaywrightTimeout:
+            clips_on = False
+        check(f"[{name}] the recorded clips load and turn on (motionState().clips)", clips_on,
+              str(page.evaluate("window.__avatar.motionState()")))
         page.wait_for_timeout(700)
         head = page.evaluate("window.__avatar.headPosition()")
         check(f"[{name}] framed on the head bone: head in the canvas's upper half",
@@ -396,18 +409,32 @@ with sync_playwright() as p:
         check(f"[{name}] the canvas draws the avatar on the chat screen", share > 0.05, f"{share:.0%} of pixels drawn")
         audio_idle()
         idle = page.evaluate(POSE_SAMPLE, 4000)
-        check(f"[{name}] body moves while idle (head and spine, range > 0.02 rad over 4 s)",
-              idle["headx"]["range"] + idle["heady"]["range"] > 0.02 and idle["spinez"]["range"] > 0.02,
-              f"head {idle['headx']['range']:.3f}/{idle['heady']['range']:.3f}, spine {idle['spinez']['range']:.3f}")
+        st0 = page.evaluate("window.__avatar.motionState()")
+        check(f"[{name}] base is 'idle' while she waits", clips_on and st0["base"] == "idle", str(st0))
+        # Clips mode: she must not be frozen (the old code-made idle/nods checks run on
+        # the clips-off page below; clips are random, so no speaking/idle ratio here).
+        frozen_idle = max(idle["headx"]["range"], idle["spinez"]["range"])
+        check(f"[{name}] clips on: not frozen while idle (max head-x/spine-z range over 4 s > 0.005 rad)",
+              frozen_idle > 0.005, f"{frozen_idle:.4f}")
         biggest = page.evaluate("window.__maxTexture")
         check(f"[{name}] largest uploaded texture at most 1024 px", 0 < biggest <= 1024, f"{biggest} px")
         wait_ready(); audio_idle()
         page.evaluate(SAMPLE_SPEECH)
         page.fill("#message-input", "すしがすきです。にほんのたべものはおいしいですね。"); page.keyboard.press("Enter")
         wait_speaking()
-        talk = page.evaluate(POSE_SAMPLE, 1500)
-        check(f"[{name}] the avatar's head moves more while speaking (nods)", talk["headx"]["moves"] > 1.5 * idle["headx"]["moves"],
-              f"speaking {talk['headx']['moves']:.4f} vs idle {idle['headx']['moves']:.4f} rad/frame")
+        st_talk = page.evaluate("window.__avatar.motionState()")
+        check(f"[{name}] base is 'explain' while the voice plays", st_talk["base"] == "explain", str(st_talk))
+        try:
+            page.wait_for_function("['clap','fist-pump','cheeks'].includes(window.__avatar.motionState().reaction)", timeout=5000)
+            react_ok = True
+        except PlaywrightTimeout:
+            react_ok = False
+        check(f"[{name}] the faked mood 'happy' plays a happy reaction clip", react_ok,
+              str(page.evaluate("window.__avatar.motionState()")))
+        talk = page.evaluate(POSE_SAMPLE, 4000)
+        frozen_talk = max(talk["headx"]["range"], talk["spinez"]["range"])
+        check(f"[{name}] clips on: not frozen while speaking (max head-x/spine-z range over 4 s > 0.005 rad)",
+              frozen_talk > 0.005, f"{frozen_talk:.4f}")
         res = page.evaluate("window.__sample")
         if res is None:
             check(f"[{name}] reply spoken", False, "no audio within 60 s")
@@ -426,6 +453,159 @@ with sync_playwright() as p:
               f"{len(res['keys'])} written of {len(exprs)}")
     page.unroute("**/api/mood")
     page.evaluate("u => window.__avatar.load(u)", "/avatars/default.vrm")
+
+    # ---------- Recorded clips: reactions, opening wave, fallback (Plan 6 Task 1) ----------
+    try:
+        page.wait_for_function("window.__avatar.motionState().clips === true", timeout=30000)
+        clips_default = True
+    except PlaywrightTimeout:
+        clips_default = False
+    check("the default avatar's clips load and turn on", clips_default,
+          str(page.evaluate("window.__avatar.motionState()")))
+
+    # The opening line (no learner message yet) waves once its speech starts, and the
+    # wave wins over the mood's reaction: a faked 'happy' mood for that reply must not
+    # replace it (the face still takes the mood).
+    page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "happy"}))
+    end_to_setup()
+    plays0 = page.evaluate("window.__plays")
+    page.click("#start-btn")
+    page.wait_for_function(f"window.__plays > {plays0}", timeout=60000)  # the opening line is spoken
+    try:
+        page.wait_for_function("['wave', 'wave-small'].includes(window.__avatar.motionState().reaction)", timeout=15000)
+        wave_ok = True
+    except PlaywrightTimeout:
+        wave_ok = False
+    check("opening line → reaction 'wave' or 'wave-small' once the speech starts", wave_ok,
+          str(page.evaluate("window.__avatar.motionState()")))
+    try:
+        page.wait_for_function("document.getElementById('status-mood').innerText.includes('happy')", timeout=30000)
+        mood_arrived = True
+    except PlaywrightTimeout:
+        mood_arrived = False
+    page.wait_for_timeout(1500)  # 1.5 s after the mood answer
+    st_wave = page.evaluate("window.__avatar.motionState()")
+    check("opening line: a faked mood 'happy' does not replace the wave (same wave clip still playing 1.5 s after the mood answer)",
+          mood_arrived and st_wave["reaction"] in ("wave", "wave-small"), str(st_wave))
+    wait_ready(); audio_idle(); page.wait_for_timeout(1500)
+
+    # A faked mood 'surprised' plays the surprise clip within 2 s of the reply showing.
+    page.unroute("**/api/mood")
+    page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "surprised"}))
+    wait_ready(); audio_idle()
+    n = page.locator(".message.tutor").count()
+    page.fill("#message-input", "ほんとうですか。"); page.keyboard.press("Enter")
+    page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {n}", timeout=90000)
+    t0 = time.time()
+    try:
+        page.wait_for_function("window.__avatar.motionState().reaction === 'surprise'", timeout=2000)
+        sur_ok = True
+    except PlaywrightTimeout:
+        sur_ok = False
+    check("mood 'surprised' → reaction 'surprise' within 2 s", sur_ok,
+          f"{time.time() - t0:.1f} s, {page.evaluate('window.__avatar.motionState()')}")
+
+    # Holding Talk during a reaction ends it within 1 s (Review Focus 1).
+    page.evaluate("window.__clip = null")
+    page.hover("#talk-btn"); page.mouse.down()
+    try:
+        page.wait_for_function("window.__avatar.motionState().reaction === null", timeout=1000)
+        end_react_ok = True
+    except PlaywrightTimeout:
+        end_react_ok = False
+    page.mouse.up()
+    check("Hold to talk during a reaction → the reaction ends within 1 s", end_react_ok,
+          str(page.evaluate("window.__avatar.motionState()")))
+    page.wait_for_timeout(2500); wait_ready(); audio_idle()
+
+    # A faked mood 'angry' plays no reaction clip (the pack has none; the pose stays code-made).
+    page.unroute("**/api/mood")
+    page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "angry"}))
+    wait_ready(); audio_idle()
+    n = page.locator(".message.tutor").count()
+    page.fill("#message-input", "ちがいます。"); page.keyboard.press("Enter")
+    page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {n}", timeout=90000)
+    page.wait_for_timeout(2500)
+    st_angry = page.evaluate("window.__avatar.motionState()")
+    check("mood 'angry' → no reaction clip", st_angry["reaction"] is None, str(st_angry))
+    page.unroute("**/api/mood")
+    wait_ready(); audio_idle(); page.wait_for_timeout(1000)
+
+    # Screenshots mid-clip, per test avatar (numbers can't judge hands through a face):
+    # surprise, cheeks, heart, bow and one explain, to experiments/results/gestures-<avatar>-<clip>.png.
+    results_dir = ROOT / "experiments" / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    slug = lambda name: re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:24]
+    SHOT_CLIPS = ["surprise", "cheeks", "heart", "bow"]
+    # /api/chat is faked (quick replies); /api/speak stays real so the X-Mouth header
+    # makes the avatar speak (base 'explain') for the explain screenshot.
+    page.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "そうですね。", "segments": [{"text": "そうですね。", "reading": None}]}}))
+    for n, (name, path) in enumerate(AVATARS):
+        page.evaluate("u => window.__avatar.load(u)", f"/test-avatars/{n}.vrm")
+        try:
+            page.wait_for_function("window.__avatar.motionState().clips === true", timeout=30000)
+        except PlaywrightTimeout:
+            pass  # the screenshots check below reports the missing files
+        for clip in SHOT_CLIPS:
+            page.evaluate("c => window.__avatar.react(c)", clip)
+            page.wait_for_timeout(800)  # mid-clip, after the 0.4 s fade-in
+            page.locator("#avatar-canvas").screenshot(path=str(results_dir / f"gestures-{slug(name)}-{clip}.png"))
+        wait_ready(); audio_idle()
+        page.fill("#message-input", "せつめいします。"); page.keyboard.press("Enter")
+        try:
+            page.wait_for_function("window.__avatar.motionState().base === 'explain'", timeout=15000)
+        except PlaywrightTimeout:
+            pass
+        page.wait_for_timeout(800)
+        page.locator("#avatar-canvas").screenshot(path=str(results_dir / f"gestures-{slug(name)}-explain.png"))
+        wait_ready(); audio_idle()
+    page.unroute("**/api/chat"); page.unroute("**/api/speak")
+    page.evaluate("u => window.__avatar.load(u)", "/avatars/default.vrm")
+    shots = sorted(results_dir.glob("gestures-*.png"))
+    check("gesture screenshots saved (3 avatars x 5 clips) to experiments/results/",
+          len(shots) == 15 and all(p.stat().st_size > 20000 for p in shots),
+          ", ".join(p.name for p in shots))
+
+    # Every /motions/* route 404s: clips stay off and the code-made motion runs unchanged.
+    # The two code-made motion checks (idle moves, head moves more while speaking) run
+    # here on the same 3 avatars, with their original thresholds (Plan 6 Task 1, per review).
+    mc = browser.new_context(); mp = mc.new_page(); merrs = []
+    mp.on("pageerror", lambda e: merrs.append(str(e)))
+    mp.add_init_script(INIT)
+    serve_avatars(mp)
+    mp.route("**/motions/*", lambda r: r.fulfill(status=404, body="not found"))
+    # /api/chat is faked (quick replies); /api/speak stays real, so the X-Mouth header
+    # drives the mouth and the code-made speaking pose works as in normal use.
+    mp.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "そうですね。", "segments": [{"text": "そうですね。", "reading": None}]}}))
+    mp.goto(URL); mp.select_option("#level", "N5"); mp.click("#start-btn")
+    mp.wait_for_function("window.__plays >= 1", timeout=60000)
+    mp.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+    mp.wait_for_timeout(4000)  # the clip load attempts have failed by now
+    st404 = mp.evaluate("window.__avatar.motionState()")
+    check("all /motions/* 404 → clips off, no page errors", st404["clips"] is False and st404["base"] is None and not merrs,
+          f"state {st404}, errors {merrs[:2]}")
+    for n, (name, path) in enumerate(AVATARS):
+        mp.evaluate("u => window.__avatar.load(u)", f"/test-avatars/{n}.vrm")
+        mp.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+        mp.wait_for_timeout(4000)  # the clip load attempts for this model have failed
+        stn = mp.evaluate("window.__avatar.motionState()")
+        mp.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
+        mp.wait_for_timeout(500)
+        idle404 = mp.evaluate(POSE_SAMPLE, 4000)
+        check(f"[{name}] body moves while idle (head and spine, range > 0.02 rad over 4 s) [clips off]",
+              stn["clips"] is False
+              and idle404["headx"]["range"] + idle404["heady"]["range"] > 0.02 and idle404["spinez"]["range"] > 0.02,
+              f"clips {stn['clips']}, head {idle404['headx']['range']:.3f}/{idle404['heady']['range']:.3f}, spine {idle404['spinez']['range']:.3f}")
+        mp.wait_for_function("!document.getElementById('talk-btn').disabled", timeout=90000)
+        mp.fill("#message-input", "すしがすきです。"); mp.keyboard.press("Enter")
+        mp.wait_for_function("window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0.3", timeout=60000)
+        talk404 = mp.evaluate(POSE_SAMPLE, 1500)
+        check(f"[{name}] the avatar's head moves more while speaking (nods) [clips off]",
+              talk404["headx"]["moves"] > 1.5 * idle404["headx"]["moves"],
+              f"speaking {talk404['headx']['moves']:.4f} vs idle {idle404['headx']['moves']:.4f} rad/frame")
+        mp.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
+    check("all /motions/* 404 → no page errors on any avatar", not merrs, "; ".join(merrs[:2]))
+    mc.close()
 
     # Holding Talk: the avatar leans in and tilts their head (listening)
     wait_ready(); audio_idle(); page.wait_for_timeout(1500)

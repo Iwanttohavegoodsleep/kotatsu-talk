@@ -22,8 +22,9 @@ Every license below was read from the **embedded VRM meta inside the file** (a s
 |---|---|---|---|
 | three.js | 0.187.0 | `three/build/three.module.js`, `three/build/three.core.js`, `three/examples/jsm/loaders/GLTFLoader.js`, `three/examples/jsm/utils/{BufferGeometryUtils,SkeletonUtils}.js` | MIT (`three/LICENSE`) |
 | @pixiv/three-vrm | 3.6.1 | `three-vrm/three-vrm.module.min.js` | MIT (`three-vrm/LICENSE`) |
+| @pixiv/three-vrm-animation | 3.6.1 (Plan 6 Task 1, 2026-12-08) | `three-vrm-animation/three-vrm-animation.module.min.js` | MIT (`three-vrm-animation/LICENSE`) |
 
-Import map: `three` → `/vendor/three/build/three.module.js`, `three/addons/` → `/vendor/three/examples/jsm/`, `@pixiv/three-vrm` → `/vendor/three-vrm/three-vrm.module.min.js`. Taken from the npm tarballs (`npm pack`), unmodified. About 2.5 MB.
+Import map: `three` → `/vendor/three/build/three.module.js`, `three/addons/` → `/vendor/three/examples/jsm/`, `@pixiv/three-vrm` → `/vendor/three-vrm/three-vrm.module.min.js`, `@pixiv/three-vrm-animation` → `/vendor/three-vrm-animation/three-vrm-animation.module.min.js`. Taken from the npm tarballs (`npm pack`), unmodified. About 2.5 MB. three-vrm-animation 3.6.1 matches three-vrm 3.6.1 (`npm view`: `peerDependencies: { three: '>=0.137' }`, so three 0.187.0 is fine); it plays the `.vrma` clips in `web/motions/` (BOOTH 9262554, CC0, see `web/motions/README.md`).
 
 ## Test avatars (`experiments/avatars.json`)
 
