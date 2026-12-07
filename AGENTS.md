@@ -5,7 +5,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 
 ## Where things are
 - Spec (the authority): `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md`
-- Current plan: `docs/superpowers/plans/2026-12-07-plan-4-avatar.md` (design: `docs/superpowers/specs/2026-12-07-avatar-design.md`)
+- Current plan: `docs/superpowers/plans/2026-12-07-plan-5-ui.md` (design: `docs/superpowers/specs/2026-12-07-ui-design.md`)
 - Decisions: `docs/decisions/` (e.g. which LLM and why)
 - Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` Ollama client, `config.py` settings, `furigana.py`)
 - Tests: `tests/`. Page: `web/`. Throwaway experiments: `experiments/`. Agent helpers: `scripts/` (e.g. `watch_pr.sh`)

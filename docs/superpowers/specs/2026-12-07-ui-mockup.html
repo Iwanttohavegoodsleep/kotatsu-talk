@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Planned chat screen</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font:15px/1.6 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+body.dark{--bg:#262624;--panel:#30302e;--fg:#eceae4;--muted:#9c9a92;--soft:#3a3a37;--line:#454540;--accent:#5aa9ff}
+body.light{--bg:#f7f6f2;--panel:#ffffff;--fg:#2b2a27;--muted:#7a776f;--soft:#efede6;--line:#dedbd2;--accent:#1f6fd1}
+.ic{display:block;flex:none}
+.app{height:100vh;display:flex;gap:20px;padding:16px}
+.scene{position:relative;width:44%;border-radius:14px;overflow:hidden;flex:none;background:#4a2e1f}
+.scene svg.bg{position:absolute;inset:0;width:100%;height:100%}
+.av{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;font-size:min(30vh,200px);line-height:1}
+.av.talking{animation:bob .35s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-4px)}}
+.tag{position:absolute;top:10px;left:10px;font-size:12px;padding:3px 10px;border-radius:6px;background:#00000066;color:#fff}
+@media (max-width:760px){.app{flex-direction:column}.scene{width:auto;height:38vh}}
+.chat{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 10px}
+.title{font-size:14px;color:var(--muted)}.title b{color:var(--fg);font-weight:600}
+.btn{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--muted);font:13px system-ui;padding:6px 8px;border-radius:8px;cursor:pointer}
+.btn:hover{background:var(--soft);color:var(--fg)}
+.msgs{flex:1;min-height:0;overflow-y:auto;padding:8px 4px 16px;display:flex;flex-direction:column;gap:22px}
+.t .txt{font-size:18px;line-height:1.8}
+.t .txt.en{font-size:16px;color:var(--fg);font-style:italic}
+.t .tools{display:flex;gap:2px;margin-top:4px;margin-left:-8px;opacity:.85}
+.u{align-self:flex-end;max-width:78%}
+.u .txt{background:var(--soft);padding:8px 14px;border-radius:12px;font-size:17px}
+.heard{display:flex;justify-content:flex-end;align-items:center;gap:5px;font-size:12px;color:var(--muted);margin-top:4px}
+ruby rt{font-size:10px;color:var(--muted)}
+.t,.u{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.think{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
+.spark{width:14px;height:14px;color:var(--accent);animation:spin 1.6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.think .w{background:linear-gradient(90deg,var(--muted) 30%,var(--fg) 50%,var(--muted) 70%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 1.6s linear infinite}
+@keyframes shine{from{background-position:100% 0}to{background-position:-100% 0}}
+.composer{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 10px 10px 16px;box-shadow:0 2px 12px #0000001a}
+.composer input{width:100%;border:0;outline:0;background:none;color:var(--fg);font:16px system-ui;padding:4px 0 10px}
+.composer input::placeholder{color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center}
+.hint{font-size:12px;color:var(--muted)}
+.mic{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:10px;padding:8px 14px;background:var(--fg);color:var(--bg);font:600 13px system-ui;cursor:pointer;user-select:none}
+.mic.rec{background:var(--accent);color:#fff;animation:ring 1.2s ease-out infinite}
+@keyframes ring{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 60%,transparent)}to{box-shadow:0 0 0 10px transparent}}
+.note{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);font-size:12px;background:#000b;color:#fff;padding:4px 12px;border-radius:99px;pointer-events:none}
+
+.msgs{-webkit-mask-image:linear-gradient(transparent,#000 40px);mask-image:linear-gradient(transparent,#000 40px)}
+.scene:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,transparent 55%,#0000008c);pointer-events:none}
+.scene .glow{position:absolute;left:0;right:0;bottom:0;height:45%;background:radial-gradient(ellipse at 50% 100%,color-mix(in srgb,var(--accent) 45%,transparent),transparent 70%);opacity:0;transition:opacity .4s;z-index:1}
+.scene.speaking .glow{opacity:1;animation:gl .5s ease-in-out infinite alternate}
+@keyframes gl{to{opacity:.55}}
+.av{z-index:2}.tag{z-index:3}
+.ch{opacity:0;filter:blur(4px);animation:rev .35s ease-out forwards}
+@keyframes rev{to{opacity:1;filter:none}}
+.composer{transition:border-color .2s,box-shadow .2s}
+.composer:focus-within{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.composer.rec{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent),0 8px 30px color-mix(in srgb,var(--accent) 25%,transparent)}
+.wave{display:none;align-items:center;gap:3px;height:22px}
+.composer.rec .wave{display:flex}.composer.rec .hint{display:none}
+.wave i{width:3px;border-radius:3px;background:var(--accent);height:4px;transition:height .08s}
+.t .txt:hover,.u .txt:hover{}
+.btn{transition:background .15s,color .15s,transform .15s}.btn:active{transform:scale(.96)}
+
+.mono{font-family:ui-monospace,"JetBrains Mono","Cascadia Code",Menlo,monospace}
+.title,.hint,.heard,.btn,.tag,.status,.think{font-family:ui-monospace,"JetBrains Mono",Menlo,monospace}
+.t{position:relative;padding-left:22px}
+.t:before{content:"";position:absolute;left:3px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.t .tools{margin-left:-8px}
+.sub{display:flex;gap:8px;color:var(--muted);font-size:13px;margin-top:2px}
+.sub .tree{opacity:.6}
+.u{align-self:stretch;max-width:none}
+.u .txt{background:var(--soft);border-left:3px solid var(--muted);border-radius:6px;padding:8px 14px;display:flex;gap:10px}
+.u .txt .p{color:var(--muted);font-family:ui-monospace,Menlo,monospace}
+.heard{justify-content:flex-start;padding-left:14px}
+.think{padding-left:2px;font-size:13px}
+.think .sec{color:var(--muted);opacity:.7}
+.composer{border-radius:12px;padding:10px 12px}
+.composer .line{display:flex;gap:10px;align-items:center}
+.composer .p{color:var(--accent);font-family:ui-monospace,Menlo,monospace;font-weight:700}
+.composer input{padding:4px 0 8px}
+.status{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);padding:8px 6px 0}
+.status b{color:var(--accent);font-weight:500}
+.status .k{border:1px solid var(--line);border-radius:4px;padding:0 5px;margin:0 2px}
+.mood{display:inline-flex;align-items:center;gap:6px}
+.mood i{width:7px;height:7px;border-radius:50%;background:#7bc47f;box-shadow:0 0 8px #7bc47f}
+
+/* v8: user on the right, richer colour */
+body.dark{--bg:#1f1e1c;--panel:#2a2927;--soft:#33312e;--accent:#5aa9ff;--accent2:#c4a7ff;--good:#7bc47f}
+body.light{--bg:#f6f3ee;--panel:#fff;--soft:#ede8df;--accent:#1f6fd1;--accent2:#3f7cb3;--good:#3f9a4a}
+body.dark .chat{background:radial-gradient(ellipse at 80% 0%,#5aa9ff14,transparent 50%),radial-gradient(ellipse at 10% 100%,#8fb8de12,transparent 55%)}
+body.light .chat{background:radial-gradient(ellipse at 80% 0%,#1f6fd10f,transparent 50%),radial-gradient(ellipse at 10% 100%,#3f7cb30d,transparent 55%)}
+.chat{border-radius:14px;padding:6px 10px 10px}
+.u{align-self:flex-end;max-width:78%}
+.u .txt{display:block;border-left:0;border-radius:14px 14px 4px 14px;padding:9px 15px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 30%,var(--soft)),color-mix(in srgb,var(--accent) 14%,var(--soft)));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
+.u .txt .p{display:none}
+.u .sub{justify-content:flex-end;padding-left:0!important}
+.t .txt.en{color:var(--accent2)}
+.btn.tr{color:var(--accent2)}
+.title b{background:linear-gradient(90deg,var(--accent),#e9a46a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.status .lv{background:var(--accent);border-radius:4px;padding:0 6px;margin-right:4px}
+.status .sc{color:var(--accent2)}
+.mood i{background:var(--good);box-shadow:0 0 8px var(--good)}
+.mood{color:var(--good)}
+.composer{background:var(--panel)}
+
+/* v9 palettes */
+body.dark.indigo{--bg:#15161c;--panel:#1e2029;--soft:#272a36;--line:#343848;--fg:#e8e9f0;--muted:#9197ab;--accent:#8b8cf6;--accent2:#5ec8c0}
+body.light.indigo{--bg:#f5f6f8;--panel:#fff;--soft:#eceef2;--line:#dde0e6;--fg:#1d2026;--muted:#6b7280;--accent:#5b5bd6;--accent2:#13897f}
+body.dark.jade{--bg:#121817;--panel:#1a2220;--soft:#23302d;--line:#2f3f3b;--fg:#e4eeeb;--muted:#8ea7a1;--accent:#3cc8a8;--accent2:#a99cf0}
+body.light.jade{--bg:#f5f6f8;--panel:#fff;--soft:#eceef2;--line:#dde0e6;--fg:#1d2026;--muted:#6b7280;--accent:#138a6f;--accent2:#6b5bc4}
+body.dark.ocean{--bg:#12161d;--panel:#1a2029;--soft:#232b37;--line:#2e3846;--fg:#e6ebf2;--muted:#8d99ab;--accent:#5aa9ff;--accent2:#c4a7ff}
+body.light.ocean{--bg:#f5f6f8;--panel:#fff;--soft:#eceef2;--line:#dde0e6;--fg:#1d2026;--muted:#6b7280;--accent:#1f6fd1;--accent2:#7a55d6}
+body.dark.matcha{--bg:#171814;--panel:#20221c;--soft:#2a2d24;--line:#383c30;--fg:#ecece2;--muted:#a3a68f;--accent:#a8c66c;--accent2:#e2c275}
+body.light.matcha{--bg:#f5f6f8;--panel:#fff;--soft:#eceef2;--line:#dde0e6;--fg:#1d2026;--muted:#6b7280;--accent:#5f7f22;--accent2:#a77d12}
+body .chat{background:radial-gradient(ellipse at 85% 0%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 50%),radial-gradient(ellipse at 10% 100%,color-mix(in srgb,var(--accent2) 8%,transparent),transparent 55%)!important}
+.title b{background:linear-gradient(90deg,var(--accent),var(--accent2))!important;-webkit-background-clip:text!important;background-clip:text!important}
+.status .lv{color:var(--bg)}
+.pal{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;background:#000c;padding:6px;border-radius:99px;z-index:9}
+.pal button{font:12px system-ui;border:0;border-radius:99px;padding:5px 12px;background:#ffffff1f;color:#fff;cursor:pointer;display:flex;align-items:center;gap:6px}
+.pal button i{width:10px;height:10px;border-radius:50%}
+.pal button.on{background:#fff;color:#111}
+.app{padding-top:52px}
+</style></head>
+<body class="dark ocean">
+<div class="pal"><button data-p="indigo"><i style="background:#8b8cf6"></i>Indigo</button><button data-p="jade"><i style="background:#3cc8a8"></i>Jade</button><button data-p="ocean" class=on><i style="background:#5aa9ff"></i>Ocean</button><button data-p="matcha"><i style="background:#a8c66c"></i>Matcha</button></div>
+<div class="app">
+  <div class="scene">
+    <svg class="bg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
+      <rect width="400" height="300" fill="#4a2e1f"/><rect width="400" height="170" fill="#5f3c28"/>
+      <g fill="#8e2a2a" stroke="#5a1414"><rect x="20" y="30" width="70" height="70"/><rect x="95" y="30" width="70" height="70"/><rect x="170" y="30" width="70" height="70"/><rect x="245" y="30" width="70" height="70"/><rect x="320" y="30" width="70" height="70"/></g>
+      <g font-size="30" fill="#f5e6c8" text-anchor="middle"><text x="55" y="76">ら</text><text x="130" y="76">ー</text><text x="205" y="76">め</text><text x="280" y="76">ん</text></g>
+      <circle cx="28" cy="140" r="18" fill="#ff9f43"/><circle cx="372" cy="140" r="18" fill="#ff9f43"/>
+      <rect y="215" width="400" height="16" fill="#a0703f"/><rect y="231" width="400" height="70" fill="#6b4425"/>
+    </svg>
+    <div class="glow"></div><span class="tag">Ramen shop · N5</span>
+    <div class="av" id="av">🧑‍🍳</div>
+  </div>
+  <div class="chat">
+    <div class="top">
+      <span class="title"><b>店員さん</b> · Ramen shop</span>
+      <span><button class="btn" id="mode"></button><button class="btn" id="end"></button></span>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <form class="composer" id="f">
+      <div class="line"><span class="p">&gt;</span><input id="in" placeholder="Reply in Japanese…  (or press Enter)" autocomplete="off"></div>
+      <div class="row"><span class="hint">Hold Space or the button to talk</span><span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><button type="button" class="mic" id="mic"></button></div>
+    </form>
+    <div class="status"><span><span class="lv">N5</span><span class="sc">Ramen shop</span> · slow speech</span><span class="mood"><i></i>mood: happy</span><span><span class="k">⏎</span> send · hold <span class="k">space</span> to talk</span></div>
+  </div>
+</div>
+<div class="note">Watch the reply appear in time with the voice · try Translate, the sun/moon button, Enter and the mic</div>
+<script>
+const svg=(d,w=16)=>`<svg class="ic" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const MIC=svg('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/>');
+const SUN=svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',15);
+const MOON=svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',15);
+const PLAY=svg('<polygon points="7 4 20 12 7 20 7 4"/>',13);
+const TR=svg('<path d="M4 5h8M8 3v2M6 5c0 4 3 7 6 8M10 5c0 3-3 7-6 8M13 21l4-9 4 9M14.5 18h5"/>',13);
+const END=svg('<path d="M18 6 6 18M6 6l12 12"/>',14);
+const SPARK=`<svg class="spark" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>`;
+const msgs=document.getElementById('msgs'),av=document.getElementById('av');
+const mode=document.getElementById('mode'),end=document.getElementById('end'),mic=document.getElementById('mic');
+mode.innerHTML=SUN;end.innerHTML=END+'End';mic.innerHTML=MIC+'Hold to talk';
+let P='ocean',D=true;const apply=()=>{document.body.className=(D?'dark ':'light ')+P;mode.innerHTML=D?SUN:MOON;};
+mode.onclick=()=>{D=!D;apply();};
+document.querySelectorAll('.pal button').forEach(b=>b.onclick=()=>{P=b.dataset.p;document.querySelectorAll('.pal button').forEach(x=>x.classList.toggle('on',x===b));apply();});
+const tutor=[
+ ['いらっしゃいませ！<ruby>何<rt>なに</rt></ruby>に しますか？','Welcome! What will you have?'],
+ ['<ruby>醤油<rt>しょうゆ</rt></ruby> ですか、<ruby>味噌<rt>みそ</rt></ruby> ですか？','Soy sauce or miso?'],
+ ['かしこまりました。<ruby>大盛<rt>おおも</rt></ruby>りに しますか？','Certainly. Would you like a large serving?'],
+ ['はい。お<ruby>飲<rt>の</rt></ruby>み<ruby>物<rt>もの</rt></ruby>は いかがですか？','OK. Anything to drink?'],
+ ['<ruby>少々<rt>しょうしょう</rt></ruby> お<ruby>待<rt>ま</rt></ruby>ちください！','Please wait a moment!']];
+const me=['ラーメンを ください。','みそで おねがいします。','いいえ、ふつうで いいです。','おみずを ください。','ありがとうございます！'];
+let i=0,busy=false;
+function add(el){msgs.append(el);msgs.scrollTop=msgs.scrollHeight;}
+function reveal(el){let n=0;const walk=node=>{for(const c of [...node.childNodes]){if(c.nodeType===3){const f=document.createDocumentFragment();for(const ch of c.textContent){const sp=document.createElement('span');sp.className='ch';sp.textContent=ch;sp.style.animationDelay=(n++*0.07)+'s';f.append(sp);}c.replaceWith(f);}else if(c.tagName==='RUBY'){c.classList.add('ch');c.style.animationDelay=(n*0.07)+'s';n+=c.textContent.length/2;}else walk(c);}};walk(el);}
+function tutorSay(){const [ja,en]=tutor[i%tutor.length];const d=document.createElement('div');d.className='t';
+ d.innerHTML=`<div class="txt">${ja}</div><div class="tools"><button class="btn">${PLAY}Replay</button><button class="btn tr">${TR}English</button></div>`;
+ const took=(1.1+Math.random()*0.8).toFixed(1);d.insertAdjacentHTML("beforeend",`<div class="sub"><span class="tree">⎿</span>replied in ${took}s · voice 0.4s</div>`);
+ const txt=d.querySelector('.txt');reveal(txt),b=d.querySelector('.tr');let showEn=false;
+ b.onclick=()=>{showEn=!showEn;txt.innerHTML=showEn?en:ja;txt.classList.toggle('en',showEn);b.innerHTML=TR+(showEn?'Japanese':'English');};
+ add(d);const sc=document.querySelector('.scene');av.classList.add('talking');sc.classList.add('speaking');setTimeout(()=>{av.classList.remove('talking');sc.classList.remove('speaking')},2200);}
+function turn(text,heard){if(busy)return;busy=true;const u=document.createElement('div');u.className='u';
+ u.innerHTML=`<div class="txt"><span class="p">&gt;</span><span>${text}</span></div>${heard?`<div class="sub" style="padding-left:14px"><span class="tree">⎿</span>heard by the tutor (0.1s)</div>`:''}`;add(u);
+ const th=document.createElement('div');th.className='think';const verbs=['Simmering…','Pondering…','Choosing words…','Brewing tea…','Flipping the dictionary…','Counting kanji…'];th.innerHTML=SPARK+`<span class="w">${verbs[i%verbs.length]}</span><span class="sec" id="sec">0.0s</span>`;const t0=Date.now();const tick=setInterval(()=>{const e=document.getElementById('sec');if(!e)return clearInterval(tick);e.textContent='('+((Date.now()-t0)/1000).toFixed(1)+'s)';},100);
+ setTimeout(()=>{add(th);setTimeout(()=>{th.remove();i++;tutorSay();busy=false;},1600);},250);}
+tutorSay();
+document.getElementById('f').onsubmit=e=>{e.preventDefault();const v=document.getElementById('in');const t=v.value.trim()||me[i%me.length];v.value='';turn(t.replace(/</g,'&lt;'),false);};
+let wt;const bars=[...document.querySelectorAll('#wave i')];const comp=document.getElementById('f');
+mic.onpointerdown=()=>{comp.classList.add('rec');wt=setInterval(()=>bars.forEach((b,k)=>b.style.height=(4+Math.random()*18*Math.abs(Math.sin(Date.now()/300+k/3)))+'px'),90);mic.classList.add('rec');mic.innerHTML=MIC+'Listening…';};
+mic.onpointerup=mic.onpointerleave=()=>{if(!mic.classList.contains('rec'))return;comp.classList.remove('rec');clearInterval(wt);mic.classList.remove('rec');mic.innerHTML=MIC+'Hold to talk';turn(me[i%me.length],true);};
+</script>
+</body></html>
