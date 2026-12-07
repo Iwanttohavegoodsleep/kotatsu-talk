@@ -271,6 +271,12 @@ with sync_playwright() as p:
     tag = page.evaluate("(() => { const t = document.getElementById('place-tag'); return t ? t.textContent : ''; })()")
     check("the chosen place's picture fills #scene and #place-tag shows level and place",
           "/scenes/cafe" in scene_bg and "N5" in tag and "Café" in tag, f"bg {scene_bg[:80]}, tag {tag!r}")
+    # The place is named once: on the picture tag; not in the chat's top line or the status line.
+    named = page.evaluate("""() => ({ chat: document.getElementById('chat-view').innerText,
+        status: document.getElementById('status-line').innerText })""")
+    check("the place shows once on the chat screen (the picture tag), the status line has no level or place",
+          named["chat"].count("Café") == 1 and "Café" not in named["status"] and "N5" not in named["status"],
+          f"'Café' x{named['chat'].count('Café')}, status {named['status']!r}")
 
     # The theme button (plan 5 task 4) switches to light and survives a reload.
     try:
@@ -624,6 +630,11 @@ with sync_playwright() as p:
             const b = e.querySelector('.body');
             return { text: b.textContent, en: b.classList.contains('en'), hasRuby: !!b.querySelector('ruby') }; }""")
         check("Translate again brings the Japanese back with its <ruby>", ja["hasRuby"] and not ja["en"] and "そう" in ja["text"])
+        rt = page.evaluate("""() => { const es = document.querySelectorAll('.message.tutor'); const b = es[es.length-1].querySelector('.body');
+            const r = b.querySelector('rt'); if (!r) return null; const cs = getComputedStyle(r);
+            return { color: cs.color, fg: getComputedStyle(b).color, size: parseFloat(cs.fontSize), opacity: cs.opacity }; }""")
+        check("furigana is readable: the main text colour, at least 11 px",
+              rt and rt["color"] == rt["fg"] and rt["size"] >= 11 and rt["opacity"] == "1", f"rt {rt}")
     except PlaywrightTimeout:
         check("Translate again brings the Japanese back with its <ruby>", False, "Japanese with <ruby> never came back")
 
@@ -640,6 +651,10 @@ with sync_playwright() as p:
         return { hidden: p.hidden || !p.offsetParent, w: c.getBoundingClientRect().width, vw: window.innerWidth }; }""")
     check("avatar off: the avatar panel is hidden and the chat fills the width",
           off["hidden"] and off["w"] >= 0.9 * off["vw"], f"hidden {off['hidden']}, chat width {off['w']:.0f} of {off['vw']}")
+    top = page.evaluate("""() => { const e = document.getElementById('chat-place'); const sel = document.getElementById('place');
+        return { shown: !!e && !!e.offsetParent && e.innerText.length > 0, text: e ? e.innerText : '', label: sel.options[sel.selectedIndex].text }; }""")
+    check("avatar off: no picture tag, so the place shows at the top of the chat",
+          top["shown"] and top["label"] in top["text"], f"top {top}")
     end_to_setup()
     page.select_option("#avatar-toggle", "on")
     page.unroute("**/api/review")
