@@ -45,8 +45,6 @@ const scenarioInput = document.getElementById("scenario");
 const startBtn = document.getElementById("start-btn");
 const chatPlace = document.getElementById("chat-place");
 const themeBtn = document.getElementById("theme-btn");
-const statusLevel = document.getElementById("status-level");
-const statusPlace = document.getElementById("status-place");
 const statusSpeed = document.getElementById("status-speed");
 const messagesEl = document.getElementById("messages");
 const sendForm = document.getElementById("send-form");
@@ -159,8 +157,6 @@ function setTalkLabel(text) {
 }
 
 function updateStatusLine() {
-  statusLevel.textContent = levelSelect.value;
-  statusPlace.textContent = currentPlace().label;
   statusSpeed.textContent = speedSelect.value === "slow" ? "slow speech" : "normal speech";
 }
 updateStatusLine();
@@ -171,7 +167,8 @@ function startScene() {
   const place = currentPlace();
   sceneEl.style.backgroundImage = `url("${pickImage(place, new Date().getHours())}")`;
   placeTag.textContent = `${levelSelect.value} · ${place.label}`; // textContent only
-  chatPlace.textContent = place.label;
+  // Shown only with the avatar off (CSS), when there is no picture tag: the place is named once.
+  chatPlace.textContent = ` · ${levelSelect.value} · ${place.label}`; // textContent only
   updateStatusLine();
 }
 avatarToggle.value = localStorage.getItem(AVATAR_KEY) === "off" ? "off" : "on"; // on by default
