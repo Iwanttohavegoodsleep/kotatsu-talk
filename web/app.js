@@ -983,7 +983,8 @@ function revealFix(el, fix, heardText) {
   const play = document.createElement("button");
   play.type = "button";
   play.className = "play-btn";
-  play.innerHTML = icons.PLAY; play.setAttribute("aria-label", "Play");
+  play.innerHTML = icons.PLAY;
+  play.setAttribute("aria-label", "Play");
   play.addEventListener("click", () => playText(fix.better.text));
   el.append(fixLabel("Better:"), better, play);
 
@@ -1029,7 +1030,8 @@ function showPhrases(phrases) {
     const play = document.createElement("button");
     play.type = "button";
     play.className = "play-btn";
-    play.innerHTML = icons.PLAY; play.setAttribute("aria-label", "Play");
+    play.innerHTML = icons.PLAY;
+    play.setAttribute("aria-label", "Play");
     play.addEventListener("click", () => playText(phrase.text.text));
     el.append(jp, en, play);
     wrap.append(el);
