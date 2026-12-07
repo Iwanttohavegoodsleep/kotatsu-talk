@@ -11,10 +11,12 @@ ROLE_SCHEMA: dict = {
 ROLE_MAX_CHARS = 8
 
 # Words that name or imply one gender; a role containing any of them is thrown away.
-GENDERED = ("彼女", "彼", "女", "男", "姉", "兄", "妹", "弟", "娘", "息子", "おばさん", "おじさん", "おばあさん", "おじいさん", "お姉さん", "お兄さん")
+GENDERED = ("彼女", "彼", "女", "男", "姉", "兄", "妹", "弟", "娘", "息子", "おばさん", "おじさん", "おばあさん", "おじいさん", "お姉さん", "お兄さん",
+            "母", "父", "ママ", "パパ", "奥さん", "奥様", "主人", "夫", "妻", "嫁", "婿", "彼氏", "旦那", "婆", "爺", "姫", "王子", "王女", "婦", "紳士", "淑女", "ボーイ", "ガール", "メイド", "執事")
 
-# Hiragana, katakana (incl. ー), CJK ideographs and 々; nothing else (no spaces, Latin, punctuation).
-_ROLE_CHARS = re.compile(r"^[ぁ-ゟ゠-ヿ一-鿿々]{1,%d}$" % ROLE_MAX_CHARS)
+# Hiragana, katakana, the long mark ー, CJK ideographs and 々; nothing else (no spaces, Latin,
+# ・ or the iteration marks ヽヾ, which sit inside the katakana block).
+_ROLE_CHARS = re.compile(r"^[ぁ-ゖァ-ヺー一-鿿々]{1,%d}$" % ROLE_MAX_CHARS)
 
 
 def pick_role(raw: object) -> str | None:

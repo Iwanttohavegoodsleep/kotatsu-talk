@@ -79,8 +79,8 @@ async def main(model: str, label: str, reps: int) -> None:
             except LLMError as e:
                 errors += 1
                 times.append(0.0)
-                detail.append(f"| {rep} | {name} | ERROR: {e} | | |")
-                print(f"rep {rep} · {name}: ERROR {e}", flush=True)
+                detail.append(f"| {rep} | {name} | error: {type(e).__name__}: {e} | | |")
+                print(f"rep {rep} · {name}: error: {type(e).__name__}: {e}", flush=True)
                 continue
             times.append(secs)
             role = pick_role(raw)
@@ -107,6 +107,8 @@ async def main(model: str, label: str, reps: int) -> None:
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
     doc = (f"# Role check: {model}{' (' + label + ')' if label else ''}\n\n"
            f"Date: {stamp} · level {LEVEL} · {reps} reps x {len(CASES)} cases ({len(CASES) - 3} scenarios + 3 free-chat)\n\n"
+           f"Errors are recorded as `error: <exception class>: <message>`. An `LLMError` timeout in rep 1 is a "
+           f"timeout, not a cold start: a warm-up call runs before the scored reps, so the model is already loaded.\n\n"
            f"{table}\n\n## Every answer\n\n| Rep | Case | Raw answer | Verdict | Gendered | Time |\n|---|---|---|---|---|---|\n"
            + "\n".join(detail) + "\n")
     out = Path(__file__).parent / "results" / f"{stamp.replace(' ', '-').replace(':', '')}-role-check{'-' + label if label else ''}.md"
