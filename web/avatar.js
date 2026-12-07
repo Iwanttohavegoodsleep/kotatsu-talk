@@ -104,15 +104,22 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     return new Set(available);
   }
 
-  // Head and shoulders: camera in front of the head bone, aimed a little below it,
-  // so the face sits in the upper half of the canvas.
+  // Waist-up: the camera fits the head bone to the hips bone (plus room for the hair
+  // above and a little below the hips), so the scene picture shows around the avatar.
+  // The view's height sets the distance, so it works for tall and short models.
   function frameHead() {
     const hp = new THREE.Vector3();
     if (headBone) headBone.getWorldPosition(hp);
     else hp.set(0, 1.4, 0);
+    const hips = vrm && vrm.humanoid.getNormalizedBoneNode("hips");
+    const hipY = hips ? hips.getWorldPosition(new THREE.Vector3()).y : hp.y - 0.6;
+    const body = Math.max(0.3, hp.y - hipY);
+    const span = body + 0.45; // 0.3 above the head bone, 0.15 below the hips
+    const centerY = hipY + body / 2 + 0.075;
+    const distance = span / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     resize();
-    camera.position.set(hp.x, hp.y - 0.04, hp.z + 1.6);
-    camera.lookAt(hp.x, hp.y - 0.08, hp.z);
+    camera.position.set(hp.x, centerY, hp.z + distance);
+    camera.lookAt(hp.x, centerY, hp.z);
     camera.updateMatrixWorld(true);
   }
 
@@ -142,14 +149,16 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     listening = on;
   }
 
-  // Where the head is on the canvas, in clip space (-1..1; y > 0 is the upper half). For the checks.
-  function headPosition() {
-    if (!headBone) return null;
+  // Where a bone is on the canvas, in clip space (-1..1; y > 0 is the upper half). For the checks.
+  function onCanvas(node) {
+    if (!node) return null;
     const p = new THREE.Vector3();
-    headBone.getWorldPosition(p);
+    node.getWorldPosition(p);
     p.project(camera);
     return { x: p.x, y: p.y };
   }
+  const headPosition = () => onCanvas(headBone);
+  const hipsPosition = () => onCanvas(vrm && vrm.humanoid.getNormalizedBoneNode("hips"));
 
   function setMood(next) {
     mood = next;
@@ -242,6 +251,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     setListening,
     expressions: () => [...available],
     headPosition,
+    hipsPosition,
     dispose,
   };
 }

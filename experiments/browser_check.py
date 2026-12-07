@@ -1,8 +1,8 @@
 """Browser check: drives the real page in headless Chromium with a fake microphone.
 
 The mic plays Japanese sentences that VOICEVOX speaks, so spoken turns are repeatable
-and nobody has to click through by hand. It checks hold to talk, What I heard, the
-tutor's voice, End/Start, speed, the mic-blocked and silence messages, and that the
+and nobody has to click through by hand. It checks hold to talk, "heard by the tutor",
+the tutor's voice, End/Start, speed, the mic-blocked and silence messages, and that the
 mic is always turned off; it also times 10 spoken turns (letting go -> reply audio).
 The avatar (Plan 4 Task 4) is drawn on the real GPU during the timed turns, with the
 heaviest test avatar loaded, and its mouth, moods, framing and failure cases are
@@ -232,8 +232,28 @@ with sync_playwright() as p:
     page.on("request", lambda r: requests.append(r.url))
 
     page.goto(URL)
+    # Stored junk from an old version (plan 5 task 4): a made-up theme and place
+    # fall back to dark and the default room, without console errors.
+    errs0 = len(console_errors)
+    page.evaluate("localStorage.setItem('tutor-theme', 'blue'); localStorage.setItem('tutor-place', 'mars')")
+    page.reload()
+    page.wait_for_timeout(500)
+    body_class = page.evaluate("document.body.className")
+    place_val = page.evaluate("document.getElementById('place') ? document.getElementById('place').value : null")
+    check("stored junk ('blue' theme, 'mars' place) loads as dark and the room, no console errors",
+          "dark" in body_class and place_val == "room" and len(console_errors) == errs0,
+          f"body '{body_class}', place {place_val}, errors {console_errors[errs0:][:2]}")
     page.evaluate("localStorage.clear()")
     page.reload()
+    check("dark by default", "dark" in page.evaluate("document.body.className"))
+    # The Place choice (plan 5 task 4) is remembered.
+    try:
+        page.select_option("#place", "cafe", timeout=3000)
+        page.reload()
+        place_kept = page.evaluate("document.getElementById('place') ? document.getElementById('place').value : null") == "cafe"
+    except PlaywrightTimeout:
+        place_kept = False
+    check("the Place choice is remembered", place_kept)
     page.select_option("#level", "N5")
     page.click("#start-btn")
     try:
@@ -245,6 +265,28 @@ with sync_playwright() as p:
     if not opening:
         browser.close()
         sys.exit("The opening line was never spoken: is the app, Ollama and VOICEVOX running? Stopping here.")
+
+    # The scene picture and place tag of the chosen place (plan 5 task 4).
+    scene_bg = page.evaluate("(() => { const s = document.getElementById('scene'); return s ? getComputedStyle(s).backgroundImage : ''; })()")
+    tag = page.evaluate("(() => { const t = document.getElementById('place-tag'); return t ? t.textContent : ''; })()")
+    check("the chosen place's picture fills #scene and #place-tag shows level and place",
+          "/scenes/cafe" in scene_bg and "N5" in tag and "Café" in tag, f"bg {scene_bg[:80]}, tag {tag!r}")
+
+    # The theme button (plan 5 task 4) switches to light and survives a reload.
+    try:
+        page.click("#theme-btn", timeout=3000)
+        light_now = "light" in page.evaluate("document.body.className")
+    except PlaywrightTimeout:
+        light_now = False
+    page.reload()
+    light_kept = "light" in page.evaluate("document.body.className")
+    check("#theme-btn switches to light and it is remembered after a reload", light_now and light_kept)
+    page.click("#start-btn")
+    page.wait_for_selector("#chat-view", state="visible")
+    try:
+        page.click("#theme-btn", timeout=3000)  # back to dark for the rest of the run
+    except PlaywrightTimeout:
+        pass
 
     # The timed turns run with the heaviest test avatar drawn on the GPU (Step 6 gate).
     try:
@@ -291,9 +333,9 @@ with sync_playwright() as p:
         ms = int(re.findall(r"(\d+)\s*ms", line)[0]) if line else None
         timings.append(ms)
         print(f"turn {i}: {ms} ms | heard: {heard.replace(chr(10), ' / ')}", flush=True)
-        check(f"turn {i}: heard something and the reply was spoken", ms is not None and "What I heard" in heard)
+        check(f"turn {i}: heard something and the reply was spoken", ms is not None and "heard by the tutor" in heard)
         if i == 1:
-            check("spoken turn shows 'What I heard'", "What I heard" in heard)
+            check("spoken turn shows 'heard by the tutor'", "heard by the tutor" in heard)
             check("text box locked while the turn is processed", disabled_during)
         if i == 2:
             check("held space bar records one turn", learner_count() == before + 1)
@@ -338,6 +380,9 @@ with sync_playwright() as p:
         head = page.evaluate("window.__avatar.headPosition()")
         check(f"[{name}] framed on the head bone: head in the canvas's upper half",
               head and 0 < head["y"] < 1 and abs(head["x"]) < 1, f"head at {head}")
+        hips = page.evaluate("window.__avatar.hipsPosition()")
+        check(f"[{name}] waist-up: hips in the canvas's lower part, so the scene shows around the avatar",
+              hips and -1 < hips["y"] < -0.4, f"hips at {hips}")
         share = drawn_share()
         check(f"[{name}] the canvas draws the avatar on the chat screen", share > 0.05, f"{share:.0%} of pixels drawn")
         audio_idle()
@@ -492,7 +537,7 @@ with sync_playwright() as p:
     check("space in the text box types a space, no recording", val == "すし です" and not rec, repr(val))
     before = learner_count(); page.keyboard.press("Enter")
     page.wait_for_function(f"document.querySelectorAll('.message.learner').length > {before}")
-    check("typed turn has no 'What I heard' label", "What I heard" not in page.locator(".message.learner").last.inner_text())
+    check("typed turn has no 'heard by the tutor' line", "heard by the tutor" not in page.locator(".message.learner").last.inner_text())
     wait_ready()
 
     # End while speaking stops audio; nothing old is spoken after a new Start
@@ -511,11 +556,93 @@ with sync_playwright() as p:
         page.click("#new-btn")  # End opened a review (only if a Japanese line got through); New goes back to setup
     page.click("#start-btn"); page.wait_for_timeout(8000)
     txt = page.locator("#messages").inner_text()
-    check("End during transcription: nothing old appears", "What I heard" not in txt, txt[:80].replace("\n", " / "))
+    check("End during transcription: nothing old appears", "heard by the tutor" not in txt, txt[:80].replace("\n", " / "))
 
     # Speed survives a reload
     page.click("#end-btn"); page.select_option("#speed", "slow"); page.reload()
     check("Slow speed survives a reload", page.input_value("#speed") == "slow")
+
+    # ---------- The new look (plan 5 task 4) ----------
+    EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2190-\u21FF\u2300-\u23FF\uFE0F]")
+    check("no emoji in the setup view", not EMOJI.search(page.locator("#setup-view").inner_text()))
+
+    page.select_option("#speed", "normal")
+    page.click("#start-btn"); wait_ready()
+
+    # Long chat: 30 typed turns (the reply is faked to keep it quick); the avatar
+    # panel must stay fully inside the viewport and only #messages scrolls.
+    page.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "そうですね。", "segments": [{"text": "そう", "reading": "そう"}, {"text": "ですね。", "reading": None}]}}))
+    page.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
+    for _ in range(30):
+        page.fill("#message-input", "テストです"); page.keyboard.press("Enter"); wait_ready()
+    geo = page.evaluate("""() => {
+        const av = document.getElementById('avatar-panel').getBoundingClientRect();
+        const ms = document.getElementById('messages');
+        return { top: av.top, bottom: av.bottom, left: av.left, right: av.right, vw: window.innerWidth, vh: window.innerHeight,
+                 scrollTop: ms.scrollTop, learners: document.querySelectorAll('#messages .message.learner').length }; }""")
+    check("long chat (30 typed turns): the avatar panel stays fully in the viewport and #messages scrolled",
+          geo["learners"] == 30 and geo["scrollTop"] > 0 and geo["top"] >= 0 and geo["bottom"] <= geo["vh"]
+          and geo["left"] >= 0 and geo["right"] <= geo["vw"],
+          f"learners {geo['learners']}, scrollTop {geo['scrollTop']}, panel {geo['top']:.0f}..{geo['bottom']:.0f} of {geo['vh']}")
+    page.unroute("**/api/chat"); page.unroute("**/api/speak")
+
+    # Narrow window: the avatar panel stacks above #messages, nothing overflows sideways.
+    page.set_viewport_size({"width": 700, "height": 900})
+    narrow = page.evaluate("""() => {
+        const av = document.getElementById('avatar-panel').getBoundingClientRect();
+        const ms = document.getElementById('messages').getBoundingClientRect();
+        return { avTop: av.top, avBottom: av.bottom, msgTop: ms.top, vh: window.innerHeight,
+                 avHidden: document.getElementById('avatar-panel').hidden, scrollW: document.documentElement.scrollWidth }; }""")
+    check("narrow window (700x900): the avatar panel sits above #messages and nothing overflows sideways",
+          not narrow["avHidden"] and narrow["avTop"] < narrow["msgTop"] and narrow["avBottom"] <= narrow["vh"]
+          and narrow["scrollW"] <= 700,
+          f"scrollWidth {narrow['scrollW']}, avatar {narrow['avTop']:.0f}..{narrow['avBottom']:.0f}, messages at {narrow['msgTop']:.0f}")
+    page.set_viewport_size({"width": 1280, "height": 720})
+
+    # Translate swaps the tutor line's text in place (English in the second
+    # colour, then back to the Japanese with its <ruby>), no separate line.
+    last_tutor = page.locator(".message.tutor").last
+    last_tutor.locator(".english-toggle").click()
+    try:
+        page.wait_for_function(
+            "() => { const es = document.querySelectorAll('.message.tutor'); const b = es[es.length-1].querySelector('.body'); return b && b.classList.contains('en'); }",
+            timeout=30000)
+        en = page.evaluate("""() => { const es = document.querySelectorAll('.message.tutor'); const e = es[es.length-1];
+            const b = e.querySelector('.body');
+            return { text: b.textContent, html: b.innerHTML, englishLines: e.querySelectorAll('.english').length, tools: e.innerText }; }""")
+        check("Translate swaps the line in place to the English (no separate .english line)",
+              en["englishLines"] == 0 and "ruby" not in en["html"] and "そう" not in en["text"]
+              and len(en["text"].strip()) > 0 and "Japanese" in en["tools"], repr(en["text"][:60]))
+    except PlaywrightTimeout:
+        check("Translate swaps the line in place to the English (no separate .english line)", False, "never showed English")
+    last_tutor.locator(".english-toggle").click()
+    try:
+        page.wait_for_function(
+            "() => { const es = document.querySelectorAll('.message.tutor'); const b = es[es.length-1].querySelector('.body'); return b && !b.classList.contains('en') && !!b.querySelector('ruby'); }",
+            timeout=30000)
+        ja = page.evaluate("""() => { const es = document.querySelectorAll('.message.tutor'); const e = es[es.length-1];
+            const b = e.querySelector('.body');
+            return { text: b.textContent, en: b.classList.contains('en'), hasRuby: !!b.querySelector('ruby') }; }""")
+        check("Translate again brings the Japanese back with its <ruby>", ja["hasRuby"] and not ja["en"] and "そう" in ja["text"])
+    except PlaywrightTimeout:
+        check("Translate again brings the Japanese back with its <ruby>", False, "Japanese with <ruby> never came back")
+
+    check("no emoji in the chat view", not EMOJI.search(page.locator("#chat-view").inner_text()))
+
+    # Avatar off: the avatar panel hides and the chat takes the full width.
+    page.route("**/api/review", lambda r: r.fulfill(json={"fixes": [], "phrases": []}))
+    end_to_setup()
+    page.select_option("#avatar-toggle", "off")
+    page.click("#start-btn"); wait_ready(); page.wait_for_timeout(1500)
+    off = page.evaluate("""() => {
+        const p = document.getElementById('avatar-panel');
+        const c = document.getElementById('chat-panel') || document.getElementById('chat-view');
+        return { hidden: p.hidden || !p.offsetParent, w: c.getBoundingClientRect().width, vw: window.innerWidth }; }""")
+    check("avatar off: the avatar panel is hidden and the chat fills the width",
+          off["hidden"] and off["w"] >= 0.9 * off["vw"], f"hidden {off['hidden']}, chat width {off['w']:.0f} of {off['vw']}")
+    end_to_setup()
+    page.select_option("#avatar-toggle", "on")
+    page.unroute("**/api/review")
 
     # Mic blocked
     page.select_option("#speed", "normal")

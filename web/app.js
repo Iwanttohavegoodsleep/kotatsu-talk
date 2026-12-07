@@ -14,6 +14,9 @@ import {
 import { hasReviewable, reviewRequest } from "./review-logic.js";
 import { parseMouth, acceptMood } from "./mouth.js";
 import { checkVrmFile, saveAvatar, loadSavedAvatar, clearAvatar, DEFAULT_AVATAR_CREDIT } from "./avatar-store.js";
+import { THEME_KEY, loadTheme, nextTheme } from "./theme.js";
+import * as icons from "./icons.js";
+import { PLACES, PLACE_KEY, placeById, pickImage } from "./places.js";
 
 const LEVEL_KEY = "tutor.level";
 const AVATAR_KEY = "tutor.avatar";
@@ -25,17 +28,26 @@ const setupView = document.getElementById("setup-view");
 const chatView = document.getElementById("chat-view");
 const levelSelect = document.getElementById("level");
 const speedSelect = document.getElementById("speed");
+const placeSelect = document.getElementById("place");
 const avatarToggle = document.getElementById("avatar-toggle");
 const avatarPanel = document.getElementById("avatar-panel");
+const sceneEl = document.getElementById("scene");
+const placeTag = document.getElementById("place-tag");
 const avatarStatus = document.getElementById("avatar-status");
 const avatarSelect = document.getElementById("avatar-select");
 const avatarFile = document.getElementById("avatar-file");
 const avatarName = document.getElementById("avatar-name");
 const avatarCreditEl = document.getElementById("avatar-credit");
+const placeCreditEl = document.getElementById("place-credit");
 const ownOption = avatarSelect.querySelector('option[value="own"]');
 const voiceCreditEl = document.getElementById("voice-credit");
 const scenarioInput = document.getElementById("scenario");
 const startBtn = document.getElementById("start-btn");
+const chatPlace = document.getElementById("chat-place");
+const themeBtn = document.getElementById("theme-btn");
+const statusLevel = document.getElementById("status-level");
+const statusPlace = document.getElementById("status-place");
+const statusSpeed = document.getElementById("status-speed");
 const messagesEl = document.getElementById("messages");
 const sendForm = document.getElementById("send-form");
 const messageInput = document.getElementById("message-input");
@@ -93,8 +105,75 @@ levelSelect.addEventListener("change", () => {
   localStorage.setItem(LEVEL_KEY, levelSelect.value);
   // With no saved speed the select follows the level; a saved speed wins.
   speedSelect.value = chosenSpeed(localStorage.getItem(SPEED_KEY), levelSelect.value);
+  updateStatusLine();
 });
-speedSelect.addEventListener("change", () => localStorage.setItem(SPEED_KEY, speedSelect.value));
+speedSelect.addEventListener("change", () => {
+  localStorage.setItem(SPEED_KEY, speedSelect.value);
+  updateStatusLine();
+});
+
+// Dark/light theme: dark is the default, anything stored but "light" is dark.
+let theme = loadTheme(localStorage.getItem(THEME_KEY));
+function applyTheme() {
+  document.body.classList.toggle("dark", theme === "dark");
+  document.body.classList.toggle("light", theme === "light");
+  themeBtn.innerHTML = theme === "dark" ? icons.SUN : icons.MOON; // trusted icon constants
+}
+themeBtn.addEventListener("click", () => {
+  theme = nextTheme(theme);
+  localStorage.setItem(THEME_KEY, theme);
+  applyTheme();
+});
+applyTheme();
+
+// The Place select is built from PLACES; a stored id that no longer exists
+// (junk from an older version) falls back to the default room.
+for (const place of PLACES) {
+  const option = document.createElement("option");
+  option.value = place.id;
+  option.textContent = place.label; // textContent: place labels are never HTML
+  placeSelect.append(option);
+}
+placeSelect.value = placeById(localStorage.getItem(PLACE_KEY)).id;
+placeSelect.addEventListener("change", () => {
+  localStorage.setItem(PLACE_KEY, placeSelect.value);
+  updatePlaceCredit();
+  updateStatusLine();
+});
+
+function currentPlace() {
+  return placeById(localStorage.getItem(PLACE_KEY));
+}
+
+function updatePlaceCredit() {
+  placeCreditEl.textContent = currentPlace().credit; // textContent: the credit is never HTML
+}
+updatePlaceCredit();
+
+// Static icon buttons (the icon constants are the only trusted HTML strings).
+endBtn.innerHTML = icons.END + "End";
+sendBtn.innerHTML = icons.SEND;
+talkBtn.innerHTML = icons.MIC + '<span class="talk-label">Hold to talk</span>';
+function setTalkLabel(text) {
+  talkBtn.querySelector(".talk-label").textContent = text;
+}
+
+function updateStatusLine() {
+  statusLevel.textContent = levelSelect.value;
+  statusPlace.textContent = currentPlace().label;
+  statusSpeed.textContent = speedSelect.value === "slow" ? "slow speech" : "normal speech";
+}
+updateStatusLine();
+
+// The scene picture, the place tag and the title line are fixed when a
+// conversation starts; the picture never changes mid-chat.
+function startScene() {
+  const place = currentPlace();
+  sceneEl.style.backgroundImage = `url("${pickImage(place, new Date().getHours())}")`;
+  placeTag.textContent = `${levelSelect.value} · ${place.label}`; // textContent only
+  chatPlace.textContent = place.label;
+  updateStatusLine();
+}
 avatarToggle.value = localStorage.getItem(AVATAR_KEY) === "off" ? "off" : "on"; // on by default
 avatarToggle.addEventListener("change", () => {
   localStorage.setItem(AVATAR_KEY, avatarToggle.value);
@@ -270,6 +349,7 @@ window.__avatar = {
   expressions: () => (avatar ? avatar.expressions() : null),
   load: async (source) => (avatar ? [...(await avatar.load(source))] : null),
   headPosition: () => (avatar ? avatar.headPosition() : null),
+  hipsPosition: () => (avatar ? avatar.hipsPosition() : null),
   pose: () => (avatar ? avatar.pose() : null),
   ready: () => avatar !== null,
 };
@@ -288,6 +368,7 @@ startBtn.addEventListener("click", () => {
   cancelRecording(); // a hold in progress stops the mic; no turn is sent
   startConversation(state);
   messagesEl.replaceChildren();
+  startScene();
   setupView.hidden = true;
   chatView.hidden = false;
   messageInput.focus();
@@ -350,7 +431,7 @@ async function startTalk() {
   player.stop(); // talking over the tutor stops its voice (and keeps it out of the mic)
   turnFinished = true; // and ends the tutor's turn: a late mood for it is dropped
   avatar?.setListening(true); // the avatar leans in while the learner talks
-  talkBtn.textContent = "Recording… release to send";
+  setTalkLabel("Recording… release to send");
   talkBtn.classList.add("recording");
   starting = recorder.start();
   try {
@@ -358,7 +439,7 @@ async function startTalk() {
   } catch {
     recording = false;
     avatar?.setListening(false);
-    talkBtn.textContent = "Hold to talk";
+    setTalkLabel("Hold to talk");
     talkBtn.classList.remove("recording");
     addError("The app can't use your microphone. Allow microphone access in the browser, or type instead.");
   }
@@ -370,7 +451,7 @@ async function startTalk() {
 async function settleRecording() {
   recording = false;
   avatar?.setListening(false);
-  talkBtn.textContent = "Hold to talk";
+  setTalkLabel("Hold to talk");
   talkBtn.classList.remove("recording");
   if (starting) {
     try {
@@ -602,20 +683,20 @@ function setWaiting(waiting) {
   messageInput.disabled = waiting;
 }
 
-// The "What I heard" label marks spoken turns only; typed turns get no label.
+// Spoken turns get "heard by the tutor" under the bubble; typed turns get none.
 function addLearnerTurn(text, { spoken = false } = {}) {
   const entry = document.createElement("div");
   entry.className = "message learner";
-  if (spoken) {
-    const label = document.createElement("div");
-    label.className = "label";
-    label.textContent = "What I heard";
-    entry.append(label);
-  }
   const body = document.createElement("div");
   body.className = "body";
   body.textContent = text; // textContent: learner text is never HTML
   entry.append(body);
+  if (spoken) {
+    const heard = document.createElement("div");
+    heard.className = "heard";
+    heard.textContent = "heard by the tutor";
+    entry.append(heard);
+  }
   messagesEl.append(entry);
   scrollDown();
 }
@@ -639,14 +720,17 @@ function addTutorTurn(reply) {
   const body = document.createElement("div");
   body.className = "body";
   body.innerHTML = renderRuby(reply.segments); // tutor text only via renderRuby
+  const tools = document.createElement("div");
+  tools.className = "tools";
+  let translation = null;
+  let showingEnglish = false;
   const toggle = document.createElement("button");
   toggle.type = "button";
-  toggle.className = "english-toggle";
-  toggle.textContent = "Show English";
-  const english = document.createElement("div");
-  english.className = "english";
-  english.hidden = true;
-  let translation = null;
+  toggle.className = "btn english-toggle";
+  const paintToggle = () => {
+    toggle.innerHTML = icons.TRANSLATE + (showingEnglish ? "Japanese" : "English"); // trusted icon + our label
+  };
+  paintToggle();
   toggle.addEventListener("click", async () => {
     if (translation === null) {
       toggle.disabled = true;
@@ -660,9 +744,8 @@ function addTutorTurn(reply) {
           addError(await errorDetail(res));
           return;
         }
-        const body = await res.json();
-        translation = body.english;
-        english.textContent = translation; // textContent: never HTML
+        const data = await res.json();
+        translation = data.english;
       } catch {
         addError("Could not reach the server. Is it running?");
         return;
@@ -670,22 +753,31 @@ function addTutorTurn(reply) {
         toggle.disabled = false;
       }
     }
-    english.hidden = !english.hidden;
-    toggle.textContent = english.hidden ? "Show English" : "Hide English";
+    // The translation swaps the line's content in place; there is no separate line.
+    showingEnglish = !showingEnglish;
+    if (showingEnglish) {
+      body.textContent = translation; // textContent: the English is never HTML
+      body.classList.add("en");
+    } else {
+      body.innerHTML = renderRuby(reply.segments); // renderRuby escapes every piece of text
+      body.classList.remove("en");
+    }
+    paintToggle();
   });
-  entry.append(body, toggle, english);
   if (speakableText(reply.text)) {
     const replay = document.createElement("button");
     replay.type = "button";
-    replay.className = "replay-btn";
-    replay.textContent = "Replay";
+    replay.className = "btn replay-btn";
+    replay.innerHTML = icons.PLAY + "Replay"; // trusted icon + our label
     replay.disabled = true; // enabled when the audio has arrived
     replay.addEventListener("click", () => {
       // stored blob: no new /api/speak call; playEntry catches rejections
       if (entry.audio) playEntry(entry.audio, currentConversation(state), entry.mouth || [], entry.turn ?? null);
     });
-    entry.append(replay);
+    tools.append(replay);
   }
+  tools.append(toggle);
+  entry.append(body, tools);
   messagesEl.append(entry);
   scrollDown();
 }
@@ -715,6 +807,7 @@ againBtn.addEventListener("click", () => {
   leaveReview();
   startConversation(state); // fresh conversation, same level and scenario
   messagesEl.replaceChildren();
+  startScene();
   reviewView.hidden = true;
   setupView.hidden = true;
   chatView.hidden = false;
@@ -890,7 +983,7 @@ function revealFix(el, fix, heardText) {
   const play = document.createElement("button");
   play.type = "button";
   play.className = "play-btn";
-  play.textContent = "▶";
+  play.innerHTML = icons.PLAY; play.setAttribute("aria-label", "Play");
   play.addEventListener("click", () => playText(fix.better.text));
   el.append(fixLabel("Better:"), better, play);
 
@@ -936,7 +1029,7 @@ function showPhrases(phrases) {
     const play = document.createElement("button");
     play.type = "button";
     play.className = "play-btn";
-    play.textContent = "▶";
+    play.innerHTML = icons.PLAY; play.setAttribute("aria-label", "Play");
     play.addEventListener("click", () => playText(phrase.text.text));
     el.append(jp, en, play);
     wrap.append(el);

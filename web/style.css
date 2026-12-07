@@ -7,138 +7,544 @@
   display: none !important;
 }
 
+html,
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  background: #f6f7f9;
-  color: #1c1c1e;
+  height: 100%;
+}
+
+body {
+  font: 15px/1.6 system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* Ocean palette (spec §7): one class on <body> switches dark/light. */
+body.dark {
+  --bg: #12161d;
+  --panel: #1a2029;
+  --soft: #232b37;
+  --line: #2e3846;
+  --fg: #e6ebf2;
+  --muted: #8d99ab;
+  --accent: #5aa9ff;
+  --accent2: #c4a7ff;
+  --good: #7bc47f;
+}
+
+body.light {
+  --bg: #f5f6f8;
+  --panel: #ffffff;
+  --soft: #eceef2;
+  --line: #dde0e6;
+  --fg: #1d2026;
+  --muted: #6b7280;
+  --accent: #1f6fd1;
+  --accent2: #7a55d6;
+  --good: #3f9a4a;
+}
+
+/* Small UI text is monospace; the Japanese uses the system sans. */
+.btn,
+.hint,
+.heard,
+#place-tag,
+#status-line,
+.chat-top .title,
+#avatar-status,
+.group label,
+#avatar-name,
+footer,
+#review-status,
+.fix-count,
+.fix-label,
+#skip-review-btn,
+#again-btn,
+#new-btn,
+.review-talk-btn,
+.show-btn,
+.play-btn,
+.next-btn {
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.ic {
+  display: block;
+  flex: none;
 }
 
 #app {
-  max-width: 640px;
+  height: 100vh;
+  padding: 16px;
+}
+
+/* ---------- Setup and review screens: one centered column ---------- */
+
+#setup-view,
+#review-view {
+  width: min(520px, 100%);
+  height: 100%;
   margin: 0 auto;
-  padding: 1.5rem 1rem;
-}
-
-h1 {
-  font-size: 1.5rem;
-}
-
-#setup-view {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 14px;
+  overflow-y: auto;
 }
 
-#setup-view select,
-#setup-view textarea {
+#setup-view h1 {
+  font-size: 1.1rem;
+  margin: 8px 0 0;
+}
+
+#review-view h2 {
+  font-size: 1.1rem;
+  margin: 8px 0 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.group label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.group select,
+.group textarea {
   font: inherit;
-  padding: 0.4rem;
+  color: var(--fg);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
 }
 
-#start-btn,
-#talk-btn,
-#send-btn,
-#end-btn {
-  font: inherit;
-  padding: 0.45rem 1rem;
-  cursor: pointer;
+#avatar-name {
+  font-size: 12px;
+  color: var(--muted);
 }
 
-#talk-btn.recording {
-  background: #fecaca;
-  border-color: #b91c1c;
-}
-
+/* Start is the one solid accent button. */
 #start-btn {
   align-self: flex-start;
-  margin-top: 0.5rem;
+  border: 0;
+  cursor: pointer;
+  background: var(--accent);
+  color: var(--bg);
+  font: 600 15px system-ui, sans-serif;
+  padding: 10px 28px;
+  border-radius: 10px;
+  transition: transform .15s;
 }
 
-#messages {
+#start-btn:active {
+  transform: scale(0.97);
+}
+
+/* Credits: a quiet line at the bottom of the setup screen. */
+#setup-view footer {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11.5px;
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+
+/* ---------- Chat screen: horizontal layout ---------- */
+
+#chat-view {
+  display: flex;
+  gap: 20px;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Avatar window: the scene picture fills it, the avatar stands in front. */
+#avatar-panel {
+  position: relative;
+  width: 44%;
+  flex: none;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--soft);
+}
+
+#scene {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+
+/* Soft dark edges (vignette) over the picture. */
+#avatar-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55));
+}
+
+#avatar-panel canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+}
+
+#place-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+}
+
+#avatar-status {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  margin: 0;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+/* Chat panel on the right: no borders inside, spacing separates the parts. */
+#chat-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  min-height: 200px;
-  max-height: 60vh;
+  border-radius: 14px;
+  padding: 6px 10px 10px;
+  background:
+    radial-gradient(ellipse at 85% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 50%),
+    radial-gradient(ellipse at 10% 100%, color-mix(in srgb, var(--accent2) 8%, transparent), transparent 55%);
+}
+
+.chat-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 4px 10px;
+}
+
+.chat-top .title {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.chat-top .title b {
+  font-weight: 600;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.top-btns {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+
+.btn:hover {
+  background: var(--soft);
+  color: var(--fg);
+}
+
+.btn:active {
+  transform: scale(0.96);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Only #messages scrolls; old messages fade out at the top. */
+#messages {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 0.5rem 0;
-  margin-bottom: 0.75rem;
+  padding: 8px 4px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  -webkit-mask-image: linear-gradient(transparent, #000 40px);
+  mask-image: linear-gradient(transparent, #000 40px);
 }
 
-.message .label {
-  font-size: 0.75rem;
-  color: #6b7280;
-  margin-bottom: 0.15rem;
+.message {
+  animation: in 0.25s ease-out;
 }
 
-.message .body {
-  display: inline-block;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.6rem;
-  white-space: normal;
-  line-height: 1.6;
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
-.message.learner .body {
-  background: #e2e8f0;
+/* Tutor lines: large text, no bubble, a glowing accent dot before each. */
+.message.tutor {
+  position: relative;
+  padding-left: 22px;
+}
+
+.message.tutor::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
 }
 
 .message.tutor .body {
-  background: #dbeafe;
+  font-size: 18px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
 }
 
-.message.error {
-  color: #b91c1c;
-  font-size: 0.9rem;
+/* The English translation swaps into the same line, in the second colour. */
+.message.tutor .body.en {
+  font-size: 16px;
+  color: var(--accent2);
 }
 
-.english-toggle,
-.replay-btn {
-  display: block;
-  font-size: 0.8rem;
-  margin-top: 0.25rem;
-  padding: 0.15rem 0.5rem;
-  cursor: pointer;
-}
-
-.english {
-  font-size: 0.9rem;
-  color: #374151;
-  margin-top: 0.25rem;
-  padding: 0.4rem 0.75rem;
-  background: #fef3c7;
-  border-radius: 0.6rem;
+.message.tutor .tools {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+  margin-left: -8px;
+  opacity: 0.85;
 }
 
 ruby rt {
-  font-size: 0.55em;
+  font-size: 10px;
+  color: var(--muted);
 }
 
+/* Learner lines: accent-tinted bubbles on the right. */
+.message.learner {
+  align-self: flex-end;
+  max-width: 78%;
+}
+
+.message.learner .body {
+  display: block;
+  padding: 9px 15px;
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  border-radius: 14px 14px 4px 14px;
+  background: linear-gradient(135deg,
+      color-mix(in srgb, var(--accent) 30%, var(--soft)),
+      color-mix(in srgb, var(--accent) 14%, var(--soft)));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.message.learner .heard {
+  margin-top: 4px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.message.error {
+  padding-left: 22px;
+  font-size: 13px;
+  color: #e5484d;
+}
+
+body.light .message.error {
+  color: #c0353a;
+}
+
+/* ---------- Input box ---------- */
+
 #send-form {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+#send-form:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+
+#send-form .line {
   display: flex;
-  gap: 0.5rem;
+  gap: 10px;
+  align-items: center;
+}
+
+#send-form .p {
+  color: var(--accent);
+  font-family: ui-monospace, Menlo, monospace;
+  font-weight: 700;
 }
 
 #message-input {
   flex: 1;
-  font: inherit;
-  padding: 0.45rem;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: 16px system-ui, sans-serif;
+  padding: 4px 0 8px;
 }
 
-#review-view {
+#message-input::placeholder {
+  color: var(--muted);
+}
+
+#send-form .row {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
 }
 
-#review-view h2 {
-  font-size: 1.2rem;
-  margin: 0;
+.hint {
+  font-size: 12px;
+  color: var(--muted);
 }
+
+.form-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#talk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 10px;
+  padding: 8px 14px;
+  background: var(--fg);
+  color: var(--bg);
+  font: 600 13px system-ui, sans-serif;
+  cursor: pointer;
+  user-select: none;
+}
+
+#talk-btn.recording {
+  background: var(--accent);
+  color: #fff;
+}
+
+#talk-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+#send-btn:hover {
+  background: var(--line);
+  color: var(--fg);
+}
+
+#send-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- Status line under the input ---------- */
+
+#status-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 8px 6px 0;
+}
+
+#status-line .lv {
+  background: var(--accent);
+  color: var(--bg);
+  border-radius: 4px;
+  padding: 0 6px;
+  margin-right: 4px;
+}
+
+#status-mood {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#status-mood i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 8px var(--good);
+}
+
+/* ---------- Review screen, same style ---------- */
 
 #review-status {
-  color: #374151;
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 1em;
 }
 
 #skip-review-btn,
@@ -148,42 +554,53 @@ ruby rt {
 .show-btn,
 .play-btn,
 .next-btn {
-  font: inherit;
-  padding: 0.45rem 1rem;
+  border: 0;
+  background: var(--soft);
+  color: var(--fg);
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 8px;
   cursor: pointer;
 }
 
+#skip-review-btn:hover,
+#again-btn:hover,
+#new-btn:hover,
+.review-talk-btn:hover,
+.show-btn:hover,
+.play-btn:hover,
+.next-btn:hover {
+  background: var(--line);
+}
+
 .review-talk-btn.recording {
-  background: #fecaca;
-  border-color: #b91c1c;
+  background: var(--accent);
+  color: #fff;
 }
 
 #review-body {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 12px;
 }
 
 .fix {
-  border: 1px solid #d1d5db;
-  border-radius: 0.6rem;
-  padding: 0.75rem;
-  background: #ffffff;
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .fix-kind {
   font-weight: 600;
 }
 
-.fix-count {
-  font-size: 0.75rem;
-  color: #6b7280;
-}
-
+.fix-count,
 .fix-label {
-  font-size: 0.75rem;
-  color: #6b7280;
-  margin-top: 0.4rem;
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
 .fix-said,
@@ -192,67 +609,69 @@ ruby rt {
 .fix-why,
 .phrase-text,
 .phrase-english {
-  line-height: 1.6;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .fix-why,
 .phrase-english {
-  color: #374151;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .fix .review-talk-btn,
 .fix .show-btn,
 .fix .next-btn,
-.phrase .play-btn,
-.fix .play-btn {
-  margin-top: 0.4rem;
-  margin-right: 0.4rem;
+.phrase .play-btn {
+  align-self: flex-start;
+  margin-top: 4px;
 }
 
 .phrases h3 {
   font-size: 1rem;
-  margin: 0.5rem 0 0;
+  margin: 0 0 6px;
 }
 
 .phrase {
-  border-top: 1px solid #e5e7eb;
-  padding-top: 0.4rem;
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.play-btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+.no-fixes {
+  color: var(--muted);
 }
 
 #review-end {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
 }
 
-footer {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 0 1rem 1rem;
-  font-size: 0.75rem;
-  color: #6b7280;
-}
+/* ---------- Below 760 px the avatar window stacks on top ---------- */
 
-/* The avatar sits above the messages. The canvas is created only when the avatar is on. */
-#avatar-panel {
-  margin-bottom: 0.75rem;
-}
+@media (max-width: 760px) {
+  #app {
+    padding: 10px;
+  }
 
-#avatar-canvas {
-  display: block;
-  width: 100%;
-  height: 320px;
-  border-radius: 8px;
-  background: #ece8df;
-}
+  #chat-view {
+    flex-direction: column;
+    gap: 12px;
+  }
 
-#avatar-status {
-  margin: 0;
-  color: #6b6b70;
-  font-size: 0.9rem;
-}
-
-#avatar-name {
-  font-size: 0.9rem;
-  color: #6b6b70;
+  #avatar-panel {
+    width: auto;
+    height: 38vh;
+    flex: none;
+  }
 }
