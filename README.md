@@ -38,7 +38,7 @@ uv run japanese-tutor
 
 Then open http://127.0.0.1:8000 (the server binds to localhost only).
 
-The tutor is shown as an avatar that moves her mouth as she speaks and shows a mood with each reply. On a slower computer, set **Avatar: Off** on the setup screen: nothing is drawn or loaded then.
+The tutor is shown as an avatar whose mouth moves as the tutor speaks and shows a mood with each reply. On a slower computer, set **Avatar: Off** on the setup screen: nothing is drawn or loaded then.
 
 To use your own avatar, choose **Avatar model → Load .vrm…** on the setup screen and pick a `.vrm` file (VRoid Studio and most VTuber tools export it; up to 100 MB). It stays in this browser only and is used every time until you pick **Default** again. A plain `.glb` won't work: it needs to be a `.vrm`.
 

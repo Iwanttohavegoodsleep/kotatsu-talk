@@ -352,18 +352,18 @@ with sync_playwright() as p:
         page.fill("#message-input", "すしがすきです。にほんのたべものはおいしいですね。"); page.keyboard.press("Enter")
         wait_speaking()
         talk = page.evaluate(POSE_SAMPLE, 1500)
-        check(f"[{name}] her head moves more while she speaks (nods)", talk["headx"]["moves"] > 1.5 * idle["headx"]["moves"],
+        check(f"[{name}] the avatar's head moves more while speaking (nods)", talk["headx"]["moves"] > 1.5 * idle["headx"]["moves"],
               f"speaking {talk['headx']['moves']:.4f} vs idle {idle['headx']['moves']:.4f} rad/frame")
         res = page.evaluate("window.__sample")
         if res is None:
             check(f"[{name}] reply spoken", False, "no audio within 60 s")
             continue
         has_mouth = bool(exprs & {"aa", "ih", "ou", "ee", "oh"})
-        check(f"[{name}] mouth opens while she speaks (sum > 0.2)", res["maxMouth"] > 0.2 or not has_mouth,
+        check(f"[{name}] the mouth opens while the tutor speaks (sum > 0.2)", res["maxMouth"] > 0.2 or not has_mouth,
               f"max {res['maxMouth']:.2f}")
         check(f"[{name}] mouth closed within 300 ms of the audio ending (< 0.05)", res["after"] < 0.05, f"{res['after']:.3f}")
         if "happy" in exprs:
-            check(f"[{name}] mood 'happy' (answered before the speech) shows while she speaks (> 0.3)",
+            check(f"[{name}] mood 'happy' (answered before the speech) shows while the tutor speaks (> 0.3)",
                   res["maxHappy"] > 0.3, f"max {res['maxHappy']:.2f}")
         else:
             check(f"[{name}] no happy expression on this model: nothing written for it", "happy" not in res["keys"])
@@ -373,20 +373,20 @@ with sync_playwright() as p:
     page.unroute("**/api/mood")
     page.evaluate("u => window.__avatar.load(u)", "/avatars/default.vrm")
 
-    # Holding Talk: she leans in and tilts her head (listening)
+    # Holding Talk: the avatar leans in and tilts their head (listening)
     wait_ready(); audio_idle(); page.wait_for_timeout(1500)
     before = page.evaluate(POSE_SAMPLE, 1500)
     page.evaluate("window.__clip = null"); page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(600)
     held = page.evaluate(POSE_SAMPLE, 1000); page.mouse.up(); page.wait_for_timeout(2500)
-    check("holding Talk: she leans in (spine forward)", held["spinex"]["mean"] > before["spinex"]["mean"] + 0.03,
+    check("holding Talk: the avatar leans in (spine forward)", held["spinex"]["mean"] > before["spinex"]["mean"] + 0.03,
           f"spine x {before['spinex']['mean']:.3f} → {held['spinex']['mean']:.3f}")
 
-    # Talking over her closes the mouth within 300 ms (Review Focus 1)
+    # Talking over the tutor closes the mouth within 300 ms (Review Focus 1)
     wait_ready(); audio_idle(); page.fill("#message-input", "きょうはなにをしますか。"); page.keyboard.press("Enter")
     wait_speaking()
     page.evaluate("window.__clip = null"); page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(300)
     m = page.evaluate(MOUTH_NOW); page.mouse.up()
-    check("talking over her closes the mouth within 300 ms", m < 0.05, f"mouth {m:.3f}")
+    check("talking over the tutor closes the mouth within 300 ms", m < 0.05, f"mouth {m:.3f}")
     page.wait_for_timeout(2500)
 
     # A mood answer for an old turn is dropped once a new turn started (Review Focus 2):
@@ -423,11 +423,11 @@ with sync_playwright() as p:
               f"release → audio {ms} ms")
         page.unroute("**/api/mood")
 
-    # End while she speaks closes the mouth within 300 ms (Review Focus 1)
+    # End while the tutor speaks closes the mouth within 300 ms (Review Focus 1)
     wait_ready(); audio_idle(); page.fill("#message-input", "ありがとうございます。"); page.keyboard.press("Enter")
     wait_speaking(); page.click("#end-btn"); page.wait_for_timeout(300)
     m = page.evaluate(MOUTH_NOW)
-    check("End while she speaks closes the mouth within 300 ms", m < 0.05, f"mouth {m:.3f}")
+    check("End while the tutor speaks closes the mouth within 300 ms", m < 0.05, f"mouth {m:.3f}")
     if page.is_visible("#review-view"):
         page.click("#new-btn")
     page.click("#start-btn")
