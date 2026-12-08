@@ -27,6 +27,9 @@ class Settings:
     voice_speaker: int
     voice_timeout_s: float
     asr_model_dir: Path
+    cloud_base_url: str
+    cloud_api_key: str
+    cloud_model: str
 
 
 def load_settings() -> Settings:
@@ -46,4 +49,9 @@ def load_settings() -> Settings:
                 str(Path.home() / ".cache" / "japanese-tutor" / MODEL_FOLDER),
             )
         ),
+        # Opt-in cloud LLM (Plan 7): unset key/model = cloud unavailable, local stays the default.
+        # The key lives only in this env var; it never goes to the page, logs or tests.
+        cloud_base_url=os.environ.get("TUTOR_CLOUD_BASE_URL", "https://api.openai.com/v1"),
+        cloud_api_key=os.environ.get("TUTOR_CLOUD_API_KEY", ""),
+        cloud_model=os.environ.get("TUTOR_CLOUD_MODEL", ""),
     )
