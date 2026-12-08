@@ -18,6 +18,19 @@ def _strip_think(text: str) -> str:
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 
+def _strip_code_fences(text: str) -> str:
+    # Models often wrap JSON in markdown fences even when asked not to: ```json … ```
+    text = text.strip()
+    if not text.startswith("```"):
+        return text
+    lines = text.splitlines()
+    if len(lines) > 1:
+        lines = lines[1:]
+    if lines and lines[-1].strip() == "```":
+        lines = lines[:-1]
+    return "\n".join(lines).strip()
+
+
 class OllamaClient:
     def __init__(
         self,
@@ -167,6 +180,8 @@ class OpenAIClient:
         body = {
             "model": self.model,
             "messages": self._messages(system, messages),
+            # Low temperature like OllamaClient's review call, so structured answers vary less between runs.
+            "temperature": 0.2,
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": "reply", "schema": schema},
@@ -179,7 +194,7 @@ class OpenAIClient:
             body.pop("response_format")
             r = await self._post(body, timeout_s, REVIEW_TIMEOUT_MSG)
         self._check_status(r)
-        content = self._content(r, REVIEW_UNREADABLE_MSG)
+        content = _strip_code_fences(self._content(r, REVIEW_UNREADABLE_MSG))
         try:
             data = json.loads(content)
         except ValueError as e:
