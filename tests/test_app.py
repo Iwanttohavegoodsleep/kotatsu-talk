@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -118,6 +119,41 @@ def test_chat_cloud_without_key_is_400_with_setup_message():
     )
     assert r.status_code == 400
     assert r.json() == {"detail": CLOUD_NOT_SETUP}
+
+
+def _cloud_client_with_transport(monkeypatch, handler):
+    # Build the real routed cloud client, then give it a fake transport: no network, real error path.
+    monkeypatch.setenv("TUTOR_CLOUD_API_KEY", TEST_KEY)
+    monkeypatch.setenv("TUTOR_CLOUD_MODEL", "gpt-test")
+    monkeypatch.setenv("TUTOR_CLOUD_BASE_URL", "https://llm.example.com/v1")
+    llm = get_llm(make_request("cloud"))
+    llm._transport = httpx.MockTransport(handler)
+    return llm
+
+
+def test_chat_cloud_connect_error_names_host_only(monkeypatch):
+    def fail(req):
+        raise httpx.ConnectError("refused")
+
+    _cloud_client_with_transport(monkeypatch, fail)
+    r = client.post("/api/chat", json={"level": "N5", "messages": []}, headers={"X-Tutor-Provider": "cloud"})
+    assert r.status_code == 503
+    assert "llm.example.com" in r.json()["detail"]  # the host is named…
+    assert TEST_KEY not in r.text  # …but never the key or the full URL
+    assert "llm.example.com/v1" not in r.text
+    assert "https://" not in r.text
+
+
+def test_chat_cloud_timeout_hides_key_and_full_url(monkeypatch):
+    def slow(req):
+        raise httpx.ReadTimeout("slow")
+
+    _cloud_client_with_transport(monkeypatch, slow)
+    r = client.post("/api/chat", json={"level": "N5", "messages": []}, headers={"X-Tutor-Provider": "cloud"})
+    assert r.status_code == 503
+    assert TEST_KEY not in r.text
+    assert "llm.example.com/v1" not in r.text
+    assert "https://" not in r.text
 
 
 def test_no_response_leaks_key_or_full_url(monkeypatch):

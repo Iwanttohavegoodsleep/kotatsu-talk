@@ -290,8 +290,10 @@ async def test_cloud_connect_error_message():
     def h(req):
         raise httpx.ConnectError("refused")
 
-    with pytest.raises(LLMError, match="TUTOR_CLOUD_BASE_URL"):
+    with pytest.raises(LLMError, match="TUTOR_CLOUD_BASE_URL") as exc:
         await cloud_client(h).chat("S", [])
+    assert "api.test" in str(exc.value)  # host named…
+    assert "https://api.test/v1" not in str(exc.value)  # …never the full URL
 
 
 async def test_cloud_key_never_appears_in_any_error_message():
