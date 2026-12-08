@@ -12,7 +12,7 @@
 
 **Order matters:** CI first (so the next PRs get ✅/❌), then the eval (measure *before* changing), then the fixes (re-run the eval to show the change).
 
-**Spec:** `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md`. **Global constraints from Plan 1 still apply** (local only, `127.0.0.1`, no romaji in tutor output or UI, escape everything, plain-English errors).
+**Spec:** `docs/specs/2026-12-05-japanese-tutor-design.md`. **Global constraints from Plan 1 still apply** (local only, `127.0.0.1`, no romaji in tutor output or UI, escape everything, plain-English errors).
 
 ---
 
@@ -32,7 +32,7 @@
 - [x] **Step 2: Update `AGENTS.md`.** Replace the bullet "Never push, merge, rebase, or touch other branches unless the developer asks." with:
   - "Work only on your own task branch. You may push it and open its pull request into `master` (`gh pr create`). Never merge, rebase, force-push, or touch other branches."
 
-  Also change the "Current plan:" line to `docs/superpowers/plans/2026-12-06-plan-1b-tutor-quality.md`.
+  Also change the "Current plan:" line to `docs/plans/2026-12-06-plan-1b-tutor-quality.md`.
 
   Add this section after "How we work":
 
