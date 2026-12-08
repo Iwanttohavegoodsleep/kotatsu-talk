@@ -1,14 +1,19 @@
 # To do
 
-No active plan. Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
+Active plan: Plan 7, cloud LLM option (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
 Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (one line each, with PR or commit).
+
+## Plan 7: cloud LLM (spec `docs/specs/2026-12-08-cloud-llm-design.md`)
+- [ ] Task 1: settings + OpenAIClient
+- [ ] Task 2: server routing + health (then checkpoint)
+- [ ] Task 3: setup screen, notice, confirm
+- [ ] Task 4: README + real-key check
 
 ## Plan 6 (parked: Task 2 needs Ollama on a GPU to test; the VPS has none)
 - [x] Task 1: clips, base layer and mood reactions (PR #44)
 - [ ] Task 2: the model names a gesture (later, on a GPU machine)
 
 ## Next
-- [ ] Cloud LLM through an OpenAI-style API with the user's key, next to the local Ollama model (developer decided 2026-12-08; needs a spec delta for the "everything local" rule)
 - [ ] Review view: phrase cards overlap (top furigana sticks into the card above), and ruby splits words (友 達) when the reading is wider than its kanji
 - [ ] Setup screen looks plain: visual upgrade
 - [ ] Optional: let the tutor pick the place ("Surprise me")
