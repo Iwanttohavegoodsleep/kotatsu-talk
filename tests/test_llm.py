@@ -207,6 +207,39 @@ async def test_cloud_chat_json_unreadable_json():
         await cloud_client(h).chat_json("S", [], {}, 5)
 
 
+async def test_cloud_chat_json_sends_temperature_02_in_both_requests():
+    seen = []
+
+    def h(req):
+        seen.append(json.loads(req.content))
+        if len(seen) == 1:
+            return httpx.Response(400, json={"error": {"message": "response_format not supported"}})
+        return cloud_ok('{"mood": "happy"}')
+
+    out = await cloud_client(h).chat_json("SYS", [], {"type": "object"}, 5)
+    assert out == {"mood": "happy"}
+    assert seen[0]["temperature"] == 0.2
+    assert seen[1]["temperature"] == 0.2
+
+
+async def test_cloud_chat_json_fallback_strips_markdown_fences():
+    seen = []
+
+    def h(req):
+        seen.append(json.loads(req.content))
+        if len(seen) == 1:
+            return httpx.Response(400, json={"error": {"message": "response_format json_schema rejected"}})
+        return cloud_ok('```json\n{"mood": "happy"}\n```')
+
+    out = await cloud_client(h).chat_json("S", [], {"type": "object"}, 5)
+    assert out == {"mood": "happy"}
+
+
+async def test_cloud_chat_json_strips_fences_without_fallback():
+    h = lambda req: cloud_ok('```\n{"fixes": []}\n```')
+    assert await cloud_client(h).chat_json("S", [], {}, 5) == {"fixes": []}
+
+
 async def test_cloud_401_key_rejected():
     h = lambda req: httpx.Response(401, json={"error": {"message": "bad key"}})
     with pytest.raises(LLMError, match="TUTOR_CLOUD_API_KEY"):
