@@ -5,7 +5,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 
 ## Where things are
 - Spec (the authority): `docs/specs/2026-12-05-japanese-tutor-design.md`
-- Current plan: `tasks/plan.md` (none right now: Plan 6 is parked in `docs/plans/`). Its checklist and notes: `tasks/todo.md`.
+- Current plan: `tasks/plan.md` (Plan 7, cloud LLM option; Plan 6 is parked in `docs/plans/`). Its checklist and notes: `tasks/todo.md`.
 - Finished plans: `docs/plans/`. Design docs: `docs/specs/` (new specs and spec deltas go here as `<date>-<name>-design.md`, not `SPEC.md` or `spec/`).
 - Decisions: `docs/decisions/` (e.g. which LLM and why)
 - Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` Ollama client, `config.py` settings, `furigana.py`)
@@ -54,7 +54,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 - Speed target (spec): the tutor starts speaking within ~3 s of the learner letting go of the button.
 
 ## Hard rules (from the spec)
-- Everything local: no paid or cloud APIs; nothing the learner says leaves the computer.
+- Local by default: voice (speech-to-text, text-to-speech) never leaves the computer. A cloud LLM is allowed only as an opt-in the learner turns on with their own key (env var only, never in the page, logs or tests); then the conversation text goes to their provider and the page says so. Spec: `docs/specs/2026-12-08-cloud-llm-design.md`.
 - The server binds to `127.0.0.1` only, never `0.0.0.0`.
 - No romaji anywhere in tutor output or the UI. UI text is English; tutor replies are Japanese at the chosen JLPT level (N5–N1).
 - Never put model output or user text into the page as HTML without escaping it.
