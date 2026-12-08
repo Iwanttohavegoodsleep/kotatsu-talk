@@ -29,7 +29,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 - Tests never call the real Ollama or the network; use `httpx.MockTransport`.
 - Work only on your own task branch. You may push it and open its pull request into `master` (`gh pr create`). Never merge, rebase, force-push, or touch other branches.
 - Commit messages: `feat:` / `fix:` / `chore:` / `docs:` / `experiment:` + short summary.
-- Handing building work to another agent (e.g. Mistral Vibe): always start it as an Orca worker, never a plain `vibe` command or a non-Orca subagent. Example: `orca orchestration worker-start --environment local --agent mistral-vibe --spec-file <brief> --worktree <selector>`. The agent id is `mistral-vibe` (`orca agent installed` lists them). Orca wakes you when it reports with `worker_done`; don't poll it.
+- Handing building work to another agent (e.g. Mistral Vibe): always start it as an Orca worker, never a plain `vibe` command or a non-Orca subagent. Example: `orca orchestration worker-start --environment local --agent mistral-vibe --spec-file <brief> --worktree <selector>`. The agent id is `mistral-vibe` (`orca agent installed` lists them). Orca wakes you when it reports with `worker_done`; don't poll it. Briefs and worker reports go in `tasks/briefs/` (not committed).
 
 ## Workflow (every task)
 1. Branch from the latest `master` (one task = one branch = one PR).
