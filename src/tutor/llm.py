@@ -118,6 +118,11 @@ class OpenAIClient:
             ) from e
         except httpx.TimeoutException as e:
             raise LLMError(timeout_msg) from e
+        except httpx.HTTPError as e:
+            # Dropped connection mid-response and friends: still a plain message, never a stack trace.
+            raise LLMError(
+                f"Couldn't talk to the cloud LLM at {self.base_url}. Check your connection and TUTOR_CLOUD_BASE_URL."
+            ) from e
 
     def _check_status(self, r: httpx.Response) -> None:
         # Messages are plain English and say what to do; none of them may contain the API key.
@@ -135,11 +140,28 @@ class OpenAIClient:
     def _messages(self, system: str, messages: list[dict[str, str]]) -> list[dict[str, str]]:
         return [{"role": "system", "content": system}, *messages]
 
+    @staticmethod
+    def _content(r: httpx.Response, error_msg: str) -> str:
+        # A 200 can still be malformed: content null (refusal), empty choices, or an HTML proxy page.
+        try:
+            content = r.json()["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            raise LLMError(error_msg) from e
+        if not isinstance(content, str):
+            raise LLMError(error_msg)
+        return _strip_think(content)
+
+    @staticmethod
+    def _is_format_rejection(r: httpx.Response) -> bool:
+        # Only retry without response_format when the 400 is about that; other 400s are real errors.
+        text = r.text.lower()
+        return "response_format" in text or "json_schema" in text
+
     async def chat(self, system: str, messages: list[dict[str, str]]) -> str:
         body = {"model": self.model, "messages": self._messages(system, messages)}
         r = await self._post(body, self.timeout_s, f"The tutor took too long to answer (over {self.timeout_s:.0f}s).")
         self._check_status(r)
-        return _strip_think(r.json()["choices"][0]["message"]["content"])
+        return self._content(r, "The cloud LLM sent back an unexpected reply. Try again.")
 
     async def chat_json(self, system: str, messages: list[dict[str, str]], schema: dict, timeout_s: float) -> dict:
         body = {
@@ -151,13 +173,13 @@ class OpenAIClient:
             },
         }
         r = await self._post(body, timeout_s, REVIEW_TIMEOUT_MSG)
-        if r.status_code == 400:
+        if r.status_code == 400 and self._is_format_rejection(r):
             # Some providers reject json_schema; ask for JSON in the prompt instead and parse.
             body["messages"] = self._messages(system + "\n\nReply with JSON only, no other text.", messages)
             body.pop("response_format")
             r = await self._post(body, timeout_s, REVIEW_TIMEOUT_MSG)
         self._check_status(r)
-        content = _strip_think(r.json()["choices"][0]["message"]["content"])
+        content = self._content(r, REVIEW_UNREADABLE_MSG)
         try:
             data = json.loads(content)
         except ValueError as e:

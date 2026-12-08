@@ -284,6 +284,54 @@ async def test_cloud_key_never_appears_in_any_error_message():
             assert CLOUD_KEY not in str(exc.value)
 
 
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, json={"choices": [{"message": {"content": None, "refusal": "no"}}]}),
+        httpx.Response(200, json={"choices": []}),
+        httpx.Response(200, text="<html>captive portal</html>"),
+    ],
+    ids=["content-null-refusal", "empty-choices", "html-200"],
+)
+async def test_cloud_chat_malformed_200_raises_llmerror(response):
+    with pytest.raises(LLMError):
+        await cloud_client(lambda req: response).chat("S", [])
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, json={"choices": [{"message": {"content": None, "refusal": "no"}}]}),
+        httpx.Response(200, json={"choices": []}),
+        httpx.Response(200, text="<html>captive portal</html>"),
+    ],
+    ids=["content-null-refusal", "empty-choices", "html-200"],
+)
+async def test_cloud_chat_json_malformed_200_raises_llmerror(response):
+    with pytest.raises(LLMError, match="The review couldn't be read"):
+        await cloud_client(lambda req: response).chat_json("S", [], {}, 5)
+
+
+async def test_cloud_protocol_error_raises_llmerror():
+    def h(req):
+        raise httpx.RemoteProtocolError("connection dropped mid-response")
+
+    with pytest.raises(LLMError, match="cloud LLM"):
+        await cloud_client(h).chat("S", [])
+
+
+async def test_cloud_chat_json_400_not_about_format_does_not_retry():
+    seen = []
+
+    def h(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(400, json={"error": {"message": "context length exceeded"}})
+
+    with pytest.raises(LLMError, match="HTTP 400"):
+        await cloud_client(h).chat_json("S", [], {"type": "object"}, 5)
+    assert len(seen) == 1  # no second request without response_format
+
+
 def test_cloud_settings_defaults(monkeypatch):
     for var in ("TUTOR_CLOUD_BASE_URL", "TUTOR_CLOUD_API_KEY", "TUTOR_CLOUD_MODEL"):
         monkeypatch.delenv(var, raising=False)
