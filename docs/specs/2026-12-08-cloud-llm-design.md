@@ -17,13 +17,13 @@ Why: not everyone has a GPU (the dev VPS has none), and a cloud model can be str
 | Nothing the learner says leaves the computer | **Voice never leaves the computer** (speech-to-text and text-to-speech stay local, always). In cloud mode the **text** of the conversation is sent to the provider the learner chose. Nothing is sent unless they turn it on. |
 | Open-source models only | The tutor LLM may be a cloud model in opt-in cloud mode. ASR and TTS stay open-source and local. |
 
-`AGENTS.md` Hard rules get the same wording when this plan's first task merges.
+`AGENTS.md` Hard rules carry the same wording (changed in the PR that adds this spec).
 
 ## 3. Decisions (developer, 2026-12-08)
 
 1. **API style:** OpenAI-style (`/v1/chat/completions`) only. It covers OpenAI, OpenRouter, Groq, Gemini's compatible endpoint and others. No Anthropic client for now.
 2. **Key storage:** environment variable only. The key never goes through the page, is never written to disk by us, never logged.
-3. **Switching:** a choice on the setup screen (Local / Cloud). Cloud is offered only when the server has a key configured; otherwise it shows a short plain-English hint on how to set one.
+3. **Switching:** a choice on the setup screen (Local / Cloud). Cloud is offered only when the server has a key AND a model configured (`cloud_available` is false if either is missing); otherwise it shows a short plain-English hint on how to set one.
 4. **Privacy notice:** while cloud mode is on, the page shows a visible line: "Your conversation text is sent to <provider host>. Your voice stays on this computer."
 
 ## 4. Design
@@ -34,7 +34,7 @@ Why: not everyone has a GPU (the dev VPS has none), and a cloud model can be str
 - `chat_json` uses the API's JSON-schema response format, falling back to "reply with JSON only" plus parsing if the provider rejects it.
 - Keep `<think>` stripping on output.
 
-**Choosing a client per request:** `get_llm()` returns the Ollama or the OpenAI client from a `provider` field the page sends (`"local"` default, `"cloud"`). Cloud requested without a configured key → plain 4xx error saying how to set it. The key and URL are never sent to the page; `/api/health` only reports `cloud_available` and the provider host name for the notice.
+**Choosing a client per request:** `get_llm()` returns the Ollama or the OpenAI client from the `X-Tutor-Provider` header the page sends on every LLM call (`local` default, `cloud`; anything else is a 400). Cloud requested without a configured key → plain 4xx error saying how to set it. The key and URL are never sent to the page; `/api/health` only reports `cloud_available` and the provider host name for the notice.
 
 **Page:** a Local/Cloud choice on the setup screen, the privacy line while cloud is on, and `provider` passed on every LLM call. Text is escaped as always.
 
@@ -58,4 +58,5 @@ Why: not everyone has a GPU (the dev VPS has none), and a cloud model can be str
 
 ## 8. Rulings (developer, 2026-12-08)
 - The first switch to Cloud in a session asks once: "OK to send your conversation text to <host>?" Cancel keeps Local. The visible notice stays while Cloud is on.
+- **The Local/Cloud choice is not remembered.** Unlike level, speed and theme, it is not saved in `localStorage`: every page load starts in Local, and the one-time confirm runs on the first switch to Cloud in that page load ("session" = one page load). This keeps Cloud from turning on by itself (anti-goal in §6).
 - No Japanese quality score for cloud models (`model_check.py` is not extended).
