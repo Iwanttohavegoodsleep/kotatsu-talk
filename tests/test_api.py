@@ -478,7 +478,9 @@ def test_startup_without_speech_model_still_serves(tmp_path, monkeypatch):
     # Startup warms the recognizer, but a missing model folder must not break
     # the app: the lifespan ignores SpeechModelMissing and /api/health works.
     monkeypatch.setenv("TUTOR_ASR_MODEL_DIR", str(tmp_path))  # empty dir: no model files
+    for var in ("TUTOR_CLOUD_API_KEY", "TUTOR_CLOUD_MODEL", "TUTOR_CLOUD_BASE_URL"):
+        monkeypatch.delenv(var, raising=False)
     with TestClient(app) as client:  # "with" runs the lifespan startup
         r = client.get("/api/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    assert r.json() == {"status": "ok", "cloud_available": False, "cloud_host": "api.openai.com"}

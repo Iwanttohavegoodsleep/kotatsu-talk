@@ -12,7 +12,7 @@ Tests first (`httpx.MockTransport`): `chat` and `chat_json` happy path; 401 → 
 
 ## Task 2: Server routing + health
 Tests first: no header = Ollama (today's behaviour, existing tests stay green); `cloud` + key set = OpenAI client; `cloud` without key/model → plain 4xx "Cloud isn't set up. Set TUTOR_CLOUD_API_KEY and TUTOR_CLOUD_MODEL, then restart."; unknown value → 400; `/api/health` adds `cloud_available` (bool, true only when key AND model are set) and `cloud_host` (host name only); key and full URL never in any response.
-- [ ] `app.py`: `get_llm(request)` picks the client; cache one per provider; keep the `LLMError` handler; the 5 endpoints' `Depends(get_llm)` type becomes a shared protocol/union
+- [x] `app.py`: `get_llm(request)` picks the client; cache one per provider; keep the `LLMError` handler; the 5 endpoints' `Depends(get_llm)` type becomes a shared protocol/union
 - Files: `src/tutor/app.py`, `tests/test_app.py` (or `test_api.py`). Scope: S. Depends on: Task 1.
 
 ## Task 3: Setup screen, notice, confirm

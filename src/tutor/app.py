@@ -3,9 +3,11 @@
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Protocol
+from urllib.parse import urlparse
 
 import uvicorn
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -14,7 +16,7 @@ from tutor.asr import MAX_SECONDS, SAMPLE_RATE, TOO_LONG_MSG, AudioError, Recogn
 from tutor.cleanup import strip_romaji_asides
 from tutor.config import VOICE_CREDIT, load_settings
 from tutor.furigana import to_segments
-from tutor.llm import LLMError, OllamaClient
+from tutor.llm import LLMError, OllamaClient, OpenAIClient
 from tutor.mood import MOOD_SCHEMA, format_mood_input, pick_mood
 from tutor.prompts import OPENING_CUE, TRANSLATE_SYSTEM_PROMPT, build_mood_prompt, build_review_prompt, build_role_prompt, build_system_prompt
 from tutor.review import REVIEW_SCHEMA, apply_rules, fix_limit, format_transcript, select_lines, until_disconnected
@@ -57,18 +59,38 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Japanese Tutor", lifespan=lifespan)
 
-_client: OllamaClient | None = None
+
+class LLMClient(Protocol):
+    """What the endpoints use: both OllamaClient and OpenAIClient satisfy this."""
+
+    async def chat(self, system: str, messages: list[dict[str, str]]) -> str: ...
+
+    async def chat_json(self, system: str, messages: list[dict[str, str]], schema: dict, timeout_s: float) -> dict: ...
+
+
+CLOUD_NOT_SETUP_MSG = "Cloud isn't set up. Set TUTOR_CLOUD_API_KEY and TUTOR_CLOUD_MODEL, then restart."
+
+_clients: dict[str, LLMClient] = {}
 _voice: VoicevoxClient | None = None
 _recognizer: ReazonRecognizer | None = None
 
 
-def get_llm() -> OllamaClient:
-    # One client for the app's lifetime; tests replace this with a fake via dependency_overrides.
-    global _client
-    if _client is None:
+def get_llm(request: Request) -> LLMClient:
+    # The page sends X-Tutor-Provider on every LLM call: "local" (default) or "cloud".
+    # One client per provider for the app's lifetime; tests replace this with a fake via dependency_overrides.
+    provider = request.headers.get("X-Tutor-Provider", "local")
+    if provider not in ("local", "cloud"):
+        raise HTTPException(status_code=400, detail=f"Unknown provider '{provider}'. Use 'local' or 'cloud'.")
+    if provider not in _clients:
         s = load_settings()
-        _client = OllamaClient(s.ollama_url, s.model, s.timeout_s)
-    return _client
+        if provider == "local":
+            _clients[provider] = OllamaClient(s.ollama_url, s.model, s.timeout_s)
+        else:
+            if not s.cloud_api_key or not s.cloud_model:
+                # The key never goes to the page, so the message only says which env vars to set.
+                raise HTTPException(status_code=400, detail=CLOUD_NOT_SETUP_MSG)
+            _clients[provider] = OpenAIClient(s.cloud_base_url, s.cloud_api_key, s.cloud_model, s.timeout_s)
+    return _clients[provider]
 
 
 def get_voice() -> VoicevoxClient:
@@ -114,12 +136,18 @@ async def speech_model_missing_handler(_req, exc: SpeechModelMissing) -> JSONRes
 
 
 @app.get("/api/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def health() -> dict[str, object]:
+    s = load_settings()
+    # Only whether cloud is usable and the provider's host name: never the key or the full URL.
+    return {
+        "status": "ok",
+        "cloud_available": bool(s.cloud_api_key and s.cloud_model),
+        "cloud_host": urlparse(s.cloud_base_url).hostname or "",
+    }
 
 
 @app.post("/api/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest, llm: OllamaClient = Depends(get_llm)) -> ChatResponse:
+async def chat(req: ChatRequest, llm: LLMClient = Depends(get_llm)) -> ChatResponse:
     system = build_system_prompt(req.level, req.scenario)
     # The opening cue always starts the list; only the last 40 messages are sent.
     messages = [{"role": "user", "content": OPENING_CUE}]
@@ -130,7 +158,7 @@ async def chat(req: ChatRequest, llm: OllamaClient = Depends(get_llm)) -> ChatRe
 
 
 @app.post("/api/review", response_model=ReviewResponse)
-async def review(request: Request, req: ReviewRequest, llm: OllamaClient = Depends(get_llm)) -> ReviewResponse:
+async def review(request: Request, req: ReviewRequest, llm: LLMClient = Depends(get_llm)) -> ReviewResponse:
     lines = select_lines(req.messages)
     if not lines:
         return ReviewResponse(fixes=[], phrases=[])  # nothing reviewable: no model call
@@ -147,7 +175,7 @@ async def review(request: Request, req: ReviewRequest, llm: OllamaClient = Depen
 
 
 @app.post("/api/mood", response_model=MoodResponse)
-async def mood(req: MoodRequest, llm: OllamaClient = Depends(get_llm)) -> MoodResponse:
+async def mood(req: MoodRequest, llm: LLMClient = Depends(get_llm)) -> MoodResponse:
     # A mood call never fails in a way the learner sees: any error or bad answer is neutral.
     system = build_mood_prompt(req.level, req.scenario)
     messages = [{"role": "user", "content": format_mood_input(req.messages, req.reply)}]
@@ -159,7 +187,7 @@ async def mood(req: MoodRequest, llm: OllamaClient = Depends(get_llm)) -> MoodRe
 
 
 @app.post("/api/role", response_model=RoleResponse)
-async def role(req: RoleRequest, llm: OllamaClient = Depends(get_llm)) -> RoleResponse:
+async def role(req: RoleRequest, llm: LLMClient = Depends(get_llm)) -> RoleResponse:
     # A role call never fails in a way the learner sees: any error or bad answer is null.
     system = build_role_prompt(req.level, req.scenario, req.place)
     messages = [{"role": "user", "content": "Name the role."}]
@@ -171,7 +199,7 @@ async def role(req: RoleRequest, llm: OllamaClient = Depends(get_llm)) -> RoleRe
 
 
 @app.post("/api/translate", response_model=TranslateResponse)
-async def translate(req: TranslateRequest, llm: OllamaClient = Depends(get_llm)) -> TranslateResponse:
+async def translate(req: TranslateRequest, llm: LLMClient = Depends(get_llm)) -> TranslateResponse:
     english = await llm.chat(TRANSLATE_SYSTEM_PROMPT, [{"role": "user", "content": req.text}])
     return TranslateResponse(english=english)
 
