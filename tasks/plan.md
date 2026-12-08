@@ -6,8 +6,8 @@ Verify for every task: `uv run pytest -v && node --test web/*.test.js` (+ `brows
 
 ## Task 1: Settings + OpenAIClient (backend only)
 Tests first (`httpx.MockTransport`): `chat` and `chat_json` happy path; 401 → "key rejected, check TUTOR_CLOUD_API_KEY"; 429; 5xx; timeout; connect error; JSON-schema format rejected → falls back to "JSON only" + parse; `<think>` stripped; the key never appears in any LLMError message.
-- [ ] `config.py`: `cloud_base_url` (`TUTOR_CLOUD_BASE_URL`, default `https://api.openai.com/v1`), `cloud_api_key`, `cloud_model` (all env)
-- [ ] `llm.py`: `OpenAIClient(base_url, api_key, model, timeout_s, transport=None)` with `chat()` / `chat_json()`, same `LLMError` style
+- [x] `config.py`: `cloud_base_url` (`TUTOR_CLOUD_BASE_URL`, default `https://api.openai.com/v1`), `cloud_api_key`, `cloud_model` (all env)
+- [x] `llm.py`: `OpenAIClient(base_url, api_key, model, timeout_s, transport=None)` with `chat()` / `chat_json()`, same `LLMError` style
 - Files: `src/tutor/config.py`, `src/tutor/llm.py`, `tests/test_llm.py`. Scope: S. Depends on: none.
 
 ## Task 2: Server routing + health

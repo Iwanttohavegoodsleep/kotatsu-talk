@@ -1,4 +1,4 @@
-"""Talks to the local LLM through Ollama's HTTP API."""
+"""Talks to the LLM: locally through Ollama's HTTP API, or to a cloud provider (opt-in, Plan 7)."""
 
 import json
 import re
@@ -78,6 +78,86 @@ class OllamaClient:
         r = await self._post(body, timeout_s, REVIEW_TIMEOUT_MSG)
         self._check_status(r)
         content = _strip_think(r.json()["message"]["content"])
+        try:
+            data = json.loads(content)
+        except ValueError as e:
+            raise LLMError(REVIEW_UNREADABLE_MSG) from e
+        if not isinstance(data, dict):
+            raise LLMError(REVIEW_UNREADABLE_MSG)
+        return data
+
+
+class OpenAIClient:
+    """Opt-in cloud LLM with an OpenAI-style API (Plan 7). The API key never appears in error messages."""
+
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        timeout_s: float,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.model = model
+        self.timeout_s = timeout_s
+        self._transport = transport  # tests pass a fake provider here
+
+    async def _post(self, body: dict, timeout_s: float, timeout_msg: str) -> httpx.Response:
+        try:
+            async with httpx.AsyncClient(timeout=timeout_s, transport=self._transport) as client:
+                return await client.post(
+                    f"{self.base_url}/chat/completions",
+                    json=body,
+                    headers={"Authorization": f"Bearer {self.api_key}"},
+                )
+        except httpx.ConnectError as e:
+            raise LLMError(
+                f"Can't reach the cloud LLM at {self.base_url}. Check TUTOR_CLOUD_BASE_URL."
+            ) from e
+        except httpx.TimeoutException as e:
+            raise LLMError(timeout_msg) from e
+
+    def _check_status(self, r: httpx.Response) -> None:
+        # Messages are plain English and say what to do; none of them may contain the API key.
+        if r.status_code in (401, 403):
+            raise LLMError("The API key was rejected. Check TUTOR_CLOUD_API_KEY.")
+        if r.status_code == 404:
+            raise LLMError(f"Model '{self.model}' wasn't found on the cloud service. Check TUTOR_CLOUD_MODEL.")
+        if r.status_code == 429:
+            raise LLMError("The cloud LLM is rate-limited or out of quota. Wait a moment and try again.")
+        if r.status_code != 200:
+            raise LLMError(
+                f"The cloud LLM returned an error (HTTP {r.status_code}). Try again, or check TUTOR_CLOUD_BASE_URL."
+            )
+
+    def _messages(self, system: str, messages: list[dict[str, str]]) -> list[dict[str, str]]:
+        return [{"role": "system", "content": system}, *messages]
+
+    async def chat(self, system: str, messages: list[dict[str, str]]) -> str:
+        body = {"model": self.model, "messages": self._messages(system, messages)}
+        r = await self._post(body, self.timeout_s, f"The tutor took too long to answer (over {self.timeout_s:.0f}s).")
+        self._check_status(r)
+        return _strip_think(r.json()["choices"][0]["message"]["content"])
+
+    async def chat_json(self, system: str, messages: list[dict[str, str]], schema: dict, timeout_s: float) -> dict:
+        body = {
+            "model": self.model,
+            "messages": self._messages(system, messages),
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "reply", "schema": schema},
+            },
+        }
+        r = await self._post(body, timeout_s, REVIEW_TIMEOUT_MSG)
+        if r.status_code == 400:
+            # Some providers reject json_schema; ask for JSON in the prompt instead and parse.
+            body["messages"] = self._messages(system + "\n\nReply with JSON only, no other text.", messages)
+            body.pop("response_format")
+            r = await self._post(body, timeout_s, REVIEW_TIMEOUT_MSG)
+        self._check_status(r)
+        content = _strip_think(r.json()["choices"][0]["message"]["content"])
         try:
             data = json.loads(content)
         except ValueError as e:
