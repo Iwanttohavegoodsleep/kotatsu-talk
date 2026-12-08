@@ -58,19 +58,19 @@ The pack zip is at `~/Downloads/VRMA.zip` (BOOTH 9262554); unpack it into a scra
   - `setListening(true)` also ends a running reaction.
 - Consumes in `web/app.js`: when a mood is accepted in `requestMood` → `avatar?.react(reactionFor(body.mood, "none", lastReaction, Math.random()))` and remember it in `lastReaction`; when the reply is the conversation's opening line (no learner message yet) → `avatar?.react(pickClip(GESTURE_CLIPS.wave, null, Math.random()))` once its speech starts. The opening line's wave wins: its mood still sets the face, but no mood/gesture reaction plays for that reply (it would cut the wave short).
 
-- [ ] **Step 1: Write the failing node tests** in `web/gestures.test.js` and `web/motion.test.js`:
+- [x] **Step 1: Write the failing node tests** in `web/gestures.test.js` and `web/motion.test.js`:
   - `pickClip([], null, 0.5) === null`; `pickClip(["a"], "a", 0.9) === "a"`; for `["a","b"]` with `last "a"` and any rand → `"b"`.
   - `reactionFor("surprised", "none", null, 0) === "surprise"`; `reactionFor("angry", "none", null, 0) === null`; `reactionFor("sad", "none", null, 0) === null`; `reactionFor("neutral", "none", null, 0) === null`; `MOOD_REACTIONS.happy.includes(reactionFor("happy", "none", null, 0.5))`; `reactionFor("happy", "bow", null, 0) === "bow"`; `reactionFor("happy", "dance", null, 0)` is in `MOOD_REACTIONS.happy`; `reactionFor("weird", "none", null, 0) === null`.
   - `baseFor(true) === "explain"`, `baseFor(false) === "idle"`.
   - Every name in `ALL_CLIPS` has a file `web/motions/<name>.vrma` (read the directory in the test), and `ALL_CLIPS` has no duplicates.
   - `poseOffsets({ mood: "neutral", moodWeight: 0, listening: false })` is all zeros; with `listening: true` the spine x lean is > 0; with `mood: "sad", moodWeight: 1` the head x is > 0; keys equal `BONES`.
-- [ ] **Step 2: Run** `node --test web/*.test.js` → the new tests FAIL (module/export missing).
-- [ ] **Step 3: Copy the clips and vendor the library** (names per spec §4.1, README with credit, import map entry, decision-doc row).
-- [ ] **Step 4: Implement `web/gestures.js` and `poseOffsets`** (`bodyPose` may reuse it; its output must not change — the existing motion tests stay green).
-- [ ] **Step 5: Run** `node --test web/*.test.js` → all PASS.
-- [ ] **Step 6: Wire `avatar.js`.** After a model loads, load every `ALL_CLIPS` file with `GLTFLoader` + `VRMAnimationLoaderPlugin` and make an `AnimationClip` per name with `createVRMAnimationClip(vrmAnimation, vrm)`; drop the hips position track's x/z (or reset hips x/z after each `mixer.update`). Clips mode is on only when all idle and explain clips loaded; a missing reaction clip is just skipped. Each frame in clips mode: `mixer.update(dt)` (dt capped like today), base crossfade (~0.5 s) when `baseFor(speaking)` changes or an idle loop ends (rotate idles with `pickClip`), reaction crossfade in/out (~0.4 s), then add `poseOffsets` on the normalized bones (mirror x/z for VRM 0.x as `applyPose` does), then `vrm.update`. Clips mode off → `applyPose` exactly as today. Dispose the mixer and clips on reload/dispose. Load failures are logged with `console.warn`, never thrown.
-- [ ] **Step 7: Wire `app.js`** as in Interfaces.
-- [ ] **Step 8: Add browser checks** in `experiments/browser_check.py` (run on the 3 test avatars where the existing avatar checks do):
+- [x] **Step 2: Run** `node --test web/*.test.js` → the new tests FAIL (module/export missing).
+- [x] **Step 3: Copy the clips and vendor the library** (names per spec §4.1, README with credit, import map entry, decision-doc row).
+- [x] **Step 4: Implement `web/gestures.js` and `poseOffsets`** (`bodyPose` may reuse it; its output must not change — the existing motion tests stay green).
+- [x] **Step 5: Run** `node --test web/*.test.js` → all PASS.
+- [x] **Step 6: Wire `avatar.js`.** After a model loads, load every `ALL_CLIPS` file with `GLTFLoader` + `VRMAnimationLoaderPlugin` and make an `AnimationClip` per name with `createVRMAnimationClip(vrmAnimation, vrm)`; drop the hips position track's x/z (or reset hips x/z after each `mixer.update`). Clips mode is on only when all idle and explain clips loaded; a missing reaction clip is just skipped. Each frame in clips mode: `mixer.update(dt)` (dt capped like today), base crossfade (~0.5 s) when `baseFor(speaking)` changes or an idle loop ends (rotate idles with `pickClip`), reaction crossfade in/out (~0.4 s), then add `poseOffsets` on the normalized bones (mirror x/z for VRM 0.x as `applyPose` does), then `vrm.update`. Clips mode off → `applyPose` exactly as today. Dispose the mixer and clips on reload/dispose. Load failures are logged with `console.warn`, never thrown.
+- [x] **Step 7: Wire `app.js`** as in Interfaces.
+- [x] **Step 8: Add browser checks** in `experiments/browser_check.py` (run on the 3 test avatars where the existing avatar checks do):
   - clips on: `motionState().clips === true` after load; base is `"idle"` before the first reply and `"explain"` while the voice plays.
   - a faked `/api/mood` answer `{"mood": "surprised"}` → `motionState().reaction === "surprise"` within 2 s; `{"mood": "angry"}` → no reaction.
   - opening line with a faked `{"mood": "happy"}` → reaction `wave` or `wave-small`, still the same clip 1.5 s after the mood answer (not replaced by a happy clip).
@@ -78,8 +78,8 @@ The pack zip is at `~/Downloads/VRMA.zip` (BOOTH 9262554); unpack it into a scra
   - hips x/z within 0.02 of rest after 10 turns.
   - all `/motions/*` routes faked to 404 → `clips === false`, idle body still moves (existing idle-motion check passes), no page errors.
   - screenshots (numbers can't judge hands passing through a face or body on a different body shape): for each of the 3 test avatars, save a PNG mid-clip of `surprise`, `cheeks`, `heart`, `bow` and one `explain` to `experiments/results/gestures-<avatar>-<clip>.png` (gitignored); list the paths in the report so the reviewer can look at them.
-- [ ] **Step 9: Verify** (AGENTS.md): `uv run pytest -v && node --test web/*.test.js`, then the app from this worktree + `uv run python experiments/browser_check.py` → all PASS, timing in spec. Close other GPU users (e.g. a browser tab drawing an avatar) before the timing run.
-- [ ] **Step 10: Commit, push, PR** `feat: avatar gestures from recorded clips (Plan 6 Task 1)`, browser-check output in the description. Developer feel test with their own model.
+- [x] **Step 9: Verify** (AGENTS.md): `uv run pytest -v && node --test web/*.test.js`, then the app from this worktree + `uv run python experiments/browser_check.py` → all PASS, timing in spec. Close other GPU users (e.g. a browser tab drawing an avatar) before the timing run.
+- [x] **Step 10: Commit, push, PR** `feat: avatar gestures from recorded clips (Plan 6 Task 1)`, browser-check output in the description. Developer feel test with their own model.
 
 ### Task 2: The model names a gesture (spec approach B)
 

@@ -85,3 +85,30 @@ export function bodyPose(t, state) {
     rightLowerArm: [0, elbow, 0],
   };
 }
+
+// The code-made layer that stays on top of the recorded clips (Plan 6): only the
+// listening lean and the angry/sad pose terms of bodyPose, zeros elsewhere.
+// Same bone names and directions as bodyPose; avatar.js adds these after the mixer.
+export function poseOffsets(state) {
+  const listen = state.listening ? 1 : 0;
+  const w = clamp01(state.moodWeight);
+  const mood = (name) => (state.mood === name ? w : 0);
+  const sad = mood("sad");
+  const angry = mood("angry");
+  const lean = 0.09 * listen + 0.06 * sad + 0.07 * angry;
+  const shoulderUp = -0.06 * sad + 0.03 * angry;
+  const armsIn = 0.12 * angry;
+  return {
+    hips: [0, 0, 0],
+    spine: [lean, 0, 0],
+    chest: [0.02 * sad, 0, 0],
+    neck: [0, 0, 0],
+    head: [0.18 * sad + 0.06 * angry + 0.05 * listen, 0, 0.14 * listen],
+    leftShoulder: [0, 0, shoulderUp],
+    rightShoulder: [0, 0, -shoulderUp],
+    leftUpperArm: [0, 0, -armsIn],
+    rightUpperArm: [0, 0, armsIn],
+    leftLowerArm: [0, 0, 0],
+    rightLowerArm: [0, 0, 0],
+  };
+}

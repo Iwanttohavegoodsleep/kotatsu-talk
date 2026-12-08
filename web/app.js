@@ -14,6 +14,7 @@ import {
 } from "./chat-state.js";
 import { hasReviewable, reviewRequest } from "./review-logic.js";
 import { parseMouth, acceptMood } from "./mouth.js";
+import { reactionFor, pickClip, GESTURE_CLIPS } from "./gestures.js";
 import { checkVrmFile, saveAvatar, loadSavedAvatar, clearAvatar, DEFAULT_AVATAR_CREDIT } from "./avatar-store.js";
 import { THEME_KEY, loadTheme, nextTheme } from "./theme.js";
 import * as icons from "./icons.js";
@@ -88,6 +89,7 @@ let turnFinished = true;
 let speakingTurn = null; // the turn whose audio the player is playing
 let replySeq = 0; // goes up with every reply request: a voice that arrives after the learner sent the next message never auto-plays
 let turnMood = "neutral"; // the accepted mood of the current turn (shown once the model has loaded)
+let lastReaction = null; // the reaction clip played last (a variant is not repeated)
 player.onFinish(() => {
   if (speakingTurn !== null && speakingTurn === tutorTurn) turnFinished = true;
   speakingTurn = null;
@@ -366,6 +368,9 @@ window.__avatar = {
   headPosition: () => (avatar ? avatar.headPosition() : null),
   hipsPosition: () => (avatar ? avatar.hipsPosition() : null),
   pose: () => (avatar ? avatar.pose() : null),
+  motionState: () => (avatar ? avatar.motionState() : null),
+  react: (name) => (avatar ? avatar.react(name) : null),
+  hipsWorld: () => (avatar ? avatar.hipsWorld() : null),
   ready: () => avatar !== null,
 };
 
@@ -625,9 +630,20 @@ async function requestReply(userText, spoken = false) {
     // speech audio has arrived (or failed): run at the same time, Qwen and VOICEVOX
     // share the CPU and /api/speak took 0.8 s → 1.4 s (measured 2026-12-07).
     const turn = tutorTurn;
+    const opening = userText === null; // the conversation's opening line (no learner message yet)
     const onAudio = () => {
-      requestMood(messages, body.reply.text, turn, conversationId);
+      if (isStale(state, conversationId)) return; // the chat ended while the voice was coming
+      requestMood(messages, body.reply.text, turn, conversationId, opening);
       if (!roleRequested) requestRole(conversationId);
+      // The opening line gets a wave once its speech starts; the wave wins over the
+      // mood's reaction for that reply (the face still takes the mood).
+      if (opening) {
+        const wave = pickClip(GESTURE_CLIPS.wave, null, Math.random());
+        if (wave) {
+          lastReaction = wave;
+          avatar?.react(wave);
+        }
+      }
     };
     if (speakable) speakReply(speakable, conversationId, onAudio);
     else {
@@ -667,7 +683,7 @@ async function requestRole(conversationId) {
 
 // Asks /api/mood for the face to show with this reply. Any failure is silent
 // (the face stays as it is); a late answer is dropped by acceptMood.
-async function requestMood(messages, reply, turn, conversationId) {
+async function requestMood(messages, reply, turn, conversationId, opening = false) {
   if (avatarToggle.value === "off" || avatarFailed || !reply) return;
   try {
     const res = await fetch("/api/mood", {
@@ -682,6 +698,13 @@ async function requestMood(messages, reply, turn, conversationId) {
       turnMood = body.mood;
       avatar?.setMood(body.mood);
       setStatusMood(body.mood);
+      // The body reacts to the mood (Plan 6 Task 1); a null reaction is a no-op.
+      // The opening line's wave wins: no mood reaction for that reply.
+      if (!opening) {
+        const reaction = reactionFor(body.mood, "none", lastReaction, Math.random());
+        if (reaction) lastReaction = reaction;
+        avatar?.react(reaction);
+      }
     }
   } catch {
     // no mood: the face stays as it is
