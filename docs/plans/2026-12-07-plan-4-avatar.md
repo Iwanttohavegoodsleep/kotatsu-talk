@@ -1,6 +1,6 @@
 # Plan 4: Avatar with lip sync and moods Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Do ONE task at a time, each on its own branch from the latest `master`, each its own pull request (AGENTS.md "Workflow", including step 5: watch your own PR until merged). Steps use checkbox (`- [ ]`) syntax; tick them as you go. Read `AGENTS.md` first.
+> **For agentic workers:** Follow AGENTS.md ("How we work", "Workflow") to implement this plan task-by-task. Do ONE task at a time, each on its own branch from the latest `master`, each its own pull request (AGENTS.md "Workflow", including step 5: watch your own PR until merged). Steps use checkbox (`- [ ]`) syntax; tick them as you go. Read `AGENTS.md` first.
 
 **Goal:** An anime-girl VRM avatar on the chat screen; **any `.vrm` the learner brings must work**, so every avatar check runs on 3 different test models, not just the default. Her mouth follows the tutor's Japanese syllable by syllable, she blinks and breathes, and her face shows a mood for each reply (happy, surprised, sad, relaxed, angry, neutral).
 
@@ -12,7 +12,7 @@
 
 **Tech Stack:** Python 3.12, FastAPI, httpx, pydantic; Ollama `qwen3.5:9b` (`"think": false`); VOICEVOX; three.js + @pixiv/three-vrm (vendored ES modules, MIT); plain JS ES modules with `node --test`; Playwright browser check.
 
-**Spec:** `docs/superpowers/specs/2026-12-07-avatar-design.md` (parent: `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md`, build step 6).
+**Spec:** `docs/specs/2026-12-07-avatar-design.md` (parent: `docs/specs/2026-12-05-japanese-tutor-design.md`, build step 6).
 
 ## Global Constraints
 

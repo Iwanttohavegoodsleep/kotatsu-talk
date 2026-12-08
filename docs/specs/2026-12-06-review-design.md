@@ -2,7 +2,7 @@
 
 Date: 2026-12-06
 Status: approved by the developer 2026-12-06.
-Parent spec: `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md` (build step 5 "Review"; goal 9)
+Parent spec: `docs/specs/2026-12-05-japanese-tutor-design.md` (build step 5 "Review"; goal 9)
 
 ## 1. Intent and why
 

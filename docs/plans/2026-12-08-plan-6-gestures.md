@@ -1,6 +1,6 @@
 # Plan 6: Avatar gestures Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** Follow AGENTS.md ("How we work", "Workflow") to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The avatar moves like a person with the conversation: recorded idle and talking clips as her base, a one-shot reaction per reply chosen from her mood (Task 1) and from a gesture the model names (Task 2).
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** three.js 0.187.0, @pixiv/three-vrm 3.6.1, @pixiv/three-vrm-animation 3.6.1 (new, vendored), FastAPI, node --test, pytest, Playwright browser check.
 
-**Spec:** `docs/superpowers/specs/2026-12-08-avatar-gestures-design.md` (read it first; clip table is §4.1).
+**Spec:** `docs/specs/2026-12-08-avatar-gestures-design.md` (read it first; clip table is §4.1).
 
 ## Global Constraints
 

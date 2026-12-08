@@ -1,6 +1,6 @@
 # Plan 1: Model Test + Text Chat Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** Follow AGENTS.md ("How we work", "Workflow") to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A local web page where the learner picks a JLPT level, types a scenario, and holds a *typed* conversation with an in-character Japanese tutor running on Ollama, with furigana on the tutor's replies and a per-reply "show English" toggle. This covers spec build-order steps 1 (model test) and 2 (text chat).
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12 (pinned with `uv`), FastAPI, uvicorn, httpx, pydantic v2, fugashi + unidic-lite, pytest + pytest-asyncio; plain HTML/CSS/ES-module JS; Node 22's built-in `node --test` for the one pure JS module.
 
-**Spec:** `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md`
+**Spec:** `docs/specs/2026-12-05-japanese-tutor-design.md`
 
 **Later plans (written when we get there, one per build step):** Plan 2 voice out (VOICEVOX), Plan 3 voice in (Whisper + hold-to-talk), Plan 4 review screen, Plan 5 avatar + lip sync, Plan 6 setup script.
 

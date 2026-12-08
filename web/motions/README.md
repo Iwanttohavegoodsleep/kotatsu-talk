@@ -7,7 +7,7 @@ License: **CC0** — the author's own line: 「CC0で個人・法人問わず商
 (CC0, free for personal and commercial use by anyone; please use it at your own risk, as you like.)
 
 The 17 clips below are copied from the pack with short ASCII names and played on
-the avatar via `@pixiv/three-vrm-animation` (see `docs/superpowers/specs/2026-12-08-avatar-gestures-design.md` §4.1).
+the avatar via `@pixiv/three-vrm-animation` (see `docs/specs/2026-12-08-avatar-gestures-design.md` §4.1).
 
 | Name in `web/motions/` | Original file in the pack |
 |---|---|

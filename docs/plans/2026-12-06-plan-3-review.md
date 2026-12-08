@@ -1,6 +1,6 @@
 # Plan 3: Review after the conversation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Do ONE task at a time, each on its own branch from the latest `master`, each its own pull request (AGENTS.md "Workflow"). Steps use checkbox (`- [ ]`) syntax; tick them as you go. Read `AGENTS.md` first.
+> **For agentic workers:** Follow AGENTS.md ("How we work", "Workflow") to implement this plan task-by-task. Do ONE task at a time, each on its own branch from the latest `master`, each its own pull request (AGENTS.md "Workflow"). Steps use checkbox (`- [ ]`) syntax; tick them as you go. Read `AGENTS.md` first.
 
 **Goal:** When the learner presses End, the tutor reviews their own Japanese lines. It shows the top few fixes, labelled wrong, awkward or misheard?. The learner tries each one first, then sees the better version (▶) and a short reason. Then 3 useful phrases and "Try this scenario again".
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, FastAPI, httpx, pydantic; Ollama `qwen3.5:9b` (`"think": false`); plain JS ES modules with `node --test`; Playwright browser check.
 
-**Spec:** `docs/superpowers/specs/2026-12-06-review-design.md` (parent: `docs/superpowers/specs/2026-12-05-japanese-tutor-design.md`, goal 9).
+**Spec:** `docs/specs/2026-12-06-review-design.md` (parent: `docs/specs/2026-12-05-japanese-tutor-design.md`, goal 9).
 
 ## Global Constraints
 

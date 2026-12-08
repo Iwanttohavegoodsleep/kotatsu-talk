@@ -9,3 +9,4 @@ experiments/results/*
 !experiments/results/*-avatar-gpu*.md
 !experiments/results/*-mood-check*.md
 .superpowers/
+tasks/briefs/
