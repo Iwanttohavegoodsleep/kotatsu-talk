@@ -4,7 +4,7 @@ Active plan: Plan 7, cloud LLM option (`tasks/plan.md`). Plan 6 (avatar gestures
 Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (one line each, with PR or commit).
 
 ## Plan 7: cloud LLM (spec `docs/specs/2026-12-08-cloud-llm-design.md`)
-- [ ] Task 1: settings + OpenAIClient
+- [x] Task 1: settings + OpenAIClient (PR #49, follow-up #50)
 - [ ] Task 2: server routing + health (then checkpoint)
 - [ ] Task 3: setup screen, notice, confirm
 - [ ] Task 4: README + real-key check
@@ -24,3 +24,4 @@ Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (
 - Workflow moved off Superpowers (2026-12-08): plans are written with the `planning-and-task-breakdown` skill. Old plans and ledgers: `docs/plans/`, `.superpowers/sdd/` (local only, not committed).
 - PR #45 (keep the model loaded): merged.
 - Nits logged, not chased: PR #41 playEntry catch drops the glow on AbortError; `web/icons.js:2` comment mentions the removed renderRevealRuby. PR #42: fade 40px and padding 48px are separate literals.
+- PR #49 was merged before its last fix (temperature 0.2, fence stripping) was pushed; carried over in PR #50.
