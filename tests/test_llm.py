@@ -113,3 +113,18 @@ async def test_chat_json_non_object_is_unreadable():
     h = lambda req: httpx.Response(200, json={"message": {"content": "[1, 2]"}})
     with pytest.raises(LLMError, match="The review couldn't be read"):
         await client_with(h).chat_json("S", [], {}, 5)
+
+
+async def test_model_stays_loaded():
+    # Ollama unloads an idle model after 5 min; reloading it makes the next reply 10-30 s slow.
+    seen = []
+
+    def h(req):
+        seen.append(json.loads(req.content))
+        content = '{"fixes": []}' if "format" in seen[-1] else "はい。"
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": content}})
+
+    c = client_with(h)
+    await c.chat("SYS", [{"role": "user", "content": "hi"}])
+    await c.chat_json("SYS", [{"role": "user", "content": "hi"}], {"type": "object"}, 30)
+    assert [b["keep_alive"] for b in seen] == [-1, -1]
