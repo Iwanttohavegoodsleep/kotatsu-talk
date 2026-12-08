@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bodyPose, BONES } from "./motion.js";
+import { bodyPose, poseOffsets, BONES } from "./motion.js";
 
 const IDLE = { speaking: false, mouth: 0, mood: "neutral", moodWeight: 0, listening: false };
 const STATES = [
@@ -84,4 +84,36 @@ test("the avatar glances to the side at least once in any 15 s", () => {
     const turn = series(IDLE, "head", 1, from, from + 15);
     assert.ok(Math.max(...turn.map(Math.abs)) > 0.18, `no glance in ${from}–${from + 15} s`);
   }
+});
+
+// poseOffsets (Plan 6 Task 1): the code-made layer on top of the clips — only the
+// listening lean and the angry/sad pose terms, zeros elsewhere.
+test("poseOffsets: neutral and not listening is all zeros, over every bone", () => {
+  const off = poseOffsets({ mood: "neutral", moodWeight: 0, listening: false });
+  assert.deepEqual(Object.keys(off).sort(), [...BONES].sort());
+  for (const [bone, angles] of Object.entries(off)) {
+    assert.equal(angles.length, 3, bone);
+    for (const a of angles) assert.ok(a === 0, `${bone} ${a}`); // === treats -0 as 0
+  }
+});
+
+test("poseOffsets: listening leans the spine forward (x > 0)", () => {
+  const off = poseOffsets({ mood: "neutral", moodWeight: 0, listening: true });
+  assert.ok(off.spine[0] > 0, `spine x ${off.spine[0]}`);
+});
+
+test("poseOffsets: sad lowers the head (head x > 0), and scales with the weight", () => {
+  const full = poseOffsets({ mood: "sad", moodWeight: 1, listening: false });
+  assert.ok(full.head[0] > 0, `head x ${full.head[0]}`);
+  const half = poseOffsets({ mood: "sad", moodWeight: 0.5, listening: false });
+  assert.ok(Math.abs(half.head[0] - full.head[0] / 2) < 1e-9, `half ${half.head[0]}, full ${full.head[0]}`);
+});
+
+test("poseOffsets: angry/sad are the only mood terms; happy and surprised stay zero", () => {
+  for (const mood of ["happy", "surprised", "relaxed"]) {
+    const off = poseOffsets({ mood, moodWeight: 1, listening: false });
+    for (const a of Object.values(off).flat()) assert.ok(a === 0, `${mood} ${a}`);
+  }
+  const angry = poseOffsets({ mood: "angry", moodWeight: 1, listening: false });
+  assert.ok(Object.values(angry).flat().some((a) => a !== 0), "angry has a pose");
 });

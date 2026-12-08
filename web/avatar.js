@@ -8,7 +8,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { vowelAt, mouthTargets, ease, moodTargets, blinkScale } from "./mouth.js";
-import { bodyPose, BONES } from "./motion.js";
+import { bodyPose, poseOffsets, BONES } from "./motion.js";
+import { ALL_CLIPS, IDLE_CLIPS, EXPLAIN_CLIPS, baseFor, pickClip } from "./gestures.js";
 
 const MAX_TEXTURE = 1024; // longer side, px: saves GPU memory for the tutor model
 const MOOD_TAU_MS = 250;
@@ -16,6 +17,8 @@ const POSE_TAU_MS = 180; // body pose easing: smooths jumps when speaking, mood 
 const MOUTH_SHAPES = ["aa", "ih", "ou", "ee", "oh"];
 const MOOD_HOLD_MS = 1000; // after the speech ends, the mood fades back to neutral after this
 const BLINK_MS = 150;
+const BASE_FADE_S = 0.5; // crossfade between base clips (idle/explain, idle rotation)
+const REACTION_FADE_S = 0.4; // crossfade of the one-shot reaction in and out
 
 // Throws if source can't be read as a VRM model. Parses only: nothing is drawn or
 // uploaded to the GPU. Used to check a picked file before it is saved.
@@ -59,6 +62,20 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   let lastDraw = -Infinity;
   let prevDraw = null;
 
+  // Recorded clips (Plan 6 Task 1): one looping base layer (idle/explain) plus one
+  // one-shot reaction slot on a mixer. clipsOn only when every base clip loaded;
+  // without clips the code-made pose (applyPose) drives the body exactly as before.
+  let mixer = null;
+  let clips = {}; // name → AnimationClip; missing reaction clips are just skipped
+  let clipsOn = false;
+  let clipToken = 0; // a newer load() discards the clips still loading
+  let baseKind = null; // "idle" | "explain" | null
+  let baseAction = null;
+  let lastIdleClip = null;
+  let reactionAction = null;
+  let reactionName = null;
+  let hipsRest = null; // { x, z }: the hips stay in place, clips carry only the y bob
+
   function resize() {
     const w = canvas.clientWidth || 600;
     const h = canvas.clientHeight || 400;
@@ -97,11 +114,178 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     }
     poseMood = "neutral";
     poseMoodLevel = 0;
+    resetClips();
+    mixer = new THREE.AnimationMixer(vrm.scene);
+    mixer.addEventListener("finished", onMixerFinished);
+    const hipsNode = vrm.humanoid.getNormalizedBoneNode("hips");
+    hipsRest = hipsNode ? { x: hipsNode.position.x, z: hipsNode.position.z } : null;
     applyPose(performance.now() / 1000, 0); // straight into the pose: no T-pose on the first frame
     vrm.update(0);
     frameHead();
     if (vrm.lookAt) vrm.lookAt.target = camera;
+    loadClips(); // not awaited: speech never waits for motion
     return new Set(available);
+  }
+
+  // Recorded motion (Plan 6): load every clip, then turn clips on when all base
+  // clips made it. Any failure logs a warning and leaves the code-made motion on.
+  async function loadClips() {
+    const token = ++clipToken;
+    try {
+      const { VRMAnimationLoaderPlugin, createVRMAnimationClip } = await import("@pixiv/three-vrm-animation");
+      const loader = new GLTFLoader();
+      loader.register((parser) => new VRMAnimationLoaderPlugin(parser));
+      const hipsNode = vrm.humanoid.getNormalizedBoneNode("hips");
+      const hipsTrackName = hipsNode ? `${hipsNode.name}.position` : null;
+      const loaded = {};
+      await Promise.all(ALL_CLIPS.map(async (name) => {
+        try {
+          const gltf = await loader.loadAsync(`/motions/${name}.vrma`);
+          const vrmAnimation = (gltf.userData.vrmAnimations || [])[0];
+          if (!vrmAnimation) throw new Error("no vrmAnimation in the file");
+          const clip = createVRMAnimationClip(vrmAnimation, vrm);
+          // The face stays under the app's control: clips drive bones only.
+          clip.tracks = clip.tracks.filter((t) => !t.name.startsWith("VRMLookAt") && (t.name.endsWith(".quaternion") || t.name.endsWith(".position")));
+          if (hipsTrackName) {
+            for (const track of clip.tracks) {
+              if (track.name !== hipsTrackName) continue;
+              // She stays in place: drop the hips x/z translation, keep the y bob.
+              for (let i = 0; i + 2 < track.values.length; i += 3) {
+                track.values[i] = track.values[0];
+                track.values[i + 2] = track.values[2];
+              }
+            }
+          }
+          loaded[name] = clip;
+        } catch (err) {
+          console.warn(`motion clip ${name}:`, err); // a missing reaction clip is just skipped
+        }
+      }));
+      if (token !== clipToken || !vrm) return; // a different model was loaded meanwhile
+      clips = loaded;
+      if ([...IDLE_CLIPS, ...EXPLAIN_CLIPS].every((n) => loaded[n])) {
+        clipsOn = true;
+        startBase("idle");
+      } else {
+        console.warn("motion clips: a base clip is missing, using the code-made motion");
+      }
+    } catch (err) {
+      console.warn("motion clips:", err); // library missing or broken: code-made motion stays
+    }
+  }
+
+  function resetClips() {
+    clipToken += 1;
+    if (mixer) mixer.stopAllAction();
+    clips = {};
+    clipsOn = false;
+    baseKind = null;
+    baseAction = null;
+    lastIdleClip = null;
+    reactionAction = null;
+    reactionName = null;
+    hipsRest = null;
+  }
+
+  // Fades the base back in once no reaction is playing. fadeIn/fadeOut always
+  // schedule from 1/0, so they are guarded by the current weight to avoid snaps.
+  function fadeBaseIn() {
+    if (!baseAction || reactionAction || baseAction.getEffectiveWeight() > 0.999) return;
+    // startBase() parked the base with setEffectiveWeight(0), which zeroes the
+    // base weight that fading multiplies — restore it before fading back in.
+    baseAction.weight = 1;
+    baseAction.reset().fadeIn(BASE_FADE_S).play();
+  }
+
+  function fadeBaseOut(secs) {
+    if (baseAction && baseAction.getEffectiveWeight() > 0.001) baseAction.fadeOut(secs);
+  }
+
+  // Starts the looping base layer of the given kind, crossfaded from the old one.
+  // While a reaction plays, the new base starts at weight 0 and only fades in
+  // when the reaction ends (the reaction replaces the base, not blends with it).
+  function startBase(kind) {
+    const pool = kind === "explain" ? EXPLAIN_CLIPS : IDLE_CLIPS;
+    const name = kind === "explain"
+      ? pickClip(pool, null, Math.random())
+      : pickClip(pool, lastIdleClip, Math.random());
+    const clip = clips[name];
+    if (!clip || !mixer) return;
+    lastIdleClip = name;
+    const next = mixer.clipAction(clip);
+    next.reset();
+    // three.js keeps one action per clip, and reset() leaves .weight alone: a clip
+    // parked earlier (setEffectiveWeight(0)) would come back invisible.
+    next.weight = 1;
+    next.setLoop(kind === "explain" ? THREE.LoopRepeat : THREE.LoopOnce, kind === "explain" ? Infinity : 1);
+    next.clampWhenFinished = true;
+    next.enabled = true;
+    fadeBaseOut(BASE_FADE_S);
+    if (reactionAction) {
+      next.setEffectiveWeight(0);
+      next.play();
+    } else {
+      next.fadeIn(BASE_FADE_S).play();
+    }
+    baseAction = next;
+    baseKind = kind;
+  }
+
+  function onMixerFinished(e) {
+    const action = e.action;
+    if (action === reactionAction) {
+      // The reaction played once: crossfade back to the base.
+      reactionAction = null;
+      reactionName = null;
+      action.fadeOut(REACTION_FADE_S);
+      fadeBaseIn();
+    } else if (action === baseAction && baseKind === "idle") {
+      startBase("idle"); // an idle loop ended: rotate to another idle
+    }
+  }
+
+  // Plays a reaction clip once in the reaction slot, then back to the base.
+  // The base fades out while the reaction plays. No-op for null, unknown names,
+  // or when clips are off.
+  function react(name) {
+    if (!clipsOn || !mixer || !name || !clips[name]) return;
+    if (reactionAction) reactionAction.fadeOut(REACTION_FADE_S);
+    fadeBaseOut(REACTION_FADE_S);
+    const action = mixer.clipAction(clips[name]);
+    action.reset();
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.enabled = true;
+    action.fadeIn(REACTION_FADE_S).play();
+    reactionAction = action;
+    reactionName = name;
+  }
+
+  function endReaction() {
+    if (!reactionAction) return;
+    reactionAction.fadeOut(REACTION_FADE_S);
+    reactionAction = null;
+    reactionName = null;
+    fadeBaseIn();
+  }
+
+  // One frame of clips mode: base + reaction on the mixer, then the code-made
+  // offsets (listening lean, angry/sad pose) on top, then the hips pinned in place.
+  function updateClips(dtS, speaking) {
+    if (baseKind !== baseFor(speaking)) startBase(baseFor(speaking));
+    mixer.update(dtS);
+    const hipsNode = bones.hips;
+    if (hipsNode && hipsRest) {
+      hipsNode.position.x = hipsRest.x;
+      hipsNode.position.z = hipsRest.z;
+    }
+    const off = poseOffsets({ mood: poseMood, moodWeight: poseMoodLevel, listening });
+    for (const [name, node] of Object.entries(bones)) {
+      const [x, y, z] = off[name];
+      node.rotation.x += x * mirror;
+      node.rotation.y += y;
+      node.rotation.z += z * mirror;
+    }
   }
 
   // Waist-up: the camera fits the head bone to the hips bone (plus room for the hair
@@ -147,6 +331,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
 
   function setListening(on) {
     listening = on;
+    if (on) endReaction(); // the learner talks: the reaction stops, the lean shows
   }
 
   // Where a bone is on the canvas, in clip space (-1..1; y > 0 is the upper half). For the checks.
@@ -159,6 +344,14 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   }
   const headPosition = () => onCanvas(headBone);
   const hipsPosition = () => onCanvas(vrm && vrm.humanoid.getNormalizedBoneNode("hips"));
+  // World x/z of the hips bone, for the no-drift check.
+  function hipsWorld() {
+    const hips = vrm && vrm.humanoid.getNormalizedBoneNode("hips");
+    if (!hips) return null;
+    const p = new THREE.Vector3();
+    hips.getWorldPosition(p);
+    return { x: p.x, y: p.y, z: p.z };
+  }
 
   function setMood(next) {
     mood = next;
@@ -205,7 +398,8 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     // The body pose follows the mood shown on the face, and fades with it.
     if (mood !== "neutral") poseMood = mood;
     poseMoodLevel = ease(poseMoodLevel, mood === "neutral" ? 0 : 1, dtMs, MOOD_TAU_MS);
-    applyPose(now / 1000, dtMs, speaking);
+    if (clipsOn && mixer) updateClips(dtMs / 1000, speaking);
+    else applyPose(now / 1000, dtMs, speaking); // clips off: exactly today's motion
     vrm.update(dtMs / 1000);
     renderer.render(scene, camera);
   }
@@ -220,6 +414,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
       for (const k of Object.keys(weights)) setValue(k, 0);
       vrm.expressionManager.update();
     }
+    if (!on) endReaction(); // the next chat starts clean, not mid-clap
     if (on && rafId === null) rafId = requestAnimationFrame(frame);
   }
 
@@ -236,6 +431,10 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     active = false;
     if (rafId !== null) cancelAnimationFrame(rafId);
     rafId = null;
+    resetClips();
+    if (mixer) {
+      mixer = null; // stopAllAction ran in resetClips; the mixer holds only actions
+    }
     if (vrm) VRMUtils.deepDispose(vrm.scene);
     vrm = null;
     renderer.dispose();
@@ -249,9 +448,17 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     weights: () => ({ ...weights }),
     pose,
     setListening,
+    react,
+    motionState: () => ({
+      clips: clipsOn,
+      base: clipsOn ? baseKind : null,
+      reaction: reactionName,
+      baseWeight: clipsOn && baseAction ? baseAction.getEffectiveWeight() : null,
+    }),
     expressions: () => [...available],
     headPosition,
     hipsPosition,
+    hipsWorld,
     dispose,
   };
 }
