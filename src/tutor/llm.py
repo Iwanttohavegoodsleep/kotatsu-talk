@@ -2,6 +2,7 @@
 
 import json
 import re
+from urllib.parse import urlparse
 
 import httpx
 
@@ -112,6 +113,8 @@ class OpenAIClient:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        # Error messages name the host only: the full URL can reach the page and must not.
+        self.host = urlparse(self.base_url).hostname or self.base_url
         self.api_key = api_key
         self.model = model
         self.timeout_s = timeout_s
@@ -127,14 +130,14 @@ class OpenAIClient:
                 )
         except httpx.ConnectError as e:
             raise LLMError(
-                f"Can't reach the cloud LLM at {self.base_url}. Check TUTOR_CLOUD_BASE_URL."
+                f"Can't reach the cloud LLM at {self.host}. Check TUTOR_CLOUD_BASE_URL."
             ) from e
         except httpx.TimeoutException as e:
             raise LLMError(timeout_msg) from e
         except httpx.HTTPError as e:
             # Dropped connection mid-response and friends: still a plain message, never a stack trace.
             raise LLMError(
-                f"Couldn't talk to the cloud LLM at {self.base_url}. Check your connection and TUTOR_CLOUD_BASE_URL."
+                f"Couldn't talk to the cloud LLM at {self.host}. Check your connection and TUTOR_CLOUD_BASE_URL."
             ) from e
 
     def _check_status(self, r: httpx.Response) -> None:

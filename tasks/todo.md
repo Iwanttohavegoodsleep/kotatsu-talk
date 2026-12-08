@@ -5,7 +5,7 @@ Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (
 
 ## Plan 7: cloud LLM (spec `docs/specs/2026-12-08-cloud-llm-design.md`)
 - [x] Task 1: settings + OpenAIClient (PR #49, follow-up #50)
-- [ ] Task 2: server routing + health (then checkpoint)
+- [x] Task 2: server routing + health (then checkpoint)
 - [ ] Task 3: setup screen, notice, confirm
 - [ ] Task 4: README + real-key check
 
@@ -25,3 +25,4 @@ Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (
 - PR #45 (keep the model loaded): merged.
 - Nits logged, not chased: PR #41 playEntry catch drops the glow on AbortError; `web/icons.js:2` comment mentions the removed renderRevealRuby. PR #42: fade 40px and padding 48px are separate literals.
 - PR #49 was merged before its last fix (temperature 0.2, fence stripping) was pushed; carried over in PR #50.
+- Nit (PR #50): `_strip_code_fences` only handles fences on their own lines; no worse than before.
