@@ -5,7 +5,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 
 ## Where things are
 - Spec (the authority): `docs/specs/2026-12-05-japanese-tutor-design.md`
-- Current plan: `tasks/plan.md` (design: `docs/specs/2026-12-08-avatar-gestures-design.md`). Its checklist and notes: `tasks/todo.md`.
+- Current plan: `tasks/plan.md` (none right now: Plan 6 is parked in `docs/plans/`). Its checklist and notes: `tasks/todo.md`.
 - Finished plans: `docs/plans/`. Design docs: `docs/specs/` (new specs and spec deltas go here as `<date>-<name>-design.md`, not `SPEC.md` or `spec/`).
 - Decisions: `docs/decisions/` (e.g. which LLM and why)
 - Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` Ollama client, `config.py` settings, `furigana.py`)
