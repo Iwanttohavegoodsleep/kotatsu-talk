@@ -17,8 +17,8 @@ Tests first: no header = Ollama (today's behaviour, existing tests stay green); 
 
 ## Task 3: Setup screen, notice, confirm
 Tests first (node): a small pure module (e.g. `web/provider.js`) decides provider state: Cloud disabled with a hint when `cloud_available` is false; first switch to Cloud needs a confirm once per page load; a reload starts Local (nothing saved); cancel keeps Local; header value; notice text names the host and says voice stays local.
-- [ ] `index.html` / `app.js` / `style.css`: Local/Cloud choice, notice line while Cloud is on, one-time confirm per page load (escape all text); the choice is NOT saved in localStorage, every load starts Local, fetch wrapper adds the header
-- [ ] `browser_check.py`: switch works (header seen on a faked `/api/chat`), notice shows, "no key" hint, confirm cancel keeps Local, and the failure case (cloud 4xx shows the plain message)
+- [x] `index.html` / `app.js` / `style.css`: Local/Cloud choice, notice line while Cloud is on, one-time confirm per page load (escape all text); the choice is NOT saved in localStorage, every load starts Local, fetch wrapper adds the header
+- [x] `browser_check.py`: switch works (header seen on a faked `/api/chat`), notice shows, "no key" hint, confirm cancel keeps Local, and the failure case (cloud 4xx shows the plain message)
 - Files: `web/provider.js` + test, `web/app.js`, `web/index.html`, `web/style.css`, `experiments/browser_check.py`. Scope: M. Depends on: Task 2.
 
 ## Task 4: Docs + real-key check

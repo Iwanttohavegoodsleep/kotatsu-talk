@@ -1525,6 +1525,119 @@ with sync_playwright() as p:
           shows_within(picked_exprs[HEAVIEST]), str(pick.evaluate("window.__avatar.expressions()"))[:80])
     pc.close()
 
+    # ---------- Local/Cloud choice (Plan 7 Task 3) ----------
+    # Cloud is faked through /api/health and the LLM routes; no real provider is called.
+    def cloud_page(available):
+        c = browser.new_context()
+        pg = c.new_page()
+        pg.add_init_script(INIT)
+        serve_avatars(pg)
+        pg.route("**/api/health", lambda r: r.fulfill(json={"cloud_available": available, "cloud_host": "cloud.example.com"}))
+        return c, pg
+
+    # No key on the server: Cloud is disabled with the plain hint, and Local is chosen.
+    c_no, pg_std = cloud_page(False)
+    pg_std.goto(URL)
+    pg_std.wait_for_timeout(1000)
+    no_key = pg_std.evaluate("""() => ({ value: document.getElementById('provider').value,
+        disabled: document.querySelector('#provider option[value="cloud"]').disabled,
+        hint: document.getElementById('provider-hint').textContent,
+        noticeHidden: document.getElementById('provider-notice').hidden })""")
+    check("cloud not set up: the Cloud option is disabled with a plain hint, Local chosen",
+          no_key["value"] == "local" and no_key["disabled"] and "TUTOR_CLOUD_API_KEY" in no_key["hint"]
+          and "TUTOR_CLOUD_MODEL" in no_key["hint"] and no_key["noticeHidden"], str(no_key))
+    c_no.close()
+
+    # Cloud available (faked): the confirm, the notice, the header, then a cloud 4xx.
+    c_cl, pg = cloud_page(True)
+    clog_errors = []
+    pg.on("pageerror", lambda e: clog_errors.append(str(e)))
+    dialogs = []
+    dialog_accept = {"value": False}
+    def on_dialog(d):
+        dialogs.append(d.message)
+        if dialog_accept["value"]:
+            d.accept()
+        else:
+            d.dismiss()
+    pg.on("dialog", on_dialog)
+    pg.goto(URL)
+    pg.wait_for_function("!document.querySelector('#provider option[value=\"cloud\"]').disabled", timeout=10000)
+    hint_on = pg.evaluate("document.getElementById('provider-hint').textContent")
+    check("cloud available: Cloud can be chosen and no hint shows", hint_on == "", repr(hint_on))
+
+    pg.select_option("#provider", "cloud")
+    pg.wait_for_timeout(500)
+    check("switching to Cloud: cancel keeps Local (the confirm names the host)",
+          pg.input_value("#provider") == "local"
+          and dialogs == ["OK to send your conversation text to cloud.example.com?"]
+          and pg.evaluate("document.getElementById('provider-notice').hidden"), str(dialogs))
+
+    pg.reload()
+    pg.wait_for_function("!document.querySelector('#provider option[value=\"cloud\"]').disabled", timeout=10000)
+    check("a reload starts on Local again (the choice is not saved)",
+          pg.input_value("#provider") == "local" and pg.evaluate("document.getElementById('provider-notice').hidden"))
+
+    dialogs.clear()
+    dialog_accept["value"] = True
+    pg.select_option("#provider", "cloud")
+    pg.wait_for_timeout(500)
+    setup_notice = pg.locator("#provider-notice").inner_text()
+    check("after OK: Cloud is chosen and the notice on the setup screen names the host",
+          pg.input_value("#provider") == "cloud" and dialogs == ["OK to send your conversation text to cloud.example.com?"]
+          and setup_notice == "Your conversation text is sent to cloud.example.com. Your voice stays on this computer.",
+          repr(setup_notice))
+
+    seen_headers = {"chat": [], "mood": []}
+    def fake_chat(route):
+        seen_headers["chat"].append({k.lower(): v for k, v in route.request.headers.items()}.get("x-tutor-provider"))
+        route.fulfill(json={"reply": {"text": "そうですね。", "segments": [{"text": "そうですね。", "reading": None}]}})
+    def fake_mood(route):
+        seen_headers["mood"].append({k.lower(): v for k, v in route.request.headers.items()}.get("x-tutor-provider"))
+        route.fulfill(json={"mood": "neutral"})
+    pg.route("**/api/chat", fake_chat)
+    pg.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
+    pg.route("**/api/mood", fake_mood)
+    pg.route("**/api/role", lambda r: r.fulfill(json={"role": None}))
+    pg.click("#start-btn")
+    pg.wait_for_selector(".message.tutor", timeout=30000)
+    t0 = time.time()
+    while time.time() - t0 < 20 and not seen_headers["mood"]:
+        pg.wait_for_timeout(200)
+    chat_notice = pg.locator("#chat-provider-notice").inner_text()
+    check("switch works: /api/chat and /api/mood saw the cloud header, and the notice stays on the chat screen",
+          seen_headers["chat"][:1] == ["cloud"] and seen_headers["mood"][:1] == ["cloud"]
+          and chat_notice == "Your conversation text is sent to cloud.example.com. Your voice stays on this computer.",
+          f"chat {seen_headers['chat']}, mood {seen_headers['mood']}, notice {chat_notice!r}")
+
+    # Back to setup, then Local -> Cloud again: no second confirm in this page load.
+    pg.click("#end-btn")
+    if pg.is_visible("#review-view"):
+        pg.click("#new-btn")
+    dialogs.clear()
+    dialog_accept["value"] = False  # would cancel if a dialog wrongly appeared
+    pg.select_option("#provider", "local")
+    pg.select_option("#provider", "cloud")
+    pg.wait_for_timeout(500)
+    check("Local -> Cloud again in the same page load asks no second time",
+          pg.input_value("#provider") == "cloud" and dialogs == [], str(dialogs))
+
+    # A cloud 4xx shows the server's plain message.
+    pg.unroute("**/api/chat")
+    pg.route("**/api/chat", lambda r: r.fulfill(status=400, json={"detail": "Cloud isn't set up. Set TUTOR_CLOUD_API_KEY and TUTOR_CLOUD_MODEL, then restart."}))
+    pg.click("#start-btn")
+    try:
+        pg.wait_for_function(
+            "() => document.querySelector('.message.error') && document.querySelector('.message.error').textContent.includes('TUTOR_CLOUD_API_KEY')",
+            timeout=20000)
+        cloud_err_ok = True
+    except PlaywrightTimeout:
+        cloud_err_ok = False
+    check("cloud 4xx shows the server's plain message", cloud_err_ok,
+          pg.locator("#messages").inner_text()[:120].replace("\n", " / "))
+    check("cloud flow: no page errors", not clog_errors, "; ".join(clog_errors[:2]))
+    c_cl.close()
+
     check("no uncaught errors in the page", not page_errors, "; ".join(page_errors[:3]))
     check("no mic left on at the end", page.evaluate("window.__liveMics") == 0)
     browser.close()

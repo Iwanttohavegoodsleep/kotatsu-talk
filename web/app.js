@@ -19,6 +19,15 @@ import { checkVrmFile, saveAvatar, loadSavedAvatar, clearAvatar, DEFAULT_AVATAR_
 import { THEME_KEY, loadTheme, nextTheme } from "./theme.js";
 import * as icons from "./icons.js";
 import { PLACES, PLACE_KEY, placeById, pickImage } from "./places.js";
+import {
+  PROVIDER_HEADER,
+  CLOUD_NOT_SETUP_HINT,
+  createProviderState,
+  withHealth,
+  requestProvider,
+  providerHeader,
+  noticeText,
+} from "./provider.js";
 
 const LEVEL_KEY = "tutor.level";
 const AVATAR_KEY = "tutor.avatar";
@@ -30,6 +39,11 @@ const setupView = document.getElementById("setup-view");
 const chatView = document.getElementById("chat-view");
 const levelSelect = document.getElementById("level");
 const speedSelect = document.getElementById("speed");
+const providerSelect = document.getElementById("provider");
+const cloudOption = providerSelect.querySelector('option[value="cloud"]');
+const providerHint = document.getElementById("provider-hint");
+const providerNotice = document.getElementById("provider-notice");
+const chatProviderNotice = document.getElementById("chat-provider-notice");
 const placeSelect = document.getElementById("place");
 const avatarToggle = document.getElementById("avatar-toggle");
 const avatarPanel = document.getElementById("avatar-panel");
@@ -180,6 +194,41 @@ function setStatusMood(mood) {
   statusMood.dataset.mood = mood;
 }
 setStatusMood("neutral");
+
+// Local/Cloud choice (Plan 7 Task 3): starts on Local on every page load and is
+// never saved. Cloud is offered only when /api/health says the server has a key
+// and a model; the notice stays visible while Cloud is on.
+let providerState = createProviderState();
+function refreshProviderUI() {
+  cloudOption.disabled = !providerState.cloudAvailable;
+  providerHint.textContent = providerState.cloudAvailable ? "" : CLOUD_NOT_SETUP_HINT;
+  const notice = noticeText(providerState);
+  providerNotice.textContent = notice; // textContent only: the host name is never HTML
+  providerNotice.hidden = notice === "";
+  chatProviderNotice.textContent = notice; // textContent only
+  chatProviderNotice.hidden = notice === "";
+}
+providerSelect.addEventListener("change", () => {
+  providerState = requestProvider(providerState, providerSelect.value, (msg) => window.confirm(msg));
+  providerSelect.value = providerState.provider; // a cancelled confirm snaps back to Local
+  refreshProviderUI();
+});
+refreshProviderUI();
+fetch("/api/health")
+  .then((res) => (res.ok ? res.json() : null))
+  .then((body) => {
+    providerState = withHealth(providerState, body);
+    refreshProviderUI();
+  })
+  .catch(() => {}); // server unreachable: Cloud stays disabled with the hint
+
+// Every LLM call carries the chosen provider. Voice calls (/api/speak,
+// /api/transcribe) never do: voice stays on this computer in both modes.
+function llmFetch(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set(PROVIDER_HEADER, providerHeader(providerState));
+  return fetch(url, { ...options, headers });
+}
 
 // The scene picture, the place tag and the title line are fixed when a
 // conversation starts; the picture never changes mid-chat.
@@ -596,7 +645,7 @@ async function requestReply(userText, spoken = false) {
     : [...state.history, { role: "user", content: userText }];
   const chatStart = performance.now();
   try {
-    const res = await fetch("/api/chat", {
+    const res = await llmFetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -665,7 +714,7 @@ async function requestReply(userText, spoken = false) {
 async function requestRole(conversationId) {
   roleRequested = true;
   try {
-    const res = await fetch("/api/role", {
+    const res = await llmFetch("/api/role", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ level: levelSelect.value, scenario: scenarioInput.value, place: currentPlace().label }),
@@ -686,7 +735,7 @@ async function requestRole(conversationId) {
 async function requestMood(messages, reply, turn, conversationId, opening = false) {
   if (avatarToggle.value === "off" || avatarFailed || !reply) return;
   try {
-    const res = await fetch("/api/mood", {
+    const res = await llmFetch("/api/mood", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ level: levelSelect.value, scenario: scenarioInput.value, messages, reply }),
@@ -863,7 +912,7 @@ function addTutorTurn(reply, chatMs) {
     if (translation === null) {
       toggle.disabled = true;
       try {
-        const res = await fetch("/api/translate", {
+        const res = await llmFetch("/api/translate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: reply.text }),
@@ -986,7 +1035,7 @@ async function startReview(history) {
   reviewView.hidden = false;
   setupView.hidden = true;
   try {
-    const res = await fetch("/api/review", {
+    const res = await llmFetch("/api/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(reviewRequest(history, levelSelect.value, scenarioInput.value)),
