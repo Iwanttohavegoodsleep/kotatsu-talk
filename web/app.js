@@ -31,6 +31,7 @@ import {
   providerHeader,
   noticeText,
 } from "./provider.js";
+import { serviceLine, allOk } from "./services.js";
 
 const LEVEL_KEY = "tutor.level";
 const AVATAR_KEY = "tutor.avatar";
@@ -88,6 +89,10 @@ const skipReviewBtn = document.getElementById("skip-review-btn");
 const reviewBody = document.getElementById("review-body");
 const againBtn = document.getElementById("again-btn");
 const newBtn = document.getElementById("new-btn");
+const serviceVoiceLine = document.getElementById("service-voice");
+const serviceLocalLine = document.getElementById("service-local");
+const startVoiceBtn = document.getElementById("start-voice-btn");
+const startLocalBtn = document.getElementById("start-local-btn");
 
 const state = createChatState();
 const player = createPlayer();
@@ -134,6 +139,12 @@ let tryEl = null; // the .fix element being shown
 let reviewRecording = false;
 let reviewStarting = null;
 let reviewPressedAt = 0;
+
+// Setup-screen service status (/api/services): the last answer and the poll
+// timer (every ~3 s until every part is ok). Declared here so the provider
+// refresh below can re-render the lines when Cloud availability arrives.
+let servicesData = null;
+let servicesTimer = null;
 
 levelSelect.value = localStorage.getItem(LEVEL_KEY) || "N5";
 speedSelect.value = chosenSpeed(localStorage.getItem(SPEED_KEY), levelSelect.value);
@@ -276,6 +287,7 @@ function refreshProviderUI() {
   chatProviderNotice.hidden = notice === "";
   reviewProviderNotice.textContent = notice; // textContent only; End sends the history to /api/review
   reviewProviderNotice.hidden = notice === "";
+  renderServices(); // the Cloud suggestion on the local line follows cloudAvailable
 }
 providerSelect.addEventListener("change", () => {
   providerState = requestProvider(providerState, providerSelect.value, (msg) => window.confirm(msg));
@@ -298,6 +310,83 @@ function llmFetch(url, options = {}) {
   headers.set(PROVIDER_HEADER, providerHeader(providerState));
   return fetch(url, { ...options, headers });
 }
+
+// Service status on the setup screen: check VOICEVOX and Ollama through
+// /api/services, recheck every ~3 s until both are ok, and offer a Start
+// button only when the app can start the part itself. The server starts
+// nothing on its own; a press here is the only thing that starts a service.
+function renderServiceLine(lineEl, name, state, model) {
+  const line = serviceLine(name, state, providerState.cloudAvailable, model);
+  lineEl.querySelector(".service-dot").dataset.state = line.dot;
+  lineEl.querySelector(".service-text").textContent = line.text; // textContent only
+  const btn = lineEl.querySelector(".service-start-btn");
+  if (line.button) {
+    btn.textContent = line.button; // textContent only
+    btn.hidden = false;
+  } else {
+    btn.hidden = true;
+  }
+}
+
+function renderServices() {
+  renderServiceLine(serviceVoiceLine, "voice", servicesData ? servicesData.voice : undefined);
+  // servicesData.model is present only in the no_model state; the line builder
+  // falls back to plain wording when it is missing. Text goes through textContent.
+  renderServiceLine(
+    serviceLocalLine,
+    "local_llm",
+    servicesData ? servicesData.local_llm : undefined,
+    servicesData ? servicesData.model : undefined,
+  );
+}
+
+function ensureServicesPolling() {
+  if (servicesTimer === null) {
+    servicesTimer = setInterval(() => {
+      void refreshServices();
+    }, 3000);
+  }
+}
+
+function stopServicesPolling() {
+  if (servicesTimer !== null) {
+    clearInterval(servicesTimer);
+    servicesTimer = null;
+  }
+}
+
+async function refreshServices() {
+  let body = null;
+  try {
+    const res = await fetch("/api/services");
+    if (res.ok) body = await res.json();
+  } catch {
+    body = null; // server unreachable: keep the last lines, try again next poll
+  }
+  if (body) servicesData = body;
+  renderServices();
+  if (allOk(servicesData)) stopServicesPolling();
+  else ensureServicesPolling();
+}
+
+async function startService(name, btn) {
+  btn.disabled = true;
+  try {
+    await fetch(`/api/services/${name}/start`, { method: "POST" });
+  } catch {
+    // the refresh below shows the real state either way
+  }
+  await refreshServices();
+  btn.disabled = false;
+}
+
+startVoiceBtn.addEventListener("click", () => {
+  void startService("voice", startVoiceBtn);
+});
+startLocalBtn.addEventListener("click", () => {
+  void startService("local_llm", startLocalBtn);
+});
+void refreshServices();
 
 // The scene picture, the place tag and the title line are fixed when a
 // conversation starts; the picture never changes mid-chat.
