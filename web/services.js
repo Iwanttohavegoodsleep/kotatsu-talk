@@ -8,8 +8,10 @@ export const OLLAMA_LOG = "~/.cache/japanese-tutor/ollama.log";
 const CLOUD_SUGGESTION = " You can also pick Cloud above.";
 
 // One line for one service: the dot colour ("ok" / "starting" / "problem"),
-// the text, and the Start button label (null = no button).
-export function serviceLine(name, state, cloudAvailable = false) {
+// the text, and the Start button label (null = no button). For the local
+// line's no_model state, `model` is the configured model name the server
+// reports in /api/services; without it the line falls back to plain wording.
+export function serviceLine(name, state, cloudAvailable = false, model = null) {
   if (name === "voice") {
     switch (state) {
       case "ok":
@@ -49,12 +51,15 @@ export function serviceLine(name, state, cloudAvailable = false) {
         text: `Local model isn't installed. Install Ollama once: see README.${cloud}`,
         button: null,
       };
-    case "no_model":
+    case "no_model": {
+      const pull =
+        typeof model === "string" && model ? `ollama pull ${model}` : "ollama pull <your TUTOR_MODEL>";
       return {
         dot: "problem",
-        text: `The tutor model isn't downloaded yet. Download it once: ollama pull qwen3.5:9b.${cloud}`,
+        text: `The tutor model isn't downloaded yet. Download it once: ${pull}.${cloud}`,
         button: null,
       };
+    }
     case "failed":
       return {
         dot: "problem",

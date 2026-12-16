@@ -167,7 +167,7 @@ def health() -> dict[str, object]:
 
 @app.get("/api/services")
 async def services_status(mgr: ServiceManager = Depends(get_services)) -> dict[str, str]:
-    # Only the short state words: never paths, URLs with secrets, or keys.
+    # Only the short state words (plus the model name when it is missing): never paths, URLs with secrets, or keys.
     return await mgr.status()
 
 

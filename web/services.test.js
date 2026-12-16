@@ -45,12 +45,23 @@ test("local lines: ok, off with Start button", () => {
 test("local no_model names the pull command; Cloud is suggested only when set up", () => {
   const plain = serviceLine("local_llm", "no_model", false);
   assert.ok(plain.text.includes("The tutor model isn't downloaded yet"));
-  assert.ok(plain.text.includes("ollama pull qwen3.5:9b"));
+  assert.ok(plain.text.includes("ollama pull <your TUTOR_MODEL>"));
   assert.ok(!plain.text.includes("Cloud"));
   const withCloud = serviceLine("local_llm", "no_model", true);
   assert.ok(withCloud.text.includes("pick Cloud"));
   assert.ok(serviceLine("local_llm", "off", true).text.includes("pick Cloud"));
   assert.ok(!serviceLine("local_llm", "ok", true).text.includes("Cloud"));
+});
+
+test("local no_model uses the configured model from the server, never a hardcoded one", () => {
+  const custom = serviceLine("local_llm", "no_model", false, "my-custom:7b");
+  assert.ok(custom.text.includes("ollama pull my-custom:7b"));
+  assert.ok(!custom.text.includes("qwen3.5:9b"));
+  // Missing/empty model field: plain fallback wording.
+  for (const missing of [undefined, null, ""]) {
+    const line = serviceLine("local_llm", "no_model", false, missing);
+    assert.ok(line.text.includes("ollama pull <your TUTOR_MODEL>"), String(missing));
+  }
 });
 
 test("local failed names the log and offers a retry", () => {

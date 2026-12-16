@@ -267,7 +267,10 @@ with sync_playwright() as p:
     svc_posts, svc_errs = [], []
 
     def svc_get(route):
-        route.fulfill(json={"voice": svc["voice"], "local_llm": svc["local_llm"]})
+        body = {"voice": svc["voice"], "local_llm": svc["local_llm"]}
+        if body["local_llm"] == "no_model":
+            body["model"] = "my-custom:7b"  # the configured model, as /api/services reports it
+        route.fulfill(json=body)
 
     def svc_post(route):
         svc_posts.append(route.request.url)
@@ -326,6 +329,15 @@ with sync_playwright() as p:
         failed_txt, failed_btn = "", False
     check("voice failed → couldn't-start message with the log path, Start voice offered again",
           "couldn't start" in failed_txt and "voicevox.log" in failed_txt and failed_btn, f"text {failed_txt!r}")
+    svc["voice"] = "ok"
+    svc["local_llm"] = "no_model"
+    try:
+        sp.wait_for_function("() => document.getElementById('service-local-text').textContent.includes('my-custom:7b')", timeout=10000)
+        nm_txt = sp.locator("#service-local-text").inner_text()
+    except PlaywrightTimeout:
+        nm_txt = ""
+    check("local no_model → line names the configured model from /api/services (ollama pull my-custom:7b)",
+          "ollama pull my-custom:7b" in nm_txt and "qwen3.5:9b" not in nm_txt, f"text {nm_txt!r}")
     check("no page errors during the service checks", not svc_errs, "; ".join(svc_errs[:2]))
     sc.close()
 

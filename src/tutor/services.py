@@ -134,7 +134,12 @@ class ServiceManager:
             local = "ok" if self._model_present(models) else "no_model"
         else:
             local = self._started_state(LOCAL_LLM) or ("off" if self._ollama_installed() else "not_installed")
-        return {VOICE: voice, LOCAL_LLM: local}
+        result: dict[str, str] = {VOICE: voice, LOCAL_LLM: local}
+        if local == "no_model":
+            # The model name is not secret, and the page needs it to show the
+            # right "ollama pull ..." command for this configuration.
+            result["model"] = self.model
+        return result
 
     def _model_present(self, names) -> bool:
         for name in names:

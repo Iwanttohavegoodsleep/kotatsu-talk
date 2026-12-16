@@ -249,8 +249,8 @@ function llmFetch(url, options = {}) {
 // /api/services, recheck every ~3 s until both are ok, and offer a Start
 // button only when the app can start the part itself. The server starts
 // nothing on its own; a press here is the only thing that starts a service.
-function renderServiceLine(lineEl, name, state) {
-  const line = serviceLine(name, state, providerState.cloudAvailable);
+function renderServiceLine(lineEl, name, state, model) {
+  const line = serviceLine(name, state, providerState.cloudAvailable, model);
   lineEl.querySelector(".service-dot").dataset.state = line.dot;
   lineEl.querySelector(".service-text").textContent = line.text; // textContent only
   const btn = lineEl.querySelector(".service-start-btn");
@@ -264,7 +264,14 @@ function renderServiceLine(lineEl, name, state) {
 
 function renderServices() {
   renderServiceLine(serviceVoiceLine, "voice", servicesData ? servicesData.voice : undefined);
-  renderServiceLine(serviceLocalLine, "local_llm", servicesData ? servicesData.local_llm : undefined);
+  // servicesData.model is present only in the no_model state; the line builder
+  // falls back to plain wording when it is missing. Text goes through textContent.
+  renderServiceLine(
+    serviceLocalLine,
+    "local_llm",
+    servicesData ? servicesData.local_llm : undefined,
+    servicesData ? servicesData.model : undefined,
+  );
 }
 
 function ensureServicesPolling() {
