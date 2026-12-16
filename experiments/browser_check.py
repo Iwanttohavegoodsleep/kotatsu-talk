@@ -1401,6 +1401,14 @@ with sync_playwright() as p:
     pick.add_init_script(INIT)
     pick.route("**/api/mood", lambda r: r.fulfill(json={"mood": "happy"}))
     pick.goto(URL)
+    # The credit is written asynchronously (the saved-avatar load settles after
+    # goto), so wait for its text first; the assertion itself is unchanged.
+    try:
+        pick.wait_for_function(
+            "() => document.getElementById('avatar-credit').textContent.includes('VRM1_Constraint_Twist_Sample by pixiv Inc.')",
+            timeout=10000)
+    except PlaywrightTimeout:
+        pass
     check("default avatar credit shown next to the voice credit",
           "VRM1_Constraint_Twist_Sample by pixiv Inc." in pick.inner_text("footer"))
 
@@ -1635,6 +1643,46 @@ with sync_playwright() as p:
         cloud_err_ok = False
     check("cloud 4xx shows the server's plain message", cloud_err_ok,
           pg.locator("#messages").inner_text()[:120].replace("\n", " / "))
+
+    # Ending a Cloud conversation sends the history to /api/review, so the review
+    # screen must carry the same privacy notice while that send happens (and must
+    # not carry it on Local). The review reply itself is faked.
+    pg.unroute("**/api/chat")
+    pg.route("**/api/chat", fake_chat)
+    pg.route("**/api/review", lambda r: r.fulfill(json={"fixes": [], "phrases": []}))
+    if pg.is_visible("#end-btn"):
+        pg.click("#end-btn")
+    if pg.is_visible("#review-view"):
+        pg.click("#new-btn")
+
+    def review_notice_after_end():
+        pg.click("#start-btn")
+        pg.wait_for_selector(".message.tutor", timeout=30000)
+        pg.fill("#message-input", "すしが好きです")
+        pg.keyboard.press("Enter")
+        pg.wait_for_function(
+            "() => document.querySelectorAll('.message.learner').length > 0", timeout=30000)
+        pg.click("#end-btn")
+        pg.wait_for_selector("#review-view", state="visible")
+        pg.wait_for_selector(".no-fixes", timeout=15000)
+        return pg.evaluate("""() => { const el = document.getElementById('review-provider-notice');
+            return el ? { text: el.textContent, hidden: el.hidden,
+                visible: el.checkVisibility ? el.checkVisibility() : !el.hidden } : null; }""")
+
+    cloud_review_notice = review_notice_after_end()
+    check("cloud on: End opens the review screen with the privacy notice naming the host",
+          bool(cloud_review_notice) and cloud_review_notice["visible"]
+          and not cloud_review_notice["hidden"]
+          and cloud_review_notice["text"] == "Your conversation text is sent to cloud.example.com. Your voice stays on this computer.",
+          repr(cloud_review_notice))
+    pg.click("#new-btn")
+    pg.select_option("#provider", "local")
+    pg.wait_for_timeout(500)
+    local_review_notice = review_notice_after_end()
+    check("local on: End opens the review screen with no privacy notice",
+          local_review_notice is None or local_review_notice["hidden"]
+          or local_review_notice["text"] == "", repr(local_review_notice))
+    pg.click("#new-btn")
     check("cloud flow: no page errors", not clog_errors, "; ".join(clog_errors[:2]))
     c_cl.close()
 

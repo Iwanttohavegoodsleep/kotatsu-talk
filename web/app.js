@@ -72,6 +72,7 @@ const chatTitle = document.getElementById("chat-title");
 const statusMood = document.getElementById("status-mood");
 const waveBars = [...document.querySelectorAll("#wave i")];
 const reviewView = document.getElementById("review-view");
+const reviewProviderNotice = document.getElementById("review-provider-notice");
 const reviewStatus = document.getElementById("review-status");
 const skipReviewBtn = document.getElementById("skip-review-btn");
 const reviewBody = document.getElementById("review-body");
@@ -207,6 +208,8 @@ function refreshProviderUI() {
   providerNotice.hidden = notice === "";
   chatProviderNotice.textContent = notice; // textContent only
   chatProviderNotice.hidden = notice === "";
+  reviewProviderNotice.textContent = notice; // textContent only; End sends the history to /api/review
+  reviewProviderNotice.hidden = notice === "";
 }
 providerSelect.addEventListener("change", () => {
   providerState = requestProvider(providerState, providerSelect.value, (msg) => window.confirm(msg));

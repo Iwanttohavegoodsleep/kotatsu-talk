@@ -131,7 +131,7 @@ footer,
   color: var(--muted);
 }
 
-/* Cloud privacy notice: visible on the setup screen and in the chat while Cloud is on. */
+/* Cloud privacy notice: visible on the setup screen, in the chat and on the review screen while Cloud is on. */
 .provider-notice {
   margin: 0;
   font-size: 12px;
