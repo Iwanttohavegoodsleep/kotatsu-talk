@@ -1,6 +1,6 @@
 # To do
 
-**State 2026-12-16:** workflow set up (PR #54 merged); Plan 7 Tasks 1–3 merged. PR Bot fixed on the VPS (clones in ~/review-clones, deleted after; `pr-bot` status now a required check on master; first live run still to watch). Next: Plan 7 Task 4 (README + real Gemini key check). Paste evidence and the evaluator verdict into PRs (tasks/briefs is not committed).
+**State 2026-12-16:** workflow set up (PR #54 merged); Plan 7 Tasks 1–3 merged. PR Bot fixed on the VPS (clones in ~/review-clones, deleted after; `pr-bot` status now a required check on master; first live run still to watch). Plan 7 done (real-key check passed). Next: PR for cloud setup help, then the Next list. Paste evidence and the evaluator verdict into PRs (tasks/briefs is not committed).
 Active plan: Plan 7, cloud LLM option (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
 Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (one line each, with PR or commit).
 
@@ -8,7 +8,8 @@ Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (
 - [x] Task 1: settings + OpenAIClient (PR #49, follow-up #50)
 - [x] Task 2: server routing + health (then checkpoint)
 - [x] Task 3: setup screen, notice, confirm (PR #53)
-- [ ] Task 4: README + real-key check
+- [x] Task 4: README (PR #55), provider fixes (PR #56), real-key check passed 2026-12-16 (Gemini gemini-3.6-flash, first reply 5.1 s, notice shown)
+- [ ] Cloud setup help on the setup screen (spec `docs/specs/2026-12-16-cloud-setup-help-design.md`; Muse worker ctx_6c9528f30e8d, worktree `cloud-setup-help`)
 
 ## Plan 6 (parked: Task 2 needs Ollama on a GPU to test; the VPS has none)
 - [x] Task 1: clips, base layer and mood reactions (PR #44)
@@ -16,7 +17,10 @@ Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (
 
 ## Next
 - [ ] Review view: phrase cards overlap (top furigana sticks into the card above), and ruby splits words (友 達) when the reading is wider than its kanji
-- [ ] Setup screen looks plain: visual upgrade
+- [ ] Setup screen looks plain: visual upgrade (developer 2026-12-16: fix the setup UI)
+- [ ] Setup screen: preview of the selected avatar
+- [ ] Avatar animations still look bad (developer 2026-12-16): find out which motions/poses, then fix
+- [ ] VOICEVOX not running = no voice: make starting it easier (start script or one clear step on the page)
 - [ ] Optional: let the tutor pick the place ("Surprise me")
 - [ ] Bug: a Japanese own-model file name shows garbled text (wrong decoding)
 - [ ] Bug: End → Skip before the review loads → empty Review page that feels frozen
