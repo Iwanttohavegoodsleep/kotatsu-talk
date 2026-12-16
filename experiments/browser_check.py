@@ -1554,7 +1554,85 @@ with sync_playwright() as p:
     check("cloud not set up: the Cloud option is disabled with a plain hint, Local chosen",
           no_key["value"] == "local" and no_key["disabled"] and "TUTOR_CLOUD_API_KEY" in no_key["hint"]
           and "TUTOR_CLOUD_MODEL" in no_key["hint"] and no_key["noticeHidden"], str(no_key))
+
+    # The "How to set up Cloud" fold-out (spec 2026-12-16): visible and closed
+    # while Cloud is unavailable, with the exact block per provider, a working
+    # Copy button, and the select-and-copy fallback when the clipboard refuses.
+    setup_errors = []
+    pg_std.on("pageerror", lambda e: setup_errors.append(str(e)))
+    help_state = pg_std.evaluate("""() => ({ visible: document.getElementById('cloud-setup-help').checkVisibility(),
+        open: document.getElementById('cloud-setup-help').open,
+        hint: document.getElementById('provider-hint').textContent })""")
+    check("cloud setup help: fold-out shown and closed while Cloud is unavailable, hint names all three variables",
+          help_state["visible"] and not help_state["open"]
+          and all(v in help_state["hint"] for v in ("TUTOR_CLOUD_BASE_URL", "TUTOR_CLOUD_API_KEY", "TUTOR_CLOUD_MODEL"))
+          and "How to set up Cloud" in help_state["hint"], str(help_state))
+    pg_std.click("#cloud-setup-help summary")
+    pg_std.wait_for_function("document.getElementById('cloud-setup-help').open")
+
+    def setup_block():
+        return pg_std.evaluate("document.getElementById('cloud-setup-block').textContent")
+
+    def key_link():
+        return pg_std.evaluate("""() => { const a = document.getElementById('cloud-key-link');
+            return { href: a.href, target: a.target, rel: a.rel, text: a.textContent }; }""")
+
+    gemini_block = "\n".join([
+        'export TUTOR_CLOUD_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai/"',
+        'export TUTOR_CLOUD_API_KEY="your-key-here"',
+        'export TUTOR_CLOUD_MODEL="gemini-3.6-flash"',
+        "uv run japanese-tutor"])
+    gemini_link = key_link()
+    check("cloud setup help: Gemini picked shows the exact four-line block and the AI Studio key link",
+          setup_block() == gemini_block
+          and gemini_link["href"] == "https://aistudio.google.com/apikey"
+          and gemini_link["target"] == "_blank" and "noopener" in gemini_link["rel"]
+          and "noreferrer" in gemini_link["rel"], repr(gemini_link))
+    pg_std.select_option("#cloud-provider-select", "openai")
+    openai_link = key_link()
+    check("cloud setup help: OpenAI shows its base URL block and key link",
+          'TUTOR_CLOUD_BASE_URL="https://api.openai.com/v1"' in setup_block()
+          and "your-key-here" in setup_block() and openai_link["href"].startswith("https://")
+          and openai_link["target"] == "_blank" and "noopener" in openai_link["rel"], repr(openai_link))
+    pg_std.select_option("#cloud-provider-select", "openrouter")
+    or_link = key_link()
+    check("cloud setup help: OpenRouter shows its base URL block and key link",
+          'TUTOR_CLOUD_BASE_URL="https://openrouter.ai/api/v1"' in setup_block()
+          and "your-key-here" in setup_block() and or_link["href"].startswith("https://")
+          and or_link["target"] == "_blank" and "noopener" in or_link["rel"], repr(or_link))
+    pg_std.select_option("#cloud-provider-select", "gemini")
+
+    pg_std.evaluate("""() => { window.__copied = null;
+        Object.defineProperty(navigator, 'clipboard', { configurable: true,
+          value: { writeText: async (t) => { window.__copied = t; } } }); }""")
+    pg_std.click("#cloud-copy-btn")
+    pg_std.wait_for_function("window.__copied !== null", timeout=10000)
+    copied = pg_std.evaluate("window.__copied")
+    copied_label = pg_std.evaluate("document.getElementById('cloud-copy-btn').textContent")
+    check("cloud setup help: Copy puts the exact block on the clipboard and says 'Copied'",
+          copied == gemini_block and copied_label == "Copied", repr(copied_label))
+    pg_std.evaluate("""() => { Object.defineProperty(navigator, 'clipboard', { configurable: true,
+        value: { writeText: async () => { throw new Error('denied'); } } }); }""")
+    pg_std.click("#cloud-copy-btn")
+    pg_std.wait_for_function(
+        "document.getElementById('cloud-copy-btn').textContent === 'Select and copy the text'", timeout=10000)
+    check("cloud setup help: a refusing clipboard falls back to 'Select and copy the text' and nothing breaks",
+          pg_std.evaluate("document.getElementById('cloud-setup-block').textContent") == gemini_block
+          and not setup_errors, "; ".join(setup_errors[:2]))
     c_no.close()
+
+    # Junk health (unexpected shape) counts as not set up: fold-out shown.
+    c_junk = browser.new_context()
+    pg_junk = c_junk.new_page()
+    pg_junk.route("**/api/health", lambda r: r.fulfill(json={"unexpected": "shape"}))
+    pg_junk.goto(URL)
+    pg_junk.wait_for_timeout(1000)
+    junk_state = pg_junk.evaluate("""() => ({
+        visible: document.getElementById('cloud-setup-help').checkVisibility(),
+        disabled: document.querySelector('#provider option[value="cloud"]').disabled })""")
+    check("cloud setup help: junk health counts as not set up (fold-out shown, Cloud disabled)",
+          junk_state["visible"] and junk_state["disabled"], str(junk_state))
+    c_junk.close()
 
     # Cloud available (faked): the confirm, the notice, the header, then a cloud 4xx.
     c_cl, pg = cloud_page(True)
@@ -1573,6 +1651,10 @@ with sync_playwright() as p:
     pg.wait_for_function("!document.querySelector('#provider option[value=\"cloud\"]').disabled", timeout=10000)
     hint_on = pg.evaluate("document.getElementById('provider-hint').textContent")
     check("cloud available: Cloud can be chosen and no hint shows", hint_on == "", repr(hint_on))
+    help_hidden = pg.evaluate("""() => { const el = document.getElementById('cloud-setup-help');
+        return { hidden: el.hidden, visible: el.checkVisibility() }; }""")
+    check("cloud setup help: fold-out hidden when Cloud is available",
+          help_hidden["hidden"] and not help_hidden["visible"], str(help_hidden))
 
     pg.select_option("#provider", "cloud")
     pg.wait_for_timeout(500)
