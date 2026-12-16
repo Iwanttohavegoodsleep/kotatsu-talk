@@ -21,6 +21,7 @@ uv run pytest -v && node --test web/*.test.js
 - Decisions: `docs/decisions/` (older records are named `2026-12-<topic>.md`, new ones `NNNN-<topic>.md`). `docs/blueprint.md`: parts and data flow. `docs/logbook.md`: decisions over time. `docs/mistakes.md`: lessons. `docs/evaluator.md`: how to run and judge the work.
 - Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` LLM client (Ollama or cloud), `config.py` settings, `furigana.py`). Tests: `tests/`. Page: `web/`. Throwaway experiments: `experiments/`.
 - Briefs and worker reports: `tasks/briefs/` (not committed).
+- Project skills: `.claude/skills/` (`mockup` before any visual change, `frontend-design` for the look, `web-design-guidelines` to review `web/` before a PR; sources in `SOURCES.md`). Workers without skill support read the `SKILL.md` files directly. This file wins over any skill.
 
 ## Commands
 - Always through `uv run`, never bare `python`/`pip`. Add a library: `uv add <name>` (dev-only: `uv add --dev <name>`).
