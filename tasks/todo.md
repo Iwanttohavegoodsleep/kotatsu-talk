@@ -6,7 +6,7 @@ Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (
 ## Plan 7: cloud LLM (spec `docs/specs/2026-12-08-cloud-llm-design.md`)
 - [x] Task 1: settings + OpenAIClient (PR #49, follow-up #50)
 - [x] Task 2: server routing + health (then checkpoint)
-- [ ] Task 3: setup screen, notice, confirm
+- [x] Task 3: setup screen, notice, confirm (PR #53)
 - [ ] Task 4: README + real-key check
 
 ## Plan 6 (parked: Task 2 needs Ollama on a GPU to test; the VPS has none)
