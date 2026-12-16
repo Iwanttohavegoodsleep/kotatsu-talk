@@ -62,6 +62,14 @@ export TUTOR_CLOUD_MODEL="gemini-3.6-flash"   # check the current model names in
 uv run japanese-tutor
 ```
 
+Other providers, same three variables:
+
+| Provider | `TUTOR_CLOUD_BASE_URL` | `TUTOR_CLOUD_MODEL` (example) | Key from |
+|---|---|---|---|
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-3.6-flash` | [AI Studio](https://aistudio.google.com/apikey) (free tier) |
+| OpenAI (ChatGPT models) | `https://api.openai.com/v1` (the default) | a chat model listed on [OpenAI's models page](https://platform.openai.com/docs/models) | [platform.openai.com](https://platform.openai.com/api-keys) (paid API; a ChatGPT Plus subscription gives no API key) |
+| OpenRouter (many models, one key) | `https://openrouter.ai/api/v1` | the model's id on [openrouter.ai/models](https://openrouter.ai/models), e.g. `provider/model-name` | [openrouter.ai/keys](https://openrouter.ai/keys) |
+
 Then pick **Cloud** on the setup screen. The key stays in that environment variable: it is never sent to the page, written to disk or logged. Don't commit it or paste it into the page.
 
 Good to know:
