@@ -144,6 +144,8 @@ class OpenAIClient:
         # Messages are plain English and say what to do; none of them may contain the API key.
         if r.status_code in (401, 403):
             raise LLMError("The API key was rejected. Check TUTOR_CLOUD_API_KEY.")
+        if r.status_code == 402:
+            raise LLMError("The cloud LLM account is out of credits. Add credits at your provider, or switch to Local.")
         if r.status_code == 404:
             raise LLMError(f"Model '{self.model}' wasn't found on the cloud service. Check TUTOR_CLOUD_MODEL.")
         if r.status_code == 429:
@@ -171,7 +173,12 @@ class OpenAIClient:
     def _is_format_rejection(r: httpx.Response) -> bool:
         # Only retry without response_format when the 400 is about that; other 400s are real errors.
         text = r.text.lower()
-        return "response_format" in text or "json_schema" in text
+        return "response_format" in text or "json_schema" in text or "structured output" in text
+
+    @staticmethod
+    def _is_temperature_rejection(r: httpx.Response) -> bool:
+        # OpenAI reasoning models (o-series, GPT-5) accept only the default temperature.
+        return "temperature" in r.text.lower()
 
     async def chat(self, system: str, messages: list[dict[str, str]]) -> str:
         body = {"model": self.model, "messages": self._messages(system, messages)}
@@ -191,10 +198,18 @@ class OpenAIClient:
             },
         }
         r = await self._post(body, timeout_s, REVIEW_TIMEOUT_MSG)
-        if r.status_code == 400 and self._is_format_rejection(r):
-            # Some providers reject json_schema; ask for JSON in the prompt instead and parse.
-            body["messages"] = self._messages(system + "\n\nReply with JSON only, no other text.", messages)
-            body.pop("response_format")
+        # Drop only what the provider rejected, one field at a time (at most 2 retries).
+        for _ in range(2):
+            if r.status_code != 400:
+                break
+            if "temperature" in body and self._is_temperature_rejection(r):
+                body.pop("temperature")
+            elif "response_format" in body and self._is_format_rejection(r):
+                # Some providers reject json_schema; ask for JSON in the prompt instead and parse.
+                body["messages"] = self._messages(system + "\n\nReply with JSON only, no other text.", messages)
+                body.pop("response_format")
+            else:
+                break
             r = await self._post(body, timeout_s, REVIEW_TIMEOUT_MSG)
         self._check_status(r)
         content = _strip_code_fences(self._content(r, REVIEW_UNREADABLE_MSG))
