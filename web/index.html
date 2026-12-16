@@ -37,6 +37,16 @@
       </div>
 
       <div class="group">
+        <label for="provider">Tutor model</label>
+        <select id="provider">
+          <option value="local">Local</option>
+          <option value="cloud" disabled>Cloud</option>
+        </select>
+        <span id="provider-hint" class="hint"></span>
+        <p id="provider-notice" class="provider-notice" hidden></p>
+      </div>
+
+      <div class="group">
         <label for="place">Place</label>
         <select id="place"></select>
 
@@ -82,6 +92,7 @@
             <button id="end-btn" type="button" class="btn"></button>
           </span>
         </div>
+        <p id="chat-provider-notice" class="provider-notice" hidden></p>
         <div id="messages" aria-live="polite"></div>
         <form id="send-form">
           <div class="line"><span class="p">&gt;</span><input id="message-input" type="text" autocomplete="off" placeholder="Reply in Japanese…"></div>
@@ -103,6 +114,7 @@
 
     <section id="review-view" hidden>
       <h2>Review</h2>
+      <p id="review-provider-notice" class="provider-notice" hidden></p>
       <div id="review-status" aria-live="polite"></div>
       <button id="skip-review-btn" type="button">Skip review</button>
       <div id="review-body"></div>

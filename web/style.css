@@ -47,6 +47,7 @@ body.light {
 /* Small UI text is monospace; the Japanese uses the system sans. */
 .btn,
 .hint,
+.provider-notice,
 .heard,
 #place-tag,
 #status-line,
@@ -128,6 +129,17 @@ footer,
 #avatar-name {
   font-size: 12px;
   color: var(--muted);
+}
+
+/* Cloud privacy notice: visible on the setup screen, in the chat and on the review screen while Cloud is on. */
+.provider-notice {
+  margin: 0;
+  font-size: 12px;
+  color: var(--accent2);
+}
+
+#chat-provider-notice {
+  padding: 0 4px 8px;
 }
 
 /* Start is the one solid accent button. */
