@@ -178,6 +178,9 @@ body.light .service-dot[data-state="problem"] {
 
 .service-text {
   flex: 1;
+  font-size: 13px;
+}
+
 /* "How to set up Cloud" fold-out on the setup screen: shown only while Cloud
    is unavailable, closed by default. All colours are theme variables, so it
    follows the dark/light theme like the rest of the setup screen. */
