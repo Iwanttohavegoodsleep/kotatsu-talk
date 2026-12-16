@@ -26,3 +26,4 @@ Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (
 - Nits logged, not chased: PR #41 playEntry catch drops the glow on AbortError; `web/icons.js:2` comment mentions the removed renderRevealRuby. PR #42: fade 40px and padding 48px are separate literals.
 - PR #49 was merged before its last fix (temperature 0.2, fence stripping) was pushed; carried over in PR #50.
 - Nit (PR #50): `_strip_code_fences` only handles fences on their own lines; no worse than before.
+- Decision 2026-12-12: the Task 4 real-key test uses a free Gemini API key (AI Studio) through Gemini's OpenAI-compatible URL `https://generativelanguage.googleapis.com/v1beta/openai/`. Subscriptions (ChatGPT Plus etc.) give no API key. Check: Gemini's default thinking may slow replies; free tier may use the text for training.

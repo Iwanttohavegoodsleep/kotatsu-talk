@@ -27,4 +27,4 @@ Tests first (node): a small pure module (e.g. `web/provider.js`) decides provide
 - Files: `README.md`. Scope: XS. Depends on: Task 3.
 
 ## Checkpoint: after Task 2
-- [ ] All tests pass; local mode unchanged; review with the developer before the UI work
+- [x] All tests pass; local mode unchanged; review with the developer before the UI work
