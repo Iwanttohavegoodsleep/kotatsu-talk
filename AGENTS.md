@@ -12,7 +12,7 @@ Run this before opening a PR; it must pass:
 uv run pytest -v && node --test web/*.test.js
 ```
 
-- Changed anything in `web/`: also run `uv run python experiments/browser_check.py` (app, Ollama and VOICEVOX running; first time: `uv run playwright install chromium-headless-shell`) and paste its output into the PR. It drives the page in headless Chromium with a fake mic, times 10 spoken turns against the spec, and fakes the failure cases. It exits 1 if any check fails. Add a check there for anything new you build, including its failure case. Only what it can't judge (how it sounds and feels, other browsers) needs the developer.
+- Changed anything in `web/`: also run `uv run python experiments/browser_check.py` (app, Ollama and VOICEVOX running; first time: `uv run playwright install chromium-headless-shell`) and paste its output into the PR. It drives the page in headless Chromium with a fake mic, runs 10 spoken turns (it prints their timing as a report only: speed depends on the GPU and model, decision 0004), and fakes the failure cases. It exits 1 if any check fails. Add a check there for anything new you build, including its failure case. Only what it can't judge (how it sounds and feels, other browsers) needs the developer.
 - Changed the tutor prompt, the model or reply cleanup: run `uv run python experiments/model_check.py <model>` (needs Ollama) and paste the score table into the PR. A check's pass rate must not drop by more than 15 percentage points without a written reason (single replies are noisy).
 
 ## Where things are
@@ -47,4 +47,4 @@ uv run pytest -v && node --test web/*.test.js
 
 ## Lessons
 - A browser check that reads the page right after load races async writes: wait for the text, then assert (PR #53, avatar credit).
-- Timing checks are noisy on a busy machine: if only timing fails while the GPU is busy, rerun before changing anything; never raise a limit to pass.
+- Timing is a report, not a pass/fail check (decision 0004). Still look at it: a big jump after a change means our code got slower.
