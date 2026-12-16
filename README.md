@@ -37,7 +37,7 @@ uv run japanese-tutor-models   # the speech-to-text model (~700 MB download, ~15
 uv run japanese-tutor
 ```
 
-Then open http://127.0.0.1:8000 (the server binds to localhost only).
+Then open http://127.0.0.1:8000 (the server binds to localhost only). The setup screen checks VOICEVOX and Ollama and offers **Start voice** / **Start local model** buttons when one is off but installed; a service the app starts itself stops again when the app exits, and one that was already running is left alone.
 
 The tutor model stays loaded on the GPU (~6.4 GB) while Ollama runs, so replies stay fast after a pause. To free the GPU when you're done (e.g. before a game): `ollama stop qwen3.5:9b`.
 
@@ -95,6 +95,7 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_MOOD_TIMEOUT` | `5` | Seconds to wait for the avatar mood call (a failed mood call just shows a neutral face) |
 | `TUTOR_ROLE_TIMEOUT` | `5` | Seconds to wait for the role-name call (a failed role call just shows "Tutor") |
 | `TUTOR_VOICEVOX_URL` | `http://127.0.0.1:50021` | Where the VOICEVOX engine is listening |
+| `TUTOR_VOICEVOX_DIR` | `~/opt/voicevox_engine` | Where VOICEVOX ENGINE lives (the folder with the `run` file); the setup screen's Start voice button launches it from here |
 | `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
 | `TUTOR_VOICE_TIMEOUT` | `30` | Seconds to wait for the voice engine |
 | `TUTOR_CLOUD_BASE_URL` | `https://api.openai.com/v1` | Cloud mode only: your provider's OpenAI-style API address |

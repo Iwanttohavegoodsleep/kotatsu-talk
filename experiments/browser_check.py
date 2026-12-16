@@ -257,6 +257,78 @@ with sync_playwright() as p:
     except PlaywrightTimeout:
         place_kept = False
     check("the Place choice is remembered", place_kept)
+
+    # ---------- Service status on the setup screen (app-services) ----------
+    # /api/services and its Start POST are faked in a side context: off shows
+    # the line with a Start button; pressing it sends the POST and shows
+    # "starting"; ok removes the button; not_installed and failed say what
+    # to do. The local line stays "off" throughout, so polling never stops.
+    svc = {"voice": "off", "local_llm": "off"}
+    svc_posts, svc_errs = [], []
+
+    def svc_get(route):
+        route.fulfill(json={"voice": svc["voice"], "local_llm": svc["local_llm"]})
+
+    def svc_post(route):
+        svc_posts.append(route.request.url)
+        svc["voice"] = "starting"
+        route.fulfill(json={"voice": "starting", "local_llm": svc["local_llm"]})
+
+    sc = browser.new_context(); sp = sc.new_page()
+    sp.on("pageerror", lambda e: svc_errs.append(str(e)))
+    sp.add_init_script(INIT)
+    sp.route("**/api/services", svc_get)
+    sp.route("**/api/services/*/start", svc_post)
+    sp.goto(URL)
+    try:
+        sp.wait_for_selector("#start-voice-btn", state="visible", timeout=10000)
+        off_txt = sp.locator("#service-voice-text").inner_text()
+        off_dot = sp.evaluate("document.querySelector('#service-voice .service-dot').dataset.state")
+        local_btn_visible = sp.is_visible("#start-local-btn")
+    except PlaywrightTimeout:
+        off_txt, off_dot, local_btn_visible = "", "", False
+    check("services off → 'Voice engine is off' with Start voice and Start local model buttons",
+          off_txt == "Voice engine is off" and off_dot == "problem" and local_btn_visible,
+          f"text {off_txt!r}, dot {off_dot!r}, local button {local_btn_visible}")
+    sp.click("#start-voice-btn")
+    try:
+        sp.wait_for_selector("#start-voice-btn", state="hidden", timeout=10000)
+        starting_txt = sp.locator("#service-voice-text").inner_text()
+    except PlaywrightTimeout:
+        starting_txt = ""
+    check("pressing Start voice → POST sent, then 'starting' line with the button gone",
+          any("/api/services/voice/start" in u for u in svc_posts)
+          and "Starting the voice engine" in starting_txt, f"text {starting_txt!r}, posts {svc_posts}")
+    svc["voice"] = "ok"
+    try:
+        sp.wait_for_function("() => document.getElementById('service-voice-text').textContent.includes('Voice engine is on')", timeout=10000)
+        ok_txt = sp.locator("#service-voice-text").inner_text()
+        ok_hidden = sp.evaluate("document.getElementById('start-voice-btn').hidden")
+    except PlaywrightTimeout:
+        ok_txt, ok_hidden = "", False
+    check("services ok → 'Voice engine is on' and the Start button is gone",
+          ok_txt == "Voice engine is on" and ok_hidden, f"text {ok_txt!r}, hidden {ok_hidden}")
+    svc["voice"] = "not_installed"
+    try:
+        sp.wait_for_function("() => document.getElementById('service-voice-text').textContent.includes('installed')", timeout=10000)
+        ni_txt = sp.locator("#service-voice-text").inner_text()
+        ni_hidden = sp.evaluate("document.getElementById('start-voice-btn').hidden")
+    except PlaywrightTimeout:
+        ni_txt, ni_hidden = "", False
+    check("voice not_installed → plain message saying what to do once, no button",
+          "isn't installed" in ni_txt and "README" in ni_txt and ni_hidden, f"text {ni_txt!r}")
+    svc["voice"] = "failed"
+    try:
+        sp.wait_for_function("() => document.getElementById('service-voice-text').textContent.includes('couldn')", timeout=10000)
+        failed_txt = sp.locator("#service-voice-text").inner_text()
+        failed_btn = sp.is_visible("#start-voice-btn")
+    except PlaywrightTimeout:
+        failed_txt, failed_btn = "", False
+    check("voice failed → couldn't-start message with the log path, Start voice offered again",
+          "couldn't start" in failed_txt and "voicevox.log" in failed_txt and failed_btn, f"text {failed_txt!r}")
+    check("no page errors during the service checks", not svc_errs, "; ".join(svc_errs[:2]))
+    sc.close()
+
     page.select_option("#level", "N5")
     page.click("#start-btn")
     try:

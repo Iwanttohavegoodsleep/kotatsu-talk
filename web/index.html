@@ -46,6 +46,19 @@
         <p id="provider-notice" class="provider-notice" hidden></p>
       </div>
 
+      <div class="group" id="services-group">
+        <div class="service-line" id="service-voice">
+          <span class="service-dot" data-state="starting"></span>
+          <span class="service-text" id="service-voice-text">Checking the voice engine…</span>
+          <button id="start-voice-btn" class="btn service-start-btn" type="button" hidden>Start voice</button>
+        </div>
+        <div class="service-line" id="service-local">
+          <span class="service-dot" data-state="starting"></span>
+          <span class="service-text" id="service-local-text">Checking the local model…</span>
+          <button id="start-local-btn" class="btn service-start-btn" type="button" hidden>Start local model</button>
+        </div>
+      </div>
+
       <div class="group">
         <label for="place">Place</label>
         <select id="place"></select>

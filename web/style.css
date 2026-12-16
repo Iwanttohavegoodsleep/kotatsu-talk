@@ -142,6 +142,42 @@ footer,
   padding: 0 4px 8px;
 }
 
+/* Service status lines on the setup screen: a dot, one short line, maybe Start. */
+.service-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.service-dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.service-dot[data-state="ok"] {
+  background: var(--good);
+}
+
+.service-dot[data-state="starting"] {
+  background: var(--accent);
+}
+
+.service-dot[data-state="problem"] {
+  background: #e5484d;
+}
+
+body.light .service-dot[data-state="problem"] {
+  background: #c0353a;
+}
+
+.service-text {
+  flex: 1;
+  font-size: 13px;
+}
+
 /* Start is the one solid accent button. */
 #start-btn {
   align-self: flex-start;

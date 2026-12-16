@@ -21,6 +21,7 @@ from tutor.mood import MOOD_SCHEMA, format_mood_input, pick_mood
 from tutor.prompts import OPENING_CUE, TRANSLATE_SYSTEM_PROMPT, build_mood_prompt, build_review_prompt, build_role_prompt, build_system_prompt
 from tutor.review import REVIEW_SCHEMA, apply_rules, fix_limit, format_transcript, select_lines, until_disconnected
 from tutor.role import ROLE_SCHEMA, pick_role
+from tutor.services import ServiceManager
 from tutor.schemas import (
     ChatRequest,
     ChatResponse,
@@ -55,6 +56,9 @@ async def lifespan(_app: FastAPI):
 
     await run_in_threadpool(warm_recognizer)
     yield
+    # Stop only the services this app started; already-running ones are left alone.
+    if _services is not None:
+        await run_in_threadpool(_services.stop_started)
 
 
 app = FastAPI(title="Japanese Tutor", lifespan=lifespan)
@@ -73,6 +77,7 @@ CLOUD_NOT_SETUP_MSG = "Cloud isn't set up. Set TUTOR_CLOUD_API_KEY and TUTOR_CLO
 _clients: dict[str, LLMClient] = {}
 _voice: VoicevoxClient | None = None
 _recognizer: ReazonRecognizer | None = None
+_services: ServiceManager | None = None
 
 
 def get_llm(request: Request) -> LLMClient:
@@ -100,6 +105,20 @@ def get_voice() -> VoicevoxClient:
         s = load_settings()
         _voice = VoicevoxClient(s.voicevox_url, s.voice_speaker, s.voice_timeout_s)
     return _voice
+
+
+def get_services() -> ServiceManager:
+    # One manager for the app's lifetime; tests replace this with a fake via dependency_overrides.
+    global _services
+    if _services is None:
+        s = load_settings()
+        _services = ServiceManager(
+            voicevox_url=s.voicevox_url,
+            voicevox_dir=s.voicevox_dir,
+            ollama_url=s.ollama_url,
+            model=s.model,
+        )
+    return _services
 
 
 def get_recognizer() -> Recognizer:
@@ -144,6 +163,21 @@ def health() -> dict[str, object]:
         "cloud_available": bool(s.cloud_api_key and s.cloud_model),
         "cloud_host": urlparse(s.cloud_base_url).hostname or "",
     }
+
+
+@app.get("/api/services")
+async def services_status(mgr: ServiceManager = Depends(get_services)) -> dict[str, str]:
+    # Only the short state words: never paths, URLs with secrets, or keys.
+    return await mgr.status()
+
+
+@app.post("/api/services/{name}/start")
+async def services_start(name: str, mgr: ServiceManager = Depends(get_services)) -> dict[str, str]:
+    try:
+        await mgr.start(name)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"Unknown service '{name}'. Use 'voice' or 'local_llm'.")
+    return await mgr.status()
 
 
 @app.post("/api/chat", response_model=ChatResponse)

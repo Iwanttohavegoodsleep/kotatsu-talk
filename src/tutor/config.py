@@ -30,6 +30,7 @@ class Settings:
     cloud_base_url: str
     cloud_api_key: str
     cloud_model: str
+    voicevox_dir: Path
 
 
 def load_settings() -> Settings:
@@ -54,4 +55,5 @@ def load_settings() -> Settings:
         cloud_base_url=os.environ.get("TUTOR_CLOUD_BASE_URL", "https://api.openai.com/v1"),
         cloud_api_key=os.environ.get("TUTOR_CLOUD_API_KEY", ""),
         cloud_model=os.environ.get("TUTOR_CLOUD_MODEL", ""),
+        voicevox_dir=Path(os.environ.get("TUTOR_VOICEVOX_DIR", str(Path.home() / "opt" / "voicevox_engine"))),
     )
