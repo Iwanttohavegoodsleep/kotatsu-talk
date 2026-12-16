@@ -359,9 +359,10 @@ with sync_playwright() as p:
         page.wait_for_timeout(500)
 
     good = [t for t in timings if t is not None]
-    check("timing: median at most 2000 ms (spec: ~1.5 s)", good and statistics.median(good) <= 2000,
-          f"median {statistics.median(good):.0f} ms" if good else "no timings")
-    check("timing: slowest under 3000 ms (spec)", good and max(good) < 3000, f"slowest {max(good)} ms" if good else "no timings")
+    # Speed depends on the learner's GPU and model, so it is reported, not judged (decision 0004).
+    check("every spoken turn got a spoken reply", len(good) == len(timings) and good, f"{len(good)}/{len(timings)} turns")
+    if good:
+        print(f"INFO timing (report only): median {statistics.median(good):.0f} ms, slowest {max(good)} ms", flush=True)
     check("no console errors during normal use", not console_errors, "; ".join(console_errors[:3]))
     hips_after = page.evaluate("window.__avatar.hipsWorld()")
     check("clips on: the hips stay in place over 10 turns (world x/z within 0.02 of the start)",
@@ -684,7 +685,8 @@ with sync_playwright() as p:
         ms = int(re.findall(r"(\d+)\s*ms", line)[0]) if line else None
         page.wait_for_timeout(1500)
         check(f"/api/mood {label} → speech on time, no error shown",
-              ms is not None and ms < 3000 and page.locator(".message.error").count() == errors0,
+              # Relative to this run's normal turns, so it holds on any machine (decision 0004).
+              ms is not None and ms < (max(good) if good else 3000) + 1000 and page.locator(".message.error").count() == errors0,
               f"release → audio {ms} ms")
         page.unroute("**/api/mood")
 

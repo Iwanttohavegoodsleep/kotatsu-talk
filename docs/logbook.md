@@ -57,3 +57,4 @@ flowchart TB
 - 0001: [use planner–builder–evaluator workflow](decisions/0001-use-planner-builder-evaluator-workflow.md)
 - 0002: [opt-in cloud LLM](decisions/0002-opt-in-cloud-llm.md)
 - 0003: [how agents worked before the workflow](decisions/0003-how-agents-worked-before-the-workflow.md)
+- 0004: [reply timing is a report, not pass/fail](decisions/0004-timing-report-only.md)
