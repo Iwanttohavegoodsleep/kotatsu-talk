@@ -44,6 +44,21 @@
         </select>
         <span id="provider-hint" class="hint"></span>
         <p id="provider-notice" class="provider-notice" hidden></p>
+        <details id="cloud-setup-help">
+          <summary>How to set up Cloud</summary>
+          <div class="cloud-setup-body">
+            <p id="cloud-setup-intro"></p>
+            <label for="cloud-provider-select">Provider</label>
+            <select id="cloud-provider-select"></select>
+            <pre id="cloud-setup-block"></pre>
+            <div class="cloud-setup-row">
+              <button id="cloud-copy-btn" type="button">Copy</button>
+              <a id="cloud-key-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+            </div>
+            <p id="cloud-setup-note" class="hint"></p>
+            <p id="cloud-setup-restart">Then restart the app and reload this page.</p>
+          </div>
+        </details>
       </div>
 
       <div class="group" id="services-group">

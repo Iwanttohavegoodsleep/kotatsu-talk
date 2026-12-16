@@ -55,6 +55,9 @@ body.light {
 #avatar-status,
 .group label,
 #avatar-name,
+#cloud-setup-help summary,
+#cloud-copy-btn,
+#cloud-setup-block,
 footer,
 #review-status,
 .fix-count,
@@ -175,6 +178,67 @@ body.light .service-dot[data-state="problem"] {
 
 .service-text {
   flex: 1;
+/* "How to set up Cloud" fold-out on the setup screen: shown only while Cloud
+   is unavailable, closed by default. All colours are theme variables, so it
+   follows the dark/light theme like the rest of the setup screen. */
+#cloud-setup-help {
+  margin-top: 2px;
+}
+
+#cloud-setup-help summary {
+  font-size: 12px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.cloud-setup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.cloud-setup-body p {
+  margin: 0;
+  font-size: 13px;
+}
+
+#cloud-setup-block {
+  margin: 0;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cloud-setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+#cloud-copy-btn {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--fg);
+  font-size: 12.5px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+#cloud-copy-btn:active {
+  transform: scale(0.97);
+}
+
+#cloud-key-link {
+  color: var(--accent);
   font-size: 13px;
 }
 

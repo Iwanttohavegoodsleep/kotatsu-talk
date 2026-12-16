@@ -21,7 +21,10 @@ import * as icons from "./icons.js";
 import { PLACES, PLACE_KEY, placeById, pickImage } from "./places.js";
 import {
   PROVIDER_HEADER,
-  CLOUD_NOT_SETUP_HINT,
+  CLOUD_SETUP_HINT,
+  CLOUD_PROVIDERS,
+  setupBlock,
+  showSetupHelp,
   createProviderState,
   withHealth,
   requestProvider,
@@ -44,6 +47,13 @@ const providerSelect = document.getElementById("provider");
 const cloudOption = providerSelect.querySelector('option[value="cloud"]');
 const providerHint = document.getElementById("provider-hint");
 const providerNotice = document.getElementById("provider-notice");
+const cloudSetupHelp = document.getElementById("cloud-setup-help");
+const cloudSetupIntro = document.getElementById("cloud-setup-intro");
+const cloudProviderSelect = document.getElementById("cloud-provider-select");
+const cloudSetupBlock = document.getElementById("cloud-setup-block");
+const cloudCopyBtn = document.getElementById("cloud-copy-btn");
+const cloudKeyLink = document.getElementById("cloud-key-link");
+const cloudSetupNote = document.getElementById("cloud-setup-note");
 const chatProviderNotice = document.getElementById("chat-provider-notice");
 const placeSelect = document.getElementById("place");
 const avatarToggle = document.getElementById("avatar-toggle");
@@ -211,9 +221,65 @@ setStatusMood("neutral");
 // never saved. Cloud is offered only when /api/health says the server has a key
 // and a model; the notice stays visible while Cloud is on.
 let providerState = createProviderState();
+
+// The "How to set up Cloud" fold-out (spec 2026-12-16): shown only while Cloud
+// is unavailable, closed by default. Everything data-driven here is set with
+// textContent only, and the key link always opens in a new tab. No key is ever
+// typed or stored in the page: the block carries the placeholder only.
+cloudSetupIntro.textContent =
+  "Cloud sends the conversation text to the provider you pick, with your own API key. Your voice stays on this computer.";
+for (const provider of CLOUD_PROVIDERS) {
+  const option = document.createElement("option");
+  option.value = provider.id;
+  option.textContent = provider.name; // textContent only: provider names are never HTML
+  cloudProviderSelect.append(option);
+}
+cloudProviderSelect.value = CLOUD_PROVIDERS[0].id;
+let cloudCopyTimer = null;
+function refreshCloudSetupBlock() {
+  const provider =
+    CLOUD_PROVIDERS.find((p) => p.id === cloudProviderSelect.value) || CLOUD_PROVIDERS[0];
+  cloudSetupBlock.textContent = setupBlock(provider.id); // textContent only
+  cloudKeyLink.href = provider.keyUrl;
+  cloudKeyLink.target = "_blank";
+  cloudKeyLink.rel = "noopener noreferrer";
+  cloudKeyLink.textContent = `Get an API key for ${provider.name}`; // textContent only
+  cloudSetupNote.textContent = provider.note; // textContent only
+  if (cloudCopyTimer) clearTimeout(cloudCopyTimer);
+  cloudCopyBtn.textContent = "Copy";
+}
+cloudProviderSelect.addEventListener("change", refreshCloudSetupBlock);
+cloudCopyBtn.addEventListener("click", async () => {
+  const showCopyResult = (text) => {
+    cloudCopyBtn.textContent = text; // textContent only
+    if (cloudCopyTimer) clearTimeout(cloudCopyTimer);
+    cloudCopyTimer = setTimeout(() => {
+      cloudCopyBtn.textContent = "Copy";
+    }, 2000);
+  };
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error("no clipboard");
+    await navigator.clipboard.writeText(cloudSetupBlock.textContent);
+    showCopyResult("Copied");
+  } catch {
+    // No permission or no secure context: select the block so the learner can
+    // copy it by hand, and say so on the button. Nothing breaks either way.
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(cloudSetupBlock);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    } catch {}
+    showCopyResult("Select and copy the text");
+  }
+});
+refreshCloudSetupBlock();
+
 function refreshProviderUI() {
   cloudOption.disabled = !providerState.cloudAvailable;
-  providerHint.textContent = providerState.cloudAvailable ? "" : CLOUD_NOT_SETUP_HINT;
+  providerHint.textContent = providerState.cloudAvailable ? "" : CLOUD_SETUP_HINT;
+  cloudSetupHelp.hidden = !showSetupHelp(providerState);
   const notice = noticeText(providerState);
   providerNotice.textContent = notice; // textContent only: the host name is never HTML
   providerNotice.hidden = notice === "";
