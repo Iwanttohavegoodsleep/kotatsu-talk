@@ -17,11 +17,11 @@
 <body class="dark"><!-- the default theme, so the first paint is not white; app.js applies the stored one -->
   <main id="app">
     <section id="setup-view">
-      <h1>Japanese Tutor</h1>
-
-      <div class="group">
+      <!-- The selects stay the source of truth (spec 2026-12-17): the buttons
+           and tiles below set their value and fire change. Visually hidden. -->
+      <div class="visually-hidden" aria-hidden="true">
         <label for="level">Your JLPT level</label>
-        <select id="level">
+        <select id="level" tabindex="-1">
           <option value="N5">N5</option>
           <option value="N4">N4</option>
           <option value="N3">N3</option>
@@ -30,77 +30,106 @@
         </select>
 
         <label for="speed">Speech speed</label>
-        <select id="speed">
+        <select id="speed" tabindex="-1">
           <option value="slow">Slow</option>
           <option value="normal">Normal</option>
         </select>
-      </div>
 
-      <div class="group">
         <label for="provider">Tutor model</label>
-        <select id="provider">
+        <select id="provider" tabindex="-1">
           <option value="local">Local</option>
           <option value="cloud" disabled>Cloud</option>
         </select>
-        <span id="provider-hint" class="hint"></span>
-        <p id="provider-notice" class="provider-notice" hidden></p>
-        <details id="cloud-setup-help">
-          <summary>How to set up Cloud</summary>
-          <div class="cloud-setup-body">
-            <p id="cloud-setup-intro"></p>
-            <label for="cloud-provider-select">Provider</label>
-            <select id="cloud-provider-select"></select>
-            <pre id="cloud-setup-block"></pre>
-            <div class="cloud-setup-row">
-              <button id="cloud-copy-btn" type="button">Copy</button>
-              <a id="cloud-key-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-            </div>
-            <p id="cloud-setup-note" class="hint"></p>
-            <p id="cloud-setup-restart">Then restart the app and reload this page.</p>
-          </div>
-        </details>
-      </div>
 
-      <div class="group" id="services-group">
-        <div class="service-line" id="service-voice">
-          <span class="service-dot" data-state="starting"></span>
-          <span class="service-text" id="service-voice-text">Checking the voice engine…</span>
-          <button id="start-voice-btn" class="btn service-start-btn" type="button" hidden>Start voice</button>
-        </div>
-        <div class="service-line" id="service-local">
-          <span class="service-dot" data-state="starting"></span>
-          <span class="service-text" id="service-local-text">Checking the local model…</span>
-          <button id="start-local-btn" class="btn service-start-btn" type="button" hidden>Start local model</button>
-        </div>
-      </div>
-
-      <div class="group">
         <label for="place">Place</label>
-        <select id="place"></select>
+        <select id="place" tabindex="-1"></select>
 
-        <label for="scenario">Scenario</label>
-        <textarea id="scenario" maxlength="500" rows="3"
-          placeholder="e.g. ordering at a ramen shop (leave empty for free chat)"></textarea>
-      </div>
-
-      <div class="group">
         <label for="avatar-toggle">Avatar</label>
-        <select id="avatar-toggle">
+        <select id="avatar-toggle" tabindex="-1">
           <option value="on">On</option>
           <option value="off">Off (for slower computers)</option>
         </select>
 
         <label for="avatar-select">Avatar model</label>
-        <select id="avatar-select">
+        <select id="avatar-select" tabindex="-1">
           <option value="default">Default</option>
           <option value="own" hidden>Your model</option>
           <option value="load">Load .vrm…</option>
         </select>
         <input type="file" id="avatar-file" accept=".vrm" hidden>
-        <span id="avatar-name"></span>
       </div>
 
-      <button id="start-btn" type="button">Start</button>
+      <div id="setup-stage">
+        <div id="stage-scene"></div>
+        <div class="stage-title"><h1>Japanese Tutor</h1></div>
+        <div id="services-group" class="stage-services">
+          <div class="service-line" id="service-voice">
+            <span class="service-dot" data-state="starting"></span>
+            <span class="service-text" id="service-voice-text">Checking the voice engine…</span>
+            <button id="start-voice-btn" class="btn service-start-btn" type="button" hidden>Start voice</button>
+          </div>
+          <div class="service-line" id="service-local">
+            <span class="service-dot" data-state="starting"></span>
+            <span class="service-text" id="service-local-text">Checking the local model…</span>
+            <button id="start-local-btn" class="btn service-start-btn" type="button" hidden>Start local model</button>
+          </div>
+        </div>
+        <p id="stage-status" class="stage-status" hidden></p>
+        <div class="stage-bottom">
+          <span id="stage-avatar-label" class="stage-chip">Avatar: Default</span>
+          <div class="stage-actions">
+            <button id="stage-load-btn" type="button">Load your own .vrm</button>
+            <button id="stage-avatar-toggle-btn" type="button">Avatar off</button>
+          </div>
+        </div>
+      </div>
+      <p id="avatar-name" class="stage-file-line"></p>
+
+      <div class="setup-places">
+        <h2 class="setup-heading">Where are you?</h2>
+        <div id="place-tiles" class="place-tiles" role="group" aria-label="Places"></div>
+      </div>
+
+      <div class="setup-cards">
+        <div class="setup-card">
+          <h2 class="setup-card-title">Your level</h2>
+          <div id="level-buttons" class="segmented segmented-5" role="group" aria-label="Your level"></div>
+          <div id="speed-label" class="setup-sublabel">Speech speed</div>
+          <div id="speed-buttons" class="segmented segmented-2" role="group" aria-labelledby="speed-label"></div>
+        </div>
+
+        <div class="setup-card">
+          <h2 class="setup-card-title">Tutor model</h2>
+          <div id="provider-buttons" class="segmented segmented-2" role="group" aria-label="Tutor model"></div>
+          <span id="provider-hint" class="hint"></span>
+          <p id="provider-notice" class="provider-notice" hidden></p>
+          <details id="cloud-setup-help">
+            <summary>How to set up Cloud</summary>
+            <div class="cloud-setup-body">
+              <p id="cloud-setup-intro"></p>
+              <label for="cloud-provider-select">Provider</label>
+              <select id="cloud-provider-select"></select>
+              <pre id="cloud-setup-block"></pre>
+              <div class="cloud-setup-row">
+                <button id="cloud-copy-btn" type="button">Copy</button>
+                <a id="cloud-key-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+              </div>
+              <p id="cloud-setup-note" class="hint"></p>
+              <p id="cloud-setup-restart">Then restart the app and reload this page.</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="setup-card">
+          <label for="scenario" class="setup-card-title">Scenario (optional)</label>
+          <textarea id="scenario" maxlength="500" rows="4"
+            placeholder="e.g. ordering at a ramen shop (leave empty for free chat)"></textarea>
+        </div>
+      </div>
+
+      <div class="start-row">
+        <button id="start-btn" type="button">Start talking</button>
+      </div>
 
       <footer><span id="voice-credit"></span> <span id="avatar-credit"></span> <span id="place-credit"></span></footer>
     </section>

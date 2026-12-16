@@ -341,6 +341,145 @@ with sync_playwright() as p:
     check("no page errors during the service checks", not svc_errs, "; ".join(svc_errs[:2]))
     sc.close()
 
+    # ---------- Setup screen redesign (spec 2026-12-17): stage, tiles, cards ----------
+    # Fresh contexts so the stored place/level below can't disturb the main flow.
+    nctx = browser.new_context(); np = nctx.new_page(); nerrs = []
+    np.on("pageerror", lambda e: nerrs.append(str(e)))
+    np.add_init_script(INIT)
+    np.goto(URL)
+    np.click('.level-btn[data-value="N3"]')
+    np.wait_for_timeout(300)
+    lvl = np.evaluate("""() => ({ value: document.getElementById('level').value,
+        pressed: [...document.querySelectorAll('.level-btn')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.value) })""")
+    check("setup: N3 level button → only N3 pressed and #level is N3",
+          lvl["value"] == "N3" and lvl["pressed"] == ["N3"], str(lvl))
+    np.click('.place-tile[data-place-id="cafe"]')
+    np.wait_for_timeout(300)
+    tile_state = np.evaluate("""() => ({ place: document.getElementById('place').value,
+        pressed: document.querySelector('.place-tile[data-place-id="cafe"]').getAttribute('aria-pressed'),
+        bg: getComputedStyle(document.getElementById('stage-scene')).backgroundImage })""")
+    check("setup: Café tile → #place cafe, tile pressed, stage picture is a Café picture",
+          tile_state["place"] == "cafe" and tile_state["pressed"] == "true" and "/scenes/cafe" in tile_state["bg"],
+          str(tile_state)[:160])
+    np.click("#stage-avatar-toggle-btn")
+    np.wait_for_timeout(300)
+    off_state = np.evaluate("""() => ({ v: document.getElementById('avatar-toggle').value,
+        status: document.getElementById('stage-status').textContent,
+        canvas: !!document.getElementById('stage-avatar-canvas'),
+        btn: document.getElementById('stage-avatar-toggle-btn').textContent })""")
+    check("setup: Avatar off → toggle off, stage line, no stage canvas, button reads Avatar on",
+          off_state["v"] == "off" and off_state["status"] == "Avatar off (for slower computers)"
+          and not off_state["canvas"] and off_state["btn"] == "Avatar on", str(off_state))
+    np.click("#stage-avatar-toggle-btn")
+    try:
+        np.wait_for_function("() => { const c = document.getElementById('stage-avatar-canvas'); return c && c.width > 0; }", timeout=60000)
+        on_ok = np.evaluate("document.getElementById('avatar-toggle').value") == "on"
+    except PlaywrightTimeout:
+        on_ok = False
+    check("setup: Avatar on → the stage canvas draws again", on_ok)
+    check("setup: no page errors in the stage checks", not nerrs, "; ".join(nerrs[:2]))
+    nctx.close()
+
+    # A stored place beyond the first six is added to the grid, picked; More expands all.
+    bctx = browser.new_context(); bp = bctx.new_page(); berrs = []
+    bp.on("pageerror", lambda e: berrs.append(str(e)))
+    bp.add_init_script(INIT + "localStorage.setItem('tutor-place', 'beach');")
+    bp.goto(URL)
+    bp.wait_for_timeout(500)
+    six = bp.evaluate("""() => ({ ids: [...document.querySelectorAll('.place-tile[data-place-id]')].map(b => b.dataset.placeId),
+        pressed: [...document.querySelectorAll('.place-tile[data-place-id]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.placeId),
+        more: document.querySelector('.place-more-tile')?.textContent || null })""")
+    check("setup: stored Beach beyond the first six → 7 tiles with Beach picked and More places (11)",
+          len(six["ids"]) == 7 and six["ids"][-1] == "beach" and six["pressed"] == ["beach"] and six["more"] == "More places (11)",
+          str(six))
+    bp.click(".place-more-tile")
+    bp.wait_for_timeout(300)
+    exp = bp.evaluate("""() => ({ count: document.querySelectorAll('.place-tile[data-place-id]').length,
+        more: !!document.querySelector('.place-more-tile') })""")
+    check("setup: More places → every place shown once, no more-tile",
+          exp["count"] == 18 and not exp["more"], str(exp))
+
+    # Keyboard only: Tab reaches every control, the focused tile shows a ring,
+    # and Enter/Space on the focused tile/button works. Reload first: the click
+    # on More places left the sequential-focus starting point mid-page, so Tab
+    # would never reach the stage buttons above it.
+    bp.reload()
+    bp.wait_for_timeout(800)
+    seen = []
+    kb = {"cafe": False, "n3": False, "ring": None, "start": False}
+    for _ in range(150):
+        bp.keyboard.press("Tab")
+        cur = bp.evaluate("""() => { const a = document.activeElement;
+            return a ? [a.id || "", a.dataset?.placeId || "", a.dataset?.value || "", a.className || ""].join("|") : ""; }""")
+        seen.append(cur)
+        if "place-tile" in cur and "|cafe|" in cur and not kb["cafe"]:
+            if kb["ring"] is None:
+                kb["ring"] = bp.evaluate("""() => { const cs = getComputedStyle(document.activeElement);
+                    return cs.outlineStyle + " " + cs.outlineWidth; }""")
+            bp.keyboard.press("Enter"); bp.wait_for_timeout(200)
+            kb["cafe"] = bp.evaluate("document.getElementById('place').value") == "cafe"
+        if "level-btn" in cur and "|N3|" in cur and not kb["n3"]:
+            bp.keyboard.press("Space"); bp.wait_for_timeout(200)
+            kb["n3"] = bp.evaluate("document.getElementById('level').value") == "N3"
+        if cur.startswith("start-btn|"):
+            kb["start"] = True
+            break
+    reached = (any("place-tile" in s for s in seen) and any("level-btn" in s for s in seen)
+               and any(s.startswith("stage-avatar-toggle-btn|") for s in seen) and kb["start"])
+    check("setup keyboard: Tab reaches tiles, level buttons, Avatar off and Start; Enter/Space activate; focus ring shows",
+          reached and kb["cafe"] and kb["n3"] and kb["ring"] and kb["ring"] != "none 0px",
+          f"reached {reached}, cafe {kb['cafe']}, n3 {kb['n3']}, ring {kb['ring']!r}, tabs {len(seen)}")
+    check("setup: no page errors in the beyond-six/keyboard checks", not berrs, "; ".join(berrs[:2]))
+    bctx.close()
+
+    # Avatar file fails on the stage: plain line, place picture, Start still works.
+    fctx = browser.new_context(); fp = fctx.new_page(); ferrs = []
+    fp.on("pageerror", lambda e: ferrs.append(str(e)))
+    fp.add_init_script(INIT)
+    fp.route("**/avatars/default.vrm", lambda r: r.fulfill(status=404, body="not found"))
+    fp.goto(URL)
+    try:
+        fp.wait_for_function("() => document.getElementById('stage-status').textContent.includes(\"couldn't load\")", timeout=60000)
+        fail_line = fp.evaluate("document.getElementById('stage-status').textContent")
+    except PlaywrightTimeout:
+        fail_line = ""
+    fail_state = fp.evaluate("""() => ({ bg: getComputedStyle(document.getElementById('stage-scene')).backgroundImage,
+        startVisible: document.getElementById('start-btn').checkVisibility(),
+        startDisabled: document.getElementById('start-btn').disabled })""")
+    check("setup: avatar can't load → stage line says couldn't load, pick another model or turn it off; picture and Start stay",
+          "couldn't load" in fail_line and "pick another model or turn it off" in fail_line
+          and "/scenes/" in fail_state["bg"] and fail_state["startVisible"] and not fail_state["startDisabled"],
+          f"line {fail_line!r}, bg {fail_state['bg'][:70]}")
+    fp.click("#start-btn")
+    try:
+        fp.wait_for_function("window.__plays >= 1", timeout=60000)
+        started = fp.is_visible("#chat-view")
+    except PlaywrightTimeout:
+        started = False
+    check("setup: Start still works after the stage avatar failed (chat opens, opening line spoken)",
+          started and not ferrs, "; ".join(ferrs[:2]))
+    fctx.close()
+
+    # Both themes render the setup screen (dark default, stored light).
+    tctx = browser.new_context(); tp = tctx.new_page()
+    tp.add_init_script(INIT)
+    tp.goto(URL)
+    tp.wait_for_timeout(800)
+    dark_ok = tp.evaluate("""() => document.body.classList.contains('dark')
+        && getComputedStyle(document.getElementById('stage-scene')).backgroundImage.includes('/scenes/')
+        && document.querySelectorAll('.place-tile[data-place-id]').length >= 6
+        && document.getElementById('start-btn').checkVisibility()""")
+    tp.evaluate("localStorage.setItem('tutor-theme', 'light')")
+    tp.reload()
+    tp.wait_for_timeout(800)
+    light_ok = tp.evaluate("""() => document.body.classList.contains('light')
+        && getComputedStyle(document.getElementById('stage-scene')).backgroundImage.includes('/scenes/')
+        && document.querySelectorAll('.place-tile[data-place-id]').length >= 6
+        && document.getElementById('start-btn').checkVisibility()""")
+    check("setup: dark default and stored light both render stage, tiles and Start", bool(dark_ok) and bool(light_ok),
+          f"dark {dark_ok}, light {light_ok}")
+    tctx.close()
+
     page.select_option("#level", "N5")
     page.click("#start-btn")
     try:

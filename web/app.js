@@ -32,6 +32,7 @@ import {
   noticeText,
 } from "./provider.js";
 import { serviceLine, allOk } from "./services.js";
+import { initSetupView } from "./setup-view.js";
 
 const LEVEL_KEY = "tutor.level";
 const AVATAR_KEY = "tutor.avatar";
@@ -70,6 +71,16 @@ const ownOption = avatarSelect.querySelector('option[value="own"]');
 const voiceCreditEl = document.getElementById("voice-credit");
 const scenarioInput = document.getElementById("scenario");
 const startBtn = document.getElementById("start-btn");
+const setupStage = document.getElementById("setup-stage");
+const stageSceneEl = document.getElementById("stage-scene");
+const stageStatusEl = document.getElementById("stage-status");
+const stageLabelEl = document.getElementById("stage-avatar-label");
+const stageLoadBtn = document.getElementById("stage-load-btn");
+const stageToggleBtn = document.getElementById("stage-avatar-toggle-btn");
+const placeTilesEl = document.getElementById("place-tiles");
+const levelButtonsEl = document.getElementById("level-buttons");
+const speedButtonsEl = document.getElementById("speed-buttons");
+const providerButtonsEl = document.getElementById("provider-buttons");
 const chatPlace = document.getElementById("chat-place");
 const themeBtn = document.getElementById("theme-btn");
 const statusSpeed = document.getElementById("status-speed");
@@ -145,6 +156,10 @@ let reviewPressedAt = 0;
 // refresh below can re-render the lines when Cloud availability arrives.
 let servicesData = null;
 let servicesTimer = null;
+
+// The setup buttons/tiles wiring (setup-view.js), created further down once
+// the stage avatar state exists; refreshProviderUI runs before that.
+let setupUI = null;
 
 levelSelect.value = localStorage.getItem(LEVEL_KEY) || "N5";
 speedSelect.value = chosenSpeed(localStorage.getItem(SPEED_KEY), levelSelect.value);
@@ -288,6 +303,7 @@ function refreshProviderUI() {
   reviewProviderNotice.textContent = notice; // textContent only; End sends the history to /api/review
   reviewProviderNotice.hidden = notice === "";
   renderServices(); // the Cloud suggestion on the local line follows cloudAvailable
+  setupUI?.syncProvider(); // the Cloud button follows the option's disabled flag
 }
 providerSelect.addEventListener("change", () => {
   providerState = requestProvider(providerState, providerSelect.value, (msg) => window.confirm(msg));
@@ -401,7 +417,10 @@ function startScene() {
 avatarToggle.value = localStorage.getItem(AVATAR_KEY) === "off" ? "off" : "on"; // on by default
 avatarToggle.addEventListener("change", () => {
   localStorage.setItem(AVATAR_KEY, avatarToggle.value);
+  if (avatarToggle.value === "on") stageFailed = false; // turning it back on retries the stage load
   showAvatarChoice(); // the default avatar's credit shows only while the avatar is on
+  if (avatarToggle.value === "off") disposeStageAvatar();
+  else ensureStageAvatar();
 });
 
 // The learner's own .vrm (Task 5): kept in the browser, used instead of the default.
@@ -419,6 +438,7 @@ function showAvatarChoice() {
   avatarSelect.value = ownAvatar ? "own" : "default";
   avatarName.textContent = ownAvatar ? ownAvatar.name : ""; // textContent only
   avatarCreditEl.textContent = ownAvatar || avatarToggle.value === "off" ? "" : DEFAULT_AVATAR_CREDIT;
+  setupUI?.syncStage(); // the stage chip names the chosen model
 }
 
 avatarSelect.addEventListener("change", async () => {
@@ -432,6 +452,7 @@ avatarSelect.addEventListener("change", async () => {
     showAvatarChoice();
     if (had) {
       showChosenAvatar();
+      ensureStageAvatar();
       await clearAvatar().catch(() => {});
     }
   }
@@ -464,6 +485,8 @@ avatarFile.addEventListener("change", async () => {
   ownAvatar = { blob: new Blob([buffer]), name: file.name };
   showAvatarChoice();
   showChosenAvatar();
+  stageFailed = false; // a freshly checked file gets its stage try
+  ensureStageAvatar();
   try {
     await saveAvatar(ownAvatar.blob, ownAvatar.name);
   } catch {
@@ -502,7 +525,130 @@ async function useDefaultAfterFailure() {
   }
   await clearAvatar().catch(() => {});
   showChosenAvatar();
+  ensureStageAvatar(); // the stage falls back to the default too (no-op while its load failed)
 }
+
+// The stage preview (spec 2026-12-17): a second avatar instance on the setup
+// stage, showing the chosen model in the chosen place. It lives only while
+// the setup screen shows with the avatar on, loads run one after another like
+// the chat's (the last choice wins), and a failure stays on the stage: the
+// chat avatar still gets its own try (and its own status line) at Start.
+let stageAvatar = null; // createAvatar(...) result for the stage canvas
+let stageCanvas = null;
+let stageFailed = false; // a stage load or WebGL error: the stage shows the plain line
+let stageLoadedFor = null; // the ownAvatar object, or "default", the stage now draws
+let stageToken = 0; // bumped on every new load/dispose: stale loads drop their result
+let stageLoads = Promise.resolve();
+
+function updateStageScene() {
+  const place = placeById(placeSelect.value);
+  stageSceneEl.style.backgroundImage = `url("${pickImage(place, new Date().getHours())}")`;
+}
+
+function disposeStageAvatar() {
+  stageToken += 1;
+  if (stageAvatar) {
+    stageAvatar.dispose();
+    stageAvatar = null;
+  }
+  if (stageCanvas) {
+    stageCanvas.remove();
+    stageCanvas = null;
+  }
+  stageLoadedFor = null;
+}
+
+function ensureStageAvatar() {
+  if (setupView.hidden || avatarToggle.value === "off" || stageFailed) {
+    setupUI?.syncStage();
+    return stageLoads;
+  }
+  const want = ownAvatar ?? "default";
+  if (stageAvatar && stageLoadedFor === want) return stageLoads;
+  const token = ++stageToken;
+  stageLoads = stageLoads.then(async () => {
+    if (token !== stageToken || setupView.hidden || avatarToggle.value === "off") return;
+    try {
+      if (!stageAvatar) {
+        stageCanvas = document.createElement("canvas");
+        stageCanvas.id = "stage-avatar-canvas";
+        stageSceneEl.after(stageCanvas);
+        const { createAvatar } = await import("./avatar.js");
+        if (token !== stageToken) {
+          stageCanvas?.remove(); // disposed or superseded while importing
+          stageCanvas = null;
+          return;
+        }
+        stageAvatar = createAvatar(stageCanvas, { player });
+      }
+      await savedAvatarReady; // the saved own model (if any) is known by now
+      if (token !== stageToken) return;
+      if (want !== "default") {
+        try {
+          await stageAvatar.load(await want.blob.arrayBuffer());
+        } catch (err) {
+          if (token !== stageToken) return;
+          console.warn("stage own avatar:", err);
+          await useDefaultAfterFailure(); // clears the choice; its ensure loads the default next
+          return;
+        }
+      } else {
+        await stageAvatar.load(AVATAR_URL);
+      }
+      if (token !== stageToken) return;
+      stageLoadedFor = want;
+      stageAvatar.setActive(true);
+      setupUI?.syncStage();
+    } catch (err) {
+      if (token !== stageToken) return;
+      console.warn("stage avatar:", err);
+      stageFailed = true;
+      disposeStageAvatar();
+      setupUI?.syncStage();
+    }
+  });
+  return stageLoads;
+}
+
+setupUI = initSetupView({
+  levelSelect,
+  speedSelect,
+  providerSelect,
+  placeSelect,
+  avatarToggle,
+  avatarFile,
+  stageEl: setupStage,
+  levelButtonsEl,
+  speedButtonsEl,
+  providerButtonsEl,
+  placeTilesEl,
+  stageToggleBtn,
+  stageLoadBtn,
+  stageStatusEl,
+  stageLabelEl,
+  getStageState: () => ({
+    on: avatarToggle.value !== "off",
+    failed: stageFailed,
+    name: ownAvatar ? ownAvatar.name : "Default",
+  }),
+  onPlacePicked: () => updateStageScene(),
+});
+updateStageScene();
+void savedAvatarReady.then(() => {
+  if (!setupView.hidden) ensureStageAvatar();
+});
+
+// The stage avatar draws only while the setup screen shows: leaving setup
+// throws it away (the chat avatar is separate), coming back recreates it.
+new MutationObserver(() => {
+  if (setupView.hidden) {
+    disposeStageAvatar();
+  } else {
+    updateStageScene();
+    setupUI.syncAll();
+    ensureStageAvatar();
+  }
+}).observe(setupView, { attributes: true, attributeFilter: ["hidden"] });
 
 // The avatar draws only while the chat screen shows. It is created (and its
 // model loaded) the first time the chat shows with the avatar on, and thrown

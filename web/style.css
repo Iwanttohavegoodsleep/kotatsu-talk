@@ -7,6 +7,26 @@
   display: none !important;
 }
 
+/* Kept in the page but not seen or tabbed to: the setup <select>s (the buttons
+   and tiles drive them) and the like. */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Keyboard focus must be easy to see on every control. */
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
 html,
 body {
   margin: 0;
@@ -29,6 +49,7 @@ body.dark {
   --muted: #8d99ab;
   --accent: #5aa9ff;
   --accent2: #c4a7ff;
+  --on-accent: #0b1220;
   --good: #7bc47f;
 }
 
@@ -41,6 +62,7 @@ body.light {
   --muted: #6b7280;
   --accent: #1f6fd1;
   --accent2: #7a55d6;
+  --on-accent: #ffffff;
   --good: #3f9a4a;
 }
 
@@ -86,7 +108,6 @@ footer,
 
 #setup-view,
 #review-view {
-  width: min(520px, 100%);
   height: 100%;
   margin: 0 auto;
   display: flex;
@@ -95,9 +116,15 @@ footer,
   overflow-y: auto;
 }
 
-#setup-view h1 {
-  font-size: 1.1rem;
-  margin: 8px 0 0;
+/* Setup is the wide stage screen; review stays a narrow column. */
+#setup-view {
+  width: min(1220px, 100%);
+  gap: 20px;
+  padding-bottom: 8px;
+}
+
+#review-view {
+  width: min(520px, 100%);
 }
 
 #review-view h2 {
@@ -245,16 +272,22 @@ body.light .service-dot[data-state="problem"] {
   font-size: 13px;
 }
 
-/* Start is the one solid accent button. */
+/* Start talking: the one big solid accent button, bottom right. */
+.start-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
 #start-btn {
-  align-self: flex-start;
   border: 0;
   cursor: pointer;
   background: var(--accent);
-  color: var(--bg);
-  font: 600 15px system-ui, sans-serif;
-  padding: 10px 28px;
-  border-radius: 10px;
+  color: var(--on-accent);
+  font: 700 18px system-ui, sans-serif;
+  min-height: 56px;
+  min-width: min(280px, 100%);
+  padding: 0 28px;
+  border-radius: 14px;
   transition: transform .15s;
 }
 
@@ -271,6 +304,327 @@ body.light .service-dot[data-state="problem"] {
   font-size: 11.5px;
   color: var(--muted);
   padding-bottom: 4px;
+}
+
+/* ---------- Setup stage: the place picture with the live avatar in it ---------- */
+
+#setup-stage {
+  position: relative;
+  height: 440px;
+  flex: none;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--soft);
+}
+
+#stage-scene {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: brightness(0.72);
+}
+
+/* Soft dark edges over the picture, under the stage text. */
+#setup-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.45));
+}
+
+#stage-avatar-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-title {
+  position: absolute;
+  left: 28px;
+  top: 26px;
+  z-index: 4;
+  max-width: 35%;
+  color: #f2f5f9;
+}
+
+.stage-title h1 {
+  margin: 0;
+  font-size: clamp(1.9rem, 4vw, 44px);
+  line-height: 1.05;
+  font-weight: 700;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
+}
+
+/* The two service lines sit top-right on the picture, as pills. */
+.stage-services {
+  position: absolute;
+  right: 20px;
+  top: 20px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.stage-services .service-line {
+  max-width: min(360px, 72vw);
+  background: rgba(10, 13, 18, 0.78);
+  color: #e6ebf2;
+  border-radius: 999px;
+  padding: 8px 14px;
+}
+
+.stage-services .service-start-btn {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.stage-services .service-start-btn:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.stage-bottom {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 20px;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stage-chip,
+.stage-actions button {
+  background: rgba(10, 13, 18, 0.78);
+  color: #e6ebf2;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.stage-chip {
+  padding: 8px 14px;
+  border-radius: 999px;
+}
+
+.stage-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stage-actions button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.stage-actions button:hover {
+  background: rgba(30, 38, 50, 0.9);
+}
+
+/* "Avatar off" / couldn't-load line, centred above the bottom bar. */
+.stage-status {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 84px;
+  z-index: 4;
+  margin: 0;
+  max-width: 90%;
+  text-align: center;
+  background: rgba(10, 13, 18, 0.78);
+  color: #e6ebf2;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+
+/* File-picker messages ("Loading…", problems) under the stage; no space when empty. */
+.stage-file-line {
+  margin: 0;
+}
+
+.stage-file-line:empty {
+  display: none;
+}
+
+/* ---------- Setup places: picture tiles ---------- */
+
+.setup-heading {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.place-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.place-tile {
+  padding: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: var(--panel);
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.place-tile img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+
+.place-tile-label {
+  display: block;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.place-tile[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.place-more-tile {
+  border: 2px dashed var(--line);
+  background: transparent;
+  color: var(--muted);
+  min-height: 120px;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* ---------- Setup cards: level / model / scenario ---------- */
+
+.setup-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.setup-card {
+  background: var(--panel);
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setup-card-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.setup-sublabel {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.setup-card textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 16px;
+  resize: vertical;
+}
+
+.segmented {
+  display: grid;
+  gap: 6px;
+  background: var(--soft);
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.segmented-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.segmented-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.segmented button {
+  min-height: 40px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.segmented button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+@media (max-width: 760px) {
+  #setup-stage {
+    height: 380px;
+  }
+
+  .stage-title {
+    left: 18px;
+    top: 16px;
+    max-width: 52%;
+  }
+
+  .stage-services {
+    right: 12px;
+    top: 12px;
+  }
+
+  .stage-services .service-line {
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+
+  .stage-bottom {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .stage-status {
+    bottom: 104px;
+  }
 }
 
 /* ---------- Chat screen: horizontal layout ---------- */
