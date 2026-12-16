@@ -1,5 +1,6 @@
 # To do
 
+**State 2026-12-16:** workflow set up (PR #54 merged); Plan 7 Tasks 1–3 merged. PR Bot fixed on the VPS (clones in ~/review-clones, deleted after; `pr-bot` status now a required check on master; first live run still to watch). Next: Plan 7 Task 4 (README + real Gemini key check). Paste evidence and the evaluator verdict into PRs (tasks/briefs is not committed).
 Active plan: Plan 7, cloud LLM option (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
 Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (one line each, with PR or commit).
 

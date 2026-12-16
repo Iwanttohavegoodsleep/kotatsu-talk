@@ -3,8 +3,9 @@
 A local, spoken Japanese conversation tutor. You pick a JLPT level, type a
 scenario (or leave it empty for free chat), and hold a conversation with an
 in-character Japanese tutor running on your own computer. Tutor replies show
-furigana over the kanji and a "Show English" toggle. Everything runs locally;
-nothing you say leaves your machine.
+furigana over the kanji and a "Show English" toggle. By default everything runs
+locally and nothing you say leaves your machine. You can optionally switch the
+tutor's brain to a cloud LLM with your own API key (see "Cloud LLM (optional)").
 
 ## Requirements
 
@@ -46,6 +47,28 @@ To use your own avatar, choose **Avatar model → Load .vrm…** on the setup sc
 
 The page check (`uv run python experiments/browser_check.py`) also needs the test avatars once: `uv run python experiments/fetch_test_avatars.py`.
 
+## Cloud LLM (optional)
+
+The setup screen has a **Local / Cloud** choice. Local (Ollama on your PC) is the default. Cloud sends the tutor's thinking to an LLM provider you pick, with your own API key, which helps on a computer without a strong GPU.
+
+**What is sent:** in Cloud mode, the *text* of the conversation (your transcribed words, the tutor prompt, your level and scenario) goes to your provider. **Your voice never leaves the computer**: speech-to-text and the tutor's voice stay local. While Cloud is on, the page shows which host gets the text. Nothing is sent unless you choose Cloud, and every page load starts in Local again.
+
+**Turn it on:** set three environment variables before starting the app. Any provider with an OpenAI-style chat API works. Example with a free Google Gemini key (create one in [Google AI Studio](https://aistudio.google.com/apikey)):
+
+```bash
+export TUTOR_CLOUD_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai/"
+export TUTOR_CLOUD_API_KEY="your-key-here"
+export TUTOR_CLOUD_MODEL="gemini-3.6-flash"   # check the current model names in AI Studio
+uv run japanese-tutor
+```
+
+Then pick **Cloud** on the setup screen. The key stays in that environment variable: it is never sent to the page, written to disk or logged. Don't commit it or paste it into the page.
+
+Good to know:
+- **Speed is best effort.** The ~3 s reply target is for Local; a cloud reply depends on the provider and your internet.
+- **Free tiers have limits and terms.** Free keys can hit rate limits, and some providers (Gemini's free tier included) may use what you send to improve their models. Read your provider's terms.
+- If Cloud isn't set up, the Cloud choice says so; Local keeps working either way.
+
 ## Tests
 
 ```bash
@@ -66,6 +89,9 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_VOICEVOX_URL` | `http://127.0.0.1:50021` | Where the VOICEVOX engine is listening |
 | `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
 | `TUTOR_VOICE_TIMEOUT` | `30` | Seconds to wait for the voice engine |
+| `TUTOR_CLOUD_BASE_URL` | `https://api.openai.com/v1` | Cloud mode only: your provider's OpenAI-style API address |
+| `TUTOR_CLOUD_API_KEY` | (none) | Cloud mode only: your API key. Unset = Cloud is unavailable |
+| `TUTOR_CLOUD_MODEL` | (none) | Cloud mode only: the model name at your provider (required with a key) |
 | `TUTOR_ASR_MODEL_DIR` | `~/.cache/japanese-tutor/sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01` | Where the speech-to-text model lives (filled by `uv run japanese-tutor-models`) |
 
 Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style has an `id`); use your `TUTOR_VOICEVOX_URL` instead of `http://127.0.0.1:50021` if you changed it. Check that character's terms and credit before switching.
