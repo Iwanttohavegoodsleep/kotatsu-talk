@@ -1,7 +1,7 @@
 # Decision: avatar libraries, default avatar and test avatars
 
 Date: 2026-12-07
-Status: **Decided (Plan 4 Task 1).** Libraries: three.js **0.187.0** + @pixiv/three-vrm **3.6.1**, vendored. Default avatar: **pixiv VRM1_Constraint_Twist_Sample** (VRM 1.0). Credit text (`DEFAULT_AVATAR_CREDIT`): `Avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed)`
+Status: **Decided (Plan 4 Task 1).** Default avatar changed 2026-12-23, see the last section; the lines about the old default below are history. Libraries: three.js **0.187.0** + @pixiv/three-vrm **3.6.1**, vendored. Default avatar: **pixiv VRM1_Constraint_Twist_Sample** (VRM 1.0). Credit text (`DEFAULT_AVATAR_CREDIT`): `Avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed)`
 
 The design's rule (developer, 2026-12-07): any `.vrm` the learner brings must work, so effort goes into 3 different test avatars; the default is simply one of them that may be redistributed.
 
@@ -79,3 +79,9 @@ With no avatar a reply took 1.15 s in these runs, so an avatar adds about 0.2–
 - the spec's real limits (browser-check median ≤ 2000 ms, slowest < 3000 ms, release to speech) gated in Task 4 with the avatar on the real GPU. If those fail, it comes back to the developer.
 
 Rejected: option 2 (switch default off), because it works against the avatar's purpose (eye candy).
+
+## New default avatar (2026-12-23)
+
+The developer picked a VRoid Studio 1.2.0 model as the default "for now": VRM 0.x, 19.8 MB, all moods including surprised. Its embedded meta allows everyone to use, modify and redistribute it, commercially too, and needs no credit (sexual expression is disallowed); the author and title fields are empty. Credit text: `Avatar: made with VRoid Studio (redistribution allowed)`.
+
+The pixiv model stays in the test set (fetched into the cache like the others), because it is the only VRM 1.0 file. The set is now 4 avatars.

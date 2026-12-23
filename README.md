@@ -109,7 +109,7 @@ Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style ha
 
 - Voice: VOICEVOX:四国めたん (speaker 2, ノーマル; see `docs/decisions/2026-12-voice-choice.md` for the terms)
 - Speech-to-text: [ReazonSpeech k2 zipformer](https://huggingface.co/reazon-research/reazonspeech-k2-v2) (Apache-2.0), run locally with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the CPU
-- Default avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed; see `docs/decisions/2026-12-avatar-choice.md`)
+- Default avatar: a VRoid Studio model (the file names no author; its embedded license allows redistribution and needs no credit; see `docs/decisions/2026-12-avatar-choice.md`)
 - Avatar motions: 17 `.vrma` clips from 長生万屋's free pack (BOOTH 9262554, CC0), in `web/motions/` (see its README for the name map)
 - 3D: [three.js](https://threejs.org/) 0.187.0, [@pixiv/three-vrm](https://github.com/pixiv/three-vrm) 3.6.1 and [@pixiv/three-vrm-animation](https://github.com/pixiv/three-vrm) 3.6.1 (all MIT), vendored in `web/vendor/`
 - Scene pictures: backgrounds by Uncle Mugen (mugenjohncel), [Lemma Soft forums](https://lemmasoft.renai.us/forums/viewtopic.php?f=52&t=17302) (free for any use; the Cafe Memoria pictures allow only scaling, cropping, colour changes and filters; see `docs/decisions/2026-12-scene-pictures.md`)

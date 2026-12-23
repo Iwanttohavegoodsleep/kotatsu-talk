@@ -4,10 +4,9 @@
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
 - **Now:** first run of the Mistral and Gemini loop: fixing the overlapping phrase cards and split furigana (first item under "Next" below).
-- **Waiting on you:**
-  - PR #63 (setup screen redesign, option B): look at it, then say ok or what to change. Run `uv run japanese-tutor` in `~/orca/workspaces/japanese-tutor/setup-redesign` and open http://127.0.0.1:8000. Browser check passed 212/212. Known nit: at 390 px the title sits behind the avatar. After the ok: merge into `master`, close the PR, remove the worktree and branch.
-- **Next:** the cold-start bug in the "Next" list below, then the avatar animations. The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
-- **Open jobs:** none
+- **Waiting on you:** ok on the phrase cards' before/after pictures (shown in chat).
+- **Next:** the cold-start bug in the "Next" list below, then the avatar animations (Mixamo). The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
+- **Open jobs:** phrase cards: run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/phrase-cards` (uncommitted), builder `ctx_b423e1ef1b12` done, Gemini PASS, Claude's review good. After the developer's ok: commit, merge master in, full browser check, merge, push, remove the worktree. New default avatar is pushed (`40e021b`), but its browser check had 3 failures from outdated expectations: fix is uncommitted in the main folder's `experiments/browser_check.py`, rerun in progress.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
@@ -26,9 +25,13 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 
 ## Next
 - [ ] Review view: phrase cards overlap (top furigana sticks into the card above), and ruby splits words (友 達) when the reading is wider than its kanji
-- [ ] Setup screen looks plain: visual upgrade (built in PR #63, waiting for the developer)
-- [ ] Setup screen: preview of the selected avatar
-- [ ] Avatar animations still look bad (developer 2026-12-16): find out which motions/poses, then fix
+- [x] Setup screen looks plain: visual upgrade (PR #63)
+- [x] Setup screen: preview of the selected avatar (live on the stage, PR #63)
+- [ ] Avatar animations still look bad (developer 2026-12-16): replace them with animations from **Mixamo** (developer's choice, 2026-12-23)
+  - The developer downloads the picked ones (needs their free Adobe ID): FBX, "Without Skin". Claude first gives a short shopping list: idle, listening, explaining, greeting, bow, and one per mood.
+  - Licence: free to use in projects, but the raw animation files may not be passed on (Adobe forum answer; read the official FAQ, https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html, before starting). So keep the files out of git, and keep the CC0 clips in `web/motions/` as the fallback.
+  - Technique to check: three-vrm's `loadMixamoAnimation` example (FBXLoader, then map the bones onto the VRM).
+  - First check on the new default avatar: grey patches at the collar and cuffs, white slits at the waist. From the file or from our drawing?
 - [x] VOICEVOX not running = no voice: Start voice button on the setup screen (PR #59)
 - [ ] Optional: let the tutor pick the place ("Surprise me")
 - [ ] Bug: a Japanese own-model file name shows garbled text (wrong decoding)

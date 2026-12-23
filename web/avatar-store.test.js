@@ -23,7 +23,7 @@ test("checkVrmFile: over 100 MB → too big", () => {
     "That file is too big (over 100 MB). Pick a smaller .vrm.");
 });
 
-test("the default avatar's credit names the model, author and license", () => {
+test("the default avatar's credit names its tool and license", () => {
   assert.equal(DEFAULT_AVATAR_CREDIT,
-    "Avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed)");
+    "Avatar: made with VRoid Studio (redistribution allowed)");
 });
