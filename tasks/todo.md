@@ -4,7 +4,7 @@
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
 - **Now:** building the Mixamo clips and a living face (rest smile, real moods, blinks, eye movement; brief `tasks/briefs/mixamo.md`, prototype next to it). The clips are in `~/.local/share/japanese-tutor/mixamo/`: never commit them. The developer approved the clip list.
-- **Waiting on you:** look at the faces in the preview (http://127.0.0.1:8010, served from `/tmp/jt-mix/site`).
+- **Waiting on you:** nothing. The developer approved the face in the preview (2026-12-24): keep its values.
 - **Next:** Gemini evaluates, Claude checks, the developer looks at it in the app, then push.
 - **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo`, with Mistral (dispatch `ctx_ba7fa6e10f13`), round 1.
 
