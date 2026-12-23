@@ -6,7 +6,9 @@ the tutor's voice, End/Start, speed, the mic-blocked and silence messages, and t
 mic is always turned off; it also times 10 spoken turns (letting go -> reply audio).
 The avatar (Plan 4 Task 4) is drawn on the real GPU during the timed turns, with the
 heaviest test avatar loaded, and its mouth, moods, framing and failure cases are
-checked on all 3 test avatars.
+checked on all 3 test avatars. The review screen's phrase cards are measured too:
+a visible gap between cards, furigana inside its own card, a wide reading keeping
+its word together (no 友 達 split), and neighbouring readings not overlapping.
 
 Needs the app (uv run japanese-tutor), Ollama and VOICEVOX running, and once:
   uv run playwright install chromium chromium-headless-shell
@@ -1411,6 +1413,133 @@ with sync_playwright() as p:
     check("▶ then New at once: the late audio is not played",
           page.evaluate("window.__plays") == plays0, f"plays after leaving: {page.evaluate('window.__plays') - plays0}")
     page.evaluate("() => { window.fetch = window.__origFetch; }")
+
+    # Phrase cards (furigana fix): 3 phrases, one with 友達 whose reading is wider than
+    # its kanji, one with two neighbouring readings. Cards must show a visible gap,
+    # every reading stays inside its own card, a wide reading must not spread its word
+    # apart (友 達), and neighbouring readings must not overlap. Measured at 1280 and
+    # 390 px wide. The gap inside a word is measured on the painted pixels: range rects
+    # inside a <ruby> do not reflect where the glyphs are drawn. Screenshots go to
+    # experiments/results/phrase-cards-<tag>-<width>.png; set PHRASE_CARDS_BEFORE=1 when
+    # running on the old code so they are saved as "before".
+    PHRASE_CARDS = [
+        {"text": {"text": "友達とべんきょうします",
+                  "segments": [{"text": "友達", "reading": "ともだち"},
+                               {"text": "とべんきょうします", "reading": None}]},
+         "english": "I study with a friend."},
+        {"text": {"text": "今日天気がいいです",
+                  "segments": [{"text": "今日", "reading": "きょう"},
+                               {"text": "天気", "reading": "てんき"},
+                               {"text": "がいいです", "reading": None}]},
+         "english": "The weather is good today."},
+        {"text": {"text": "おいしいですね", "segments": seg("おいしいですね")},
+         "english": "It looks delicious."},
+    ]
+    fake_review({"fixes": [], "phrases": PHRASE_CARDS})
+    page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
+    end_to_review(); page.wait_for_selector(".phrase", timeout=15000)
+    page.wait_for_timeout(300)
+
+    CARD_GEOM = """() => {
+      const out = {gaps: [], inside: true, outside: [], overlaps: []};
+      const cards = [...document.querySelectorAll(".phrase")];
+      const R = (e) => e.getBoundingClientRect();
+      for (let i = 1; i < cards.length; i++) {
+        out.gaps.push(+(R(cards[i]).top - R(cards[i - 1]).bottom).toFixed(2));
+      }
+      cards.forEach((card, ci) => {
+        const cr = R(card);
+        card.querySelectorAll("rt").forEach((rt) => {
+          const r = R(rt);
+          if (r.top < cr.top - 0.5 || r.bottom > cr.bottom + 0.5 ||
+              r.left < cr.left - 0.5 || r.right > cr.right + 0.5) {
+            out.inside = false;
+            out.outside.push([ci, rt.textContent]);
+          }
+        });
+      });
+      const rts = [...document.querySelectorAll(".phrase-text rt")].map((rt) => ({t: rt.textContent, r: R(rt)}));
+      for (let i = 1; i < rts.length; i++) {
+        const a = rts[i - 1].r, b = rts[i].r;
+        const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (ox > 0.5 && oy > 0.5) out.overlaps.push([rts[i - 1].t, rts[i].t, +ox.toFixed(2)]);
+      }
+      return out;
+    }"""
+    RUBY_GEOM = """() => {
+      const host = document.querySelector(".phrases");
+      const hr = host.getBoundingClientRect();
+      const panel = getComputedStyle(host.querySelector(".phrase")).backgroundColor;
+      const rubies = [...host.querySelectorAll(".phrase-text ruby")].map((ruby) => {
+        const tn = ruby.firstChild;
+        const rr = ruby.getBoundingClientRect();
+        const rt = ruby.querySelector("rt").getBoundingClientRect();
+        return {base: tn.textContent, x: rr.left - hr.left, y: rr.top - hr.top,
+                w: rr.width, h: rr.height, rtBottom: rt.bottom - hr.top};
+      }).filter((r) => r.base.length >= 2);  // one character cannot spread apart
+      return {panel, hostW: hr.width, hostH: hr.height, rubies};
+    }"""
+    RUBY_PIXELS = """async (arg) => {
+      const {b64, geom} = arg;
+      const img = new Image();
+      img.src = "data:image/png;base64," + b64;
+      await img.decode();
+      const cv = document.createElement("canvas");
+      cv.width = img.width; cv.height = img.height;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const sx = img.width / geom.hostW, sy = img.height / geom.hostH;
+      const panel = geom.panel.match(/\\d+/g).map(Number);
+      const out = [];
+      for (const r of geom.rubies) {
+        // the base-text band: rows below the reading, inside the ruby box
+        const y0 = Math.max(0, Math.floor(r.rtBottom * sy));
+        const y1 = Math.min(img.height, Math.ceil((r.y + r.h) * sy));
+        const x0 = Math.max(0, Math.floor(r.x * sx));
+        const x1 = Math.min(img.width, Math.ceil((r.x + r.w) * sx));
+        const W = x1 - x0, H = y1 - y0;
+        const data = ctx.getImageData(x0, y0, W, H).data;
+        const colInk = new Array(W).fill(0);
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const i = (y * W + x) * 4;
+            const d = Math.abs(data[i] - panel[0]) + Math.abs(data[i + 1] - panel[1]) + Math.abs(data[i + 2] - panel[2]);
+            if (d > 150) colInk[x]++;  // ink = far from the card background
+          }
+        }
+        let first = -1, last = -1;
+        for (let x = 0; x < W; x++) if (colInk[x] > 0) { if (first < 0) first = x; last = x; }
+        let maxGap = 0, run = 0;
+        for (let x = first; x <= last; x++) {
+          if (colInk[x] === 0) { run++; if (run > maxGap) maxGap = run; } else run = 0;
+        }
+        out.push({base: r.base, maxInnerGapPx: +(maxGap / sx).toFixed(2)});
+      }
+      return out;
+    }"""
+    shot_tag = "before" if os.environ.get("PHRASE_CARDS_BEFORE") else "after"
+    results_dir = ROOT / "experiments" / "results"
+    results_dir.mkdir(exist_ok=True)
+    for width, height in ((1280, 720), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(300)
+        m = page.evaluate(CARD_GEOM)
+        geom = page.evaluate(RUBY_GEOM)
+        shot = page.locator(".phrases").screenshot(
+            path=str(results_dir / f"phrase-cards-{shot_tag}-{width}.png"))
+        words = page.evaluate(RUBY_PIXELS, {"b64": b64(shot), "geom": geom})
+        gaps_ok = len(m["gaps"]) == 2 and all(g >= 6 for g in m["gaps"])
+        check(f"phrase cards {width}px: visible gap between cards, every furigana inside its own card, readings do not overlap",
+              gaps_ok and m["inside"] and not m["overlaps"],
+              f"gaps {m['gaps']}, outside {m['outside']}, overlaps {m['overlaps']}")
+        word_ok = (len(words) == 3 and any(w["base"] == "友達" for w in words)
+                   and all(w["maxInnerGapPx"] < 3 for w in words))
+        check(f"phrase cards {width}px: a wide reading keeps its word together (友達 reads as one word)",
+              word_ok, "; ".join(f"{w['base']} inner gap {w['maxInnerGapPx']}px" for w in words))
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.click("#new-btn")
+    page.wait_for_selector("#setup-view", state="visible")
 
     # Show me skips the try (no /api/transcribe call)
     fake_review({"fixes": [{"kind": "awkward", "said": "すしをたべますた",
