@@ -3,10 +3,10 @@
 ## Where we are
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** building the Mixamo clips and a living face (rest smile, real moods, blinks, eye movement; brief `tasks/briefs/mixamo.md`, prototype next to it). The clips are in `~/.local/share/japanese-tutor/mixamo/`: never commit them. The developer approved the clip list.
-- **Waiting on you:** nothing. The developer approved the face in the preview (2026-12-24): keep its values.
-- **Next:** Gemini evaluates, Claude checks, the developer looks at it in the app, then push.
-- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo`, with Gemini (evaluating; Mistral is dispatch `ctx_a03af3baa91b`), round 1.
+- **Now:** paused for the night (2026-12-24). Mistral built the Mixamo clips and the living face (its report: 270 pytest, 165 node, browser 243/243; not yet confirmed by anyone else). Gemini's evaluation was stopped partway, no verdict: start it again from the top.
+- **Waiting on you:** nothing. The developer approved the clip list and the face in the preview: keep those values.
+- **Next:** start VOICEVOX, run Gemini again with `tasks/briefs/mixamo-eval.md` (check: replies 2.6 s vs 1.2 s before, and the unlikely 2.1 ms loading block), then Claude's review, then the developer tries it in the app, then push.
+- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo` (work is uncommitted there: don't remove it), builder Mistral dispatch `ctx_a03af3baa91b`, round 1. Clips: `~/.local/share/japanese-tutor/mixamo/`, never commit them.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
