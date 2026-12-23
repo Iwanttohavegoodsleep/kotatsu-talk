@@ -2,7 +2,7 @@
 
 A local, spoken Japanese conversation tutor. Python 3.12 (FastAPI) server + plain-JS page, talking to a local LLM through Ollama.
 The developer is learning to code with AI: keep explanations plain and short.
-`CLAUDE.md` imports this file. The workflow (who plans, builds, reviews, merges) lives in the machine's global CLAUDE.md, not here.
+`CLAUDE.md` imports this file.
 
 ## Verify
 
@@ -18,9 +18,8 @@ uv run pytest -v && node --test web/*.test.js
 ## Where things are
 - Spec (the authority): `docs/specs/2026-12-05-japanese-tutor-design.md`. New specs and spec deltas: `docs/specs/<date>-<name>-design.md` (template: `docs/specs/_template.md`).
 - Current plan: `tasks/plan.md` (Plan 7, cloud LLM option; Plan 6 is parked in `docs/plans/`), checklist and notes in `tasks/todo.md`. Finished plans: `docs/plans/<date>-plan-<N>-<name>.md`.
-- Decisions: `docs/decisions/` (older records are named `2026-12-<topic>.md`, new ones `NNNN-<topic>.md`). `docs/blueprint.md`: parts and data flow. `docs/logbook.md`: decisions over time. `docs/mistakes.md`: lessons. `docs/evaluator.md`: how to run and judge the work.
+- Decisions: `docs/decisions/` (older records are named `2026-12-<topic>.md`, new ones `NNNN-<topic>.md`). `docs/blueprint.md`: parts and data flow. `docs/logbook.md`: decisions over time. `docs/mistakes.md`: lessons.
 - Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` LLM client (Ollama or cloud), `config.py` settings, `furigana.py`). Tests: `tests/`. Page: `web/`. Throwaway experiments: `experiments/`.
-- Briefs and worker reports: `tasks/briefs/` (not committed).
 - Project skills: `.claude/skills/` (`mockup` before any visual change, `frontend-design` for the look, `web-design-guidelines` to review `web/` before a PR; sources in `SOURCES.md`). Workers without skill support read the `SKILL.md` files directly. This file wins over any skill.
 
 ## Commands
