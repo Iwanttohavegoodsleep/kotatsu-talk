@@ -1,6 +1,6 @@
 # To do
 
-**State 2026-12-16:** workflow set up (PR #54 merged); Plan 7 Tasks 1–3 merged. PR Bot fixed on the VPS (clones in ~/review-clones, deleted after; `pr-bot` status now a required check on master; first live run still to watch). Plan 7 done (real-key check passed). Next: PR for cloud setup help, then the Next list. Paste evidence and the evaluator verdict into PRs (tasks/briefs is not committed).
+**State 2026-12-23:** the old agent workflow is removed (decision 0001). PR #63 (setup redesign, option B) is open with the label `hold: user check`; its browser check passed 212/212. Waiting for the developer to look at http://127.0.0.1:8000 (run `uv run japanese-tutor` from worktree `~/orca/workspaces/japanese-tutor/setup-redesign`) and say ok; then remove the label and the "Do not merge" line, merge, and remove that worktree and branch. Known nit: at 390 px the title sits behind the avatar. The VOICEVOX credit stays (terms). Design canvas: "Japanese Tutor designs".
 Active plan: Plan 7, cloud LLM option (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
 Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (one line each, with PR or commit).
 

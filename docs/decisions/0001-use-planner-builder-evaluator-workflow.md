@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Dropped (2026-12-23): too many steps and agents for a project this size. Nothing replaces it.
 
 ## Context and Problem Statement
 
