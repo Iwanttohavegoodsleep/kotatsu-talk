@@ -3,10 +3,10 @@
 ## Where we are
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** first run of the Mistral and Gemini loop: fixing the overlapping phrase cards and split furigana (first item under "Next" below).
-- **Waiting on you:** ok on the phrase cards' before/after pictures (shown in chat).
-- **Next:** the cold-start bug in the "Next" list below, then the avatar animations (Mixamo). The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
-- **Open jobs:** phrase cards: run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/phrase-cards` (uncommitted), builder `ctx_b423e1ef1b12` done, Gemini PASS, Claude's review good. After the developer's ok: commit, merge master in, full browser check, merge, push, remove the worktree. New default avatar is pushed (`40e021b`), but its browser check had 3 failures from outdated expectations: fix is uncommitted in the main folder's `experiments/browser_check.py`, rerun in progress.
+- **Now:** the cold-start bug (first item left under "Next" below); Claude does it itself. Done today: setup screen redesign (PR #63), new default avatar, phrase cards (first full Mistral and Gemini run, PASS in round 1).
+- **Waiting on you:** nothing.
+- **Next:** the avatar animations with Mixamo. The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
+- **Open jobs:** none
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
@@ -24,7 +24,7 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 - [ ] Task 2: the model names a gesture
 
 ## Next
-- [ ] Review view: phrase cards overlap (top furigana sticks into the card above), and ruby splits words (友 達) when the reading is wider than its kanji
+- [x] Review view: phrase cards overlap (top furigana sticks into the card above), and ruby splits words (友 達) when the reading is wider than its kanji
 - [x] Setup screen looks plain: visual upgrade (PR #63)
 - [x] Setup screen: preview of the selected avatar (live on the stage, PR #63)
 - [ ] Avatar animations still look bad (developer 2026-12-16): replace them with animations from **Mixamo** (developer's choice, 2026-12-23)
