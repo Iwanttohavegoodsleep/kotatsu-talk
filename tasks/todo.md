@@ -3,10 +3,10 @@
 ## Where we are
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** new workflow is in (AGENTS.md "Workflow", decision 0005). The Mistral and Gemini loop has not run in this repo yet; the first big task will be its first run.
+- **Now:** first run of the Mistral and Gemini loop: fixing the overlapping phrase cards and split furigana (first item under "Next" below).
 - **Waiting on you:**
   - PR #63 (setup screen redesign, option B): look at it, then say ok or what to change. Run `uv run japanese-tutor` in `~/orca/workspaces/japanese-tutor/setup-redesign` and open http://127.0.0.1:8000. Browser check passed 212/212. Known nit: at 390 px the title sits behind the avatar. After the ok: merge into `master`, close the PR, remove the worktree and branch.
-- **Next:** finish the first code review eval set (skill `eval-builder`, step 1 of 4), then the cold-start bug in the "Next" list below.
+- **Next:** the cold-start bug in the "Next" list below, then the avatar animations. The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
 - **Open jobs:** none
 
 ## Plan

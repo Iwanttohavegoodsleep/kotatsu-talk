@@ -33,6 +33,7 @@ uv run python experiments/browser_check.py http://127.0.0.1:8001/
 **Rules**
 - Builder: change only what the task covers. Never commit or push. Report real test output.
 - Evaluator: never edit project files. Say what you ran and what you saw.
+- Evaluator: don't only test the normal case. Also try odd input, something cut off halfway, a service that fails, and buttons pressed too early: our past bugs were all of this kind.
 - Builder and evaluator never work in a worktree at the same moment. Two jobs at once only if they touch different files, and only one browser or model check at a time (one GPU).
 - The same problem fails 3 times: Claude finds the cause and rewrites the task. If that fails too, ask the developer.
 - Changed how something looks or sounds: show the developer (screenshot or the running app) before pushing.
