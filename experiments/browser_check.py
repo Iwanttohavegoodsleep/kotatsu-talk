@@ -1366,6 +1366,8 @@ with sync_playwright() as p:
           and page.locator("#skip-review-btn").is_visible())
     page.click("#skip-review-btn")
     page.wait_for_timeout(4000)  # the late faked answer has arrived by now
+    check("Skip while waiting → a line says the review was skipped and what to do next",
+          "Review skipped." in page.locator("#review-status").inner_text())
     check("Skip while waiting → end buttons, late answer not shown",
           page.locator("#again-btn").is_visible() and page.locator("#new-btn").is_visible()
           and page.locator(".fix").count() == 0 and page.locator("#review-body").inner_text().strip() == "")

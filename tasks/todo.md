@@ -6,8 +6,7 @@ Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 - **Now:** new workflow is in (AGENTS.md "Workflow", decision 0005). The Mistral and Gemini loop has not run in this repo yet; the first big task will be its first run.
 - **Waiting on you:**
   - PR #63 (setup screen redesign, option B): look at it, then say ok or what to change. Run `uv run japanese-tutor` in `~/orca/workspaces/japanese-tutor/setup-redesign` and open http://127.0.0.1:8000. Browser check passed 212/212. Known nit: at 390 px the title sits behind the avatar. After the ok: merge into `master`, close the PR, remove the worktree and branch.
-  - Skip fix (`web/app.js`, `experiments/browser_check.py`, uncommitted in the main folder): say ok and it gets pushed.
-- **Next:** pick from the "Next" list below.
+- **Next:** finish the first code review eval set (skill `eval-builder`, step 1 of 4), then the cold-start bug in the "Next" list below.
 - **Open jobs:** none
 
 ## Plan
@@ -33,7 +32,7 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 - [x] VOICEVOX not running = no voice: Start voice button on the setup screen (PR #59)
 - [ ] Optional: let the tutor pick the place ("Surprise me")
 - [ ] Bug: a Japanese own-model file name shows garbled text (wrong decoding)
-- [ ] Bug: End → Skip before the review loads → empty Review page that feels frozen (fixed locally, waiting for the developer to see it)
+- [x] Bug: End → Skip before the review loads → empty Review page that feels frozen
 - [ ] Bug: the first reply after a cold start can fail with an error, because loading the model can take longer than the 60 s limit (seen 2026-12-23)
 
 ## Notes
