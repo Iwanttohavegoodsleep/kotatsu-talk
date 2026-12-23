@@ -3,9 +3,9 @@
 ## Where we are
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** nothing running. Done today: setup screen redesign (PR #63), new default avatar, phrase cards (first full Mistral and Gemini run), cold-start bug.
-- **Waiting on you:** Mixamo: Claude writes the shopping list first, then the developer downloads the files (free Adobe ID).
-- **Next:** the avatar animations with Mixamo. The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
+- **Now:** 26 Mixamo clips downloaded to `~/.local/share/japanese-tutor/mixamo/` (FBX, without skin, 30 fps; never commit them) and checked on the default avatar with a throwaway preview page. The app is unchanged.
+- **Waiting on you:** look at the clips in the preview (http://127.0.0.1:8010, `/tmp/jt-mix/site`) and say which to drop.
+- **Next:** build them into the app (Mistral, then Gemini): three-vrm's `loadMixamoAnimation` recipe works with our three r187; keep the CC0 clips as the fallback; new angry and sad reactions.
 - **Open jobs:** none
 
 ## Plan
