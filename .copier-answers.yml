@@ -1,7 +1,0 @@
-# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: d929bcd
-_src_path: https://github.com/Iwanttohavegoodsleep/dotfiles.git
-has_ci: true
-project_name: japanese-tutor
-verify_cmd: uv run pytest -v && node --test web/*.test.js
-work_type: web

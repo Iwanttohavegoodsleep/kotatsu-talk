@@ -1286,7 +1286,7 @@ function scrollDown() {
 
 skipReviewBtn.addEventListener("click", () => {
   leaveReview();
-  reviewStatus.textContent = "";
+  reviewStatus.textContent = "Review skipped. Try this scenario again or start a new conversation.";
   skipReviewBtn.hidden = true;
   reviewBody.replaceChildren(); // the end buttons stay visible
 });

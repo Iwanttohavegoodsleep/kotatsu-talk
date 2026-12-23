@@ -35,12 +35,14 @@ flowchart TB
     C --> W0["Dec 5–11 · Earlier agent process<br/>(0003)"]
     W0 -.- WX["Superpowers, watch_pr.sh, grok-review,<br/>Mistral Vibe as builder ✗"]
     W0 --> W1["Dec 16 · Planner–builder–evaluator workflow<br/>(0001)"]
+    W1 --> W2["Dec 23 · Workflow dropped: too heavy<br/>(0001)"]
+    W2 --> W3["Dec 23 · Claude does small jobs, Mistral + Gemini loop for big ones, no PRs<br/>(0005)"]
 
     classDef chosen fill:#d5e8d4,stroke:#82b366
     classDef dropped fill:#cccccc,stroke:#999999,color:#666666
     classDef fix fill:#fff2cc,stroke:#d6b656
-    class S,M2,V,A1,R,AV,SC,UI,C,W1 chosen
-    class M1,MX,VX,AX,UX,CX,WX,G,W0 dropped
+    class S,M2,V,A1,R,AV,SC,UI,C,W3 chosen
+    class M1,MX,VX,AX,UX,CX,WX,G,W0,W1,W2 dropped
     class F1,F2,F3,F4 fix
 ```
 
@@ -58,3 +60,4 @@ flowchart TB
 - 0002: [opt-in cloud LLM](decisions/0002-opt-in-cloud-llm.md)
 - 0003: [how agents worked before the workflow](decisions/0003-how-agents-worked-before-the-workflow.md)
 - 0004: [reply timing is a report, not pass/fail](decisions/0004-timing-report-only.md)
+- 0005: [Claude, Mistral, Gemini loop without PRs](decisions/0005-claude-mistral-gemini-loop.md)
