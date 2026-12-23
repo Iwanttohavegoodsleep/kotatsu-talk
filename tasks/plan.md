@@ -22,8 +22,8 @@ Tests first (node): a small pure module (e.g. `web/provider.js`) decides provide
 - Files: `web/provider.js` + test, `web/app.js`, `web/index.html`, `web/style.css`, `experiments/browser_check.py`. Scope: M. Depends on: Task 2.
 
 ## Task 4: Docs + real-key check
-- [ ] README: how to turn Cloud on (3 env vars, example for one provider), what is sent, that speed is best effort
-- [ ] Developer runs one real conversation with a real key (manual, never CI); note any provider quirks in Notes
+- [x] README: how to turn Cloud on (3 env vars, example for one provider), what is sent, that speed is best effort
+- [x] Developer runs one real conversation with a real key (manual, never CI); note any provider quirks in Notes
 - Files: `README.md`. Scope: XS. Depends on: Task 3.
 
 ## Checkpoint: after Task 2
