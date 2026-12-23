@@ -7,7 +7,7 @@ Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 - **Waiting on you:**
   - PR #63 (setup screen redesign, option B): look at it, then say ok or what to change. Run `uv run japanese-tutor` in `~/orca/workspaces/japanese-tutor/setup-redesign` and open http://127.0.0.1:8000. Browser check passed 212/212. Known nit: at 390 px the title sits behind the avatar. After the ok: merge into `master`, close the PR, remove the worktree and branch.
 - **Next:** the cold-start bug in the "Next" list below, then the avatar animations. The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
-- **Open jobs:** none
+- **Open jobs:** phrase cards: run `run_d3ed7115fd90`, builder `ctx_b423e1ef1b12` (Mistral, round 1), worktree `~/orca/workspaces/japanese-tutor/phrase-cards`. Next: Gemini evaluates there, then screenshots to the developer before pushing.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
