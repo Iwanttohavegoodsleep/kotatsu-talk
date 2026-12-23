@@ -6,7 +6,7 @@ Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 - **Now:** building the Mixamo clips and a living face (rest smile, real moods, blinks, eye movement; brief `tasks/briefs/mixamo.md`, prototype next to it). The clips are in `~/.local/share/japanese-tutor/mixamo/`: never commit them. The developer approved the clip list.
 - **Waiting on you:** nothing. The developer approved the face in the preview (2026-12-24): keep its values.
 - **Next:** Gemini evaluates, Claude checks, the developer looks at it in the app, then push.
-- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo`, with Mistral (dispatch `ctx_ba7fa6e10f13`), round 1.
+- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo`, with Mistral (dispatch `ctx_a03af3baa91b`), round 1.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
