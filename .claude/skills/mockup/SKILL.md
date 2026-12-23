@@ -20,4 +20,4 @@ description: Mockup first for any visual change to this app's pages (setup, chat
 - UI text is English, sentence case. No romaji anywhere. Japanese only in tutor replies, not in the UI.
 - Dark and light theme both have to work.
 - Errors and status lines say in plain English what to do.
-- Before the PR: review the changed `web/` files with `.claude/skills/web-design-guidelines` (skip its React/Next.js-only rules and its "Title Case" rule: this app uses sentence case).
+- Before committing: review the changed `web/` files with `.claude/skills/web-design-guidelines` (skip its React/Next.js-only rules and its "Title Case" rule: this app uses sentence case).

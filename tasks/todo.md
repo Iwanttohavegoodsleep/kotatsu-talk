@@ -1,8 +1,17 @@
 # To do
 
-**State 2026-12-23:** the old agent workflow is removed (decision 0001). PR #63 (setup redesign, option B) is open with the label `hold: user check`; its browser check passed 212/212. Waiting for the developer to look at http://127.0.0.1:8000 (run `uv run japanese-tutor` from worktree `~/orca/workspaces/japanese-tutor/setup-redesign`) and say ok; then remove the label and the "Do not merge" line, merge, and remove that worktree and branch. Known nit: at 390 px the title sits behind the avatar. The VOICEVOX credit stays (terms). Design canvas: "Japanese Tutor designs".
+## Where we are
+Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
+
+- **Now:** new workflow is in (AGENTS.md "Workflow", decision 0005). The Mistral and Gemini loop has not run in this repo yet; the first big task will be its first run.
+- **Waiting on you:**
+  - PR #63 (setup screen redesign, option B): look at it, then say ok or what to change. Run `uv run japanese-tutor` in `~/orca/workspaces/japanese-tutor/setup-redesign` and open http://127.0.0.1:8000. Browser check passed 212/212. Known nit: at 390 px the title sits behind the avatar. After the ok: merge into `master`, close the PR, remove the worktree and branch.
+- **Next:** pick from the "Next" list below.
+- **Open jobs:** none
+
+## Plan
 Active plan: Plan 7, cloud LLM option (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
-Tick a box when its PR is merged. Put rulings, deviations and nits under Notes (one line each, with PR or commit).
+Tick a box when it is pushed to `master`. Put rulings, deviations and nits under Notes (one line each, with the commit).
 
 ## Plan 7: cloud LLM (spec `docs/specs/2026-12-08-cloud-llm-design.md`)
 - [x] Task 1: settings + OpenAIClient (PR #49, follow-up #50)
