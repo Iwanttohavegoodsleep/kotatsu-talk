@@ -3,8 +3,8 @@
 ## Where we are
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** the cold-start bug (first item left under "Next" below); Claude does it itself. Done today: setup screen redesign (PR #63), new default avatar, phrase cards (first full Mistral and Gemini run, PASS in round 1).
-- **Waiting on you:** nothing.
+- **Now:** nothing running. Done today: setup screen redesign (PR #63), new default avatar, phrase cards (first full Mistral and Gemini run), cold-start bug.
+- **Waiting on you:** Mixamo: Claude writes the shopping list first, then the developer downloads the files (free Adobe ID).
 - **Next:** the avatar animations with Mixamo. The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
 - **Open jobs:** none
 
@@ -36,7 +36,8 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 - [ ] Optional: let the tutor pick the place ("Surprise me")
 - [ ] Bug: a Japanese own-model file name shows garbled text (wrong decoding)
 - [x] Bug: End → Skip before the review loads → empty Review page that feels frozen
-- [ ] Bug: the first reply after a cold start can fail with an error, because loading the model can take longer than the 60 s limit (seen 2026-12-23)
+- [x] Bug: the first reply after a cold start can fail with an error, because loading the model can take longer than the 60 s limit (seen 2026-12-23): the limit is now 180 s
+- [ ] Optional: load the local model when the page opens, so the first reply doesn't have to wait for it (usually ~20 s)
 
 ## Notes
 - Old plans and ledgers: `docs/plans/`, `.superpowers/sdd/` (local only, not committed).

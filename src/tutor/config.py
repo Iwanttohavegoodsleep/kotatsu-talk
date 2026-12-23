@@ -37,7 +37,9 @@ def load_settings() -> Settings:
     return Settings(
         ollama_url=os.environ.get("TUTOR_OLLAMA_URL", "http://127.0.0.1:11434"),
         model=os.environ.get("TUTOR_MODEL", DEFAULT_MODEL),
-        timeout_s=float(os.environ.get("TUTOR_LLM_TIMEOUT", "60")),
+        # The first reply also waits for Ollama to load the model: usually ~20 s, but over 60 s seen.
+        # Giving up early makes Ollama drop the half-loaded model, so a retry starts from zero.
+        timeout_s=float(os.environ.get("TUTOR_LLM_TIMEOUT", "180")),
         review_timeout_s=float(os.environ.get("TUTOR_REVIEW_TIMEOUT", "120")),
         mood_timeout_s=float(os.environ.get("TUTOR_MOOD_TIMEOUT", "5")),
         role_timeout_s=float(os.environ.get("TUTOR_ROLE_TIMEOUT", "5")),
