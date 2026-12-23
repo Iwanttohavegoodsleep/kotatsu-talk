@@ -1,12 +1,21 @@
 [
   {
-    "name": "default: pixiv VRM1_Constraint_Twist_Sample",
-    "url": "https://github.com/pixiv/three-vrm/raw/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm",
+    "name": "default: VRoid Studio girl",
+    "url": "",
     "file": "web/avatars/default.vrm",
+    "vrm_version": "0.x",
+    "license": "embedded meta: allowedUserName Everyone, redistribution=allow, credit=unnecessary, modification=allow, commercial allow, sexual expression disallow (VRoid Hub license URL in otherLicenseUrl); author and title empty",
+    "size_mb": 19.8,
+    "notes": "(d) the developer's pick (2026-12-23), VRoid Studio 1.2.0, all expressions including Surprised. The heaviest of the set. Committed: the app's default avatar."
+  },
+  {
+    "name": "pixiv VRM1_Constraint_Twist_Sample",
+    "url": "https://github.com/pixiv/three-vrm/raw/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm",
+    "file": "~/.cache/japanese-tutor/test-avatars/pixiv-constraint-twist.vrm",
     "vrm_version": "1.0",
     "license": "embedded meta: allowRedistribution true, creditNotation unnecessary, modification allowModificationRedistribution, commercialUsage corporation, licenseUrl https://vrm.dev/licenses/1.0/ ((c) 2022 pixiv Inc.)",
     "size_mb": 10.8,
-    "notes": "(b) anime girl, VRM 1.0, every standard expression preset (aa ih ou ee oh, blink, happy angry sad relaxed surprised neutral, look*). Committed: the app's default avatar."
+    "notes": "(b) anime girl, VRM 1.0, every standard expression preset (aa ih ou ee oh, blink, happy angry sad relaxed surprised neutral, look*). The default avatar until 2026-12-23; the only VRM 1.0 model in the set."
   },
   {
     "name": "VRoid AvatarSample_D (千駄ヶ谷渋)",

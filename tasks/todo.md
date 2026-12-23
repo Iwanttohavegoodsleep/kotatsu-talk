@@ -4,9 +4,9 @@
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
 - **Now:** first run of the Mistral and Gemini loop: fixing the overlapping phrase cards and split furigana (first item under "Next" below).
-- **Waiting on you:** nothing. The new default avatar (developer's VRoid model) is approved; it sits uncommitted in the main folder until the full browser check passes, then push.
+- **Waiting on you:** nothing right now; the phrase cards' before/after pictures come after Gemini's PASS.
 - **Next:** the cold-start bug in the "Next" list below, then the avatar animations (Mixamo). The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
-- **Open jobs:** phrase cards: run `run_d3ed7115fd90`, builder `ctx_b423e1ef1b12` (Mistral, round 1), worktree `~/orca/workspaces/japanese-tutor/phrase-cards`. Next: Gemini evaluates there, then screenshots to the developer before pushing.
+- **Open jobs:** phrase cards: run `run_d3ed7115fd90`, builder `ctx_b423e1ef1b12` (Mistral, round 1 done), evaluator `ctx_527379be2fda` (Gemini, round 1 running), worktree `~/orca/workspaces/japanese-tutor/phrase-cards`. Next: on PASS, Claude's final check, then screenshots to the developer before pushing.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.

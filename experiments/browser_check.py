@@ -6,7 +6,7 @@ the tutor's voice, End/Start, speed, the mic-blocked and silence messages, and t
 mic is always turned off; it also times 10 spoken turns (letting go -> reply audio).
 The avatar (Plan 4 Task 4) is drawn on the real GPU during the timed turns, with the
 heaviest test avatar loaded, and its mouth, moods, framing and failure cases are
-checked on all 3 test avatars.
+checked on all test avatars.
 
 Needs the app (uv run japanese-tutor), Ollama and VOICEVOX running, and once:
   uv run playwright install chromium chromium-headless-shell
@@ -67,7 +67,7 @@ def secs(data: bytes) -> float:
         return w.getnframes() / w.getframerate()
 
 
-# The 3 test avatars (experiments/avatars.json), served to the page at /test-avatars/<n>.vrm.
+# The test avatars (experiments/avatars.json), served to the page at /test-avatars/<n>.vrm.
 # The heaviest is loaded for the timed turns (Step 6 gate).
 ROOT = Path(__file__).resolve().parent.parent
 GPU_ARGS = ["--ignore-gpu-blocklist", "--enable-gpu", "--use-angle=gl-egl"]  # draws on the real GPU (Task 1)
@@ -593,7 +593,7 @@ with sync_playwright() as p:
           and abs(hips_after["x"] - hips_before["x"]) <= 0.02 and abs(hips_after["z"] - hips_before["z"]) <= 0.02,
           f"{hips_before} -> {hips_after}")
 
-    # ---------- Avatar checks (plan 4 task 4), on each of the 3 test avatars ----------
+    # ---------- Avatar checks (plan 4 task 4), on each of the test avatars ----------
     def audio_idle():
         page.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
 
@@ -817,13 +817,13 @@ with sync_playwright() as p:
     page.unroute("**/api/chat"); page.unroute("**/api/speak")
     page.evaluate("u => window.__avatar.load(u)", "/avatars/default.vrm")
     shots = sorted(results_dir.glob("gestures-*.png"))
-    check("gesture screenshots saved (3 avatars x 5 clips) to experiments/results/",
-          len(shots) == 15 and all(p.stat().st_size > 20000 for p in shots),
+    check(f"gesture screenshots saved ({len(AVATARS)} avatars x 5 clips) to experiments/results/",
+          len(shots) == 5 * len(AVATARS) and all(p.stat().st_size > 20000 for p in shots),
           ", ".join(p.name for p in shots))
 
     # Every /motions/* route 404s: clips stay off and the code-made motion runs unchanged.
     # The two code-made motion checks (idle moves, head moves more while speaking) run
-    # here on the same 3 avatars, with their original thresholds (Plan 6 Task 1, per review).
+    # here on the same avatars, with their original thresholds (Plan 6 Task 1, per review).
     mc = browser.new_context(); mp = mc.new_page(); merrs = []
     mp.on("pageerror", lambda e: merrs.append(str(e)))
     mp.add_init_script(INIT)
@@ -1632,12 +1632,12 @@ with sync_playwright() as p:
     # goto), so wait for its text first; the assertion itself is unchanged.
     try:
         pick.wait_for_function(
-            "() => document.getElementById('avatar-credit').textContent.includes('VRM1_Constraint_Twist_Sample by pixiv Inc.')",
+            "() => document.getElementById('avatar-credit').textContent.includes('made with VRoid Studio')",
             timeout=10000)
     except PlaywrightTimeout:
         pass
     check("default avatar credit shown next to the voice credit",
-          "VRM1_Constraint_Twist_Sample by pixiv Inc." in pick.inner_text("footer"))
+          "made with VRoid Studio" in pick.inner_text("footer"))
 
     def pick_file(files):
         pick.set_input_files("#avatar-file", files)

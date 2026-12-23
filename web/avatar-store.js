@@ -3,7 +3,7 @@
 // Nothing leaves the computer.
 
 export const DEFAULT_AVATAR_CREDIT =
-  "Avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed)";
+  "Avatar: made with VRoid Studio (redistribution allowed)";
 
 const MAX_BYTES = 100 * 1024 * 1024;
 const DB_NAME = "japanese-tutor";
