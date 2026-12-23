@@ -4,8 +4,7 @@
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
 - **Now:** first run of the Mistral and Gemini loop: fixing the overlapping phrase cards and split furigana (first item under "Next" below).
-- **Waiting on you:**
-  - PR #63 (setup screen redesign, option B): look at it, then say ok or what to change. Run `uv run japanese-tutor` in `~/orca/workspaces/japanese-tutor/setup-redesign` and open http://127.0.0.1:8000. Browser check passed 212/212. Known nit: at 390 px the title sits behind the avatar. After the ok: merge into `master`, close the PR, remove the worktree and branch.
+- **Waiting on you:** a look at the new default avatar (your VRoid model) and the phrase cards, when their pictures are ready.
 - **Next:** the cold-start bug in the "Next" list below, then the avatar animations. The code review eval was dropped (2026-12-23): this workflow doesn't use `/code-review`.
 - **Open jobs:** phrase cards: run `run_d3ed7115fd90`, builder `ctx_b423e1ef1b12` (Mistral, round 1), worktree `~/orca/workspaces/japanese-tutor/phrase-cards`. Next: Gemini evaluates there, then screenshots to the developer before pushing.
 
@@ -26,8 +25,8 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 
 ## Next
 - [ ] Review view: phrase cards overlap (top furigana sticks into the card above), and ruby splits words (友 達) when the reading is wider than its kanji
-- [ ] Setup screen looks plain: visual upgrade (built in PR #63, waiting for the developer)
-- [ ] Setup screen: preview of the selected avatar
+- [x] Setup screen looks plain: visual upgrade (PR #63)
+- [x] Setup screen: preview of the selected avatar (live on the stage, PR #63)
 - [ ] Avatar animations still look bad (developer 2026-12-16): find out which motions/poses, then fix
 - [x] VOICEVOX not running = no voice: Start voice button on the setup screen (PR #59)
 - [ ] Optional: let the tutor pick the place ("Surprise me")
