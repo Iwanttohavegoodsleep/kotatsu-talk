@@ -3,10 +3,10 @@
 ## Where we are
 Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** 26 Mixamo clips downloaded to `~/.local/share/japanese-tutor/mixamo/` (FBX, without skin, 30 fps; never commit them) and checked on the default avatar with a throwaway preview page. The app is unchanged.
-- **Waiting on you:** look at the clips in the preview (http://127.0.0.1:8010, `/tmp/jt-mix/site`) and say which to drop.
-- **Next:** build them into the app (Mistral, then Gemini): three-vrm's `loadMixamoAnimation` recipe works with our three r187; keep the CC0 clips as the fallback; new angry and sad reactions.
-- **Open jobs:** none
+- **Now:** building the Mixamo clips and a living face (rest smile, real moods, blinks, eye movement; brief `tasks/briefs/mixamo.md`, prototype next to it). The clips are in `~/.local/share/japanese-tutor/mixamo/`: never commit them. The developer approved the clip list.
+- **Waiting on you:** look at the faces in the preview (http://127.0.0.1:8010, served from `/tmp/jt-mix/site`).
+- **Next:** Gemini evaluates, Claude checks, the developer looks at it in the app, then push.
+- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo`, with Mistral (dispatch `ctx_ba7fa6e10f13`), round 1.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
