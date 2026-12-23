@@ -77,6 +77,8 @@ _missing = [str(f) for _, f in AVATARS if not f.is_file()]
 if _missing:
     sys.exit("Test avatar missing: " + ", ".join(_missing) + "\nFetch them with: uv run python experiments/fetch_test_avatars.py")
 HEAVIEST = max(range(len(AVATARS)), key=lambda i: AVATARS[i][1].stat().st_size)
+# The heaviest one that is not the default (entry 0): "the picked model shows, not the default" needs two different models.
+HEAVIEST_PICK = max(range(1, len(AVATARS)), key=lambda i: AVATARS[i][1].stat().st_size)
 
 
 def without_expressions(vrm_bytes: bytes) -> bytes:
@@ -816,7 +818,8 @@ with sync_playwright() as p:
         wait_ready(); audio_idle()
     page.unroute("**/api/chat"); page.unroute("**/api/speak")
     page.evaluate("u => window.__avatar.load(u)", "/avatars/default.vrm")
-    shots = sorted(results_dir.glob("gestures-*.png"))
+    # Only this run's avatars: pictures of earlier avatar sets may still be in the folder.
+    shots = [p for name, _ in AVATARS for p in sorted(results_dir.glob(f"gestures-{slug(name)}-*.png"))]
     check(f"gesture screenshots saved ({len(AVATARS)} avatars x 5 clips) to experiments/results/",
           len(shots) == 5 * len(AVATARS) and all(p.stat().st_size > 20000 for p in shots),
           ", ".join(p.name for p in shots))
@@ -1707,7 +1710,7 @@ with sync_playwright() as p:
     pick.reload(); pick.wait_for_timeout(800)
     check("a broken .vrm → fallback message, and the default is back (also after a reload)",
           shown and pick.input_value("#avatar-select") == "default" and pick.inner_text("#avatar-name") == ""
-          and "pixiv" in pick.inner_text("#avatar-credit"))
+          and "VRoid Studio" in pick.inner_text("#avatar-credit"))
 
     # A VRM with no expressions at all (Review Focus 3): shows, nothing throws, the chat works
     bare = without_expressions(AVATARS[0][1].read_bytes())
@@ -1736,7 +1739,7 @@ with sync_playwright() as p:
 
     # PR #31 review: pick a file, then Default before it has finished loading → the default shows
     default_exprs = set(page.evaluate("window.__avatar.expressions()"))  # the main page draws the default now
-    pick_file(str(AVATARS[HEAVIEST][1])); pick.select_option("#avatar-select", "default")
+    pick_file(str(AVATARS[HEAVIEST_PICK][1])); pick.select_option("#avatar-select", "default")
     pick.wait_for_timeout(300); start_chat()
     check("pick a .vrm, then Default before it loaded → the default shows and stays chosen",
           shows_within(default_exprs) and pick.input_value("#avatar-select") == "default", pick.inner_text("#avatar-name"))
@@ -1747,17 +1750,17 @@ with sync_playwright() as p:
     off_credit = pick.inner_text("#avatar-credit")
     pick.select_option("#avatar-toggle", "on")
     check("default avatar credit hidden with Avatar off, back with it on",
-          off_credit == "" and "pixiv" in pick.inner_text("#avatar-credit"), repr(off_credit))
+          off_credit == "" and "VRoid Studio" in pick.inner_text("#avatar-credit"), repr(off_credit))
     pc.close()
 
     # PR #31 review: Start pressed while a picked .vrm is still loading (first conversation of a
     # visit, no avatar yet) → the picked model is drawn, not the default
     pc = browser.new_context(); pick = pc.new_page(); pick.add_init_script(INIT); pick.goto(URL)
-    pick.set_input_files("#avatar-file", str(AVATARS[HEAVIEST][1]))
+    pick.set_input_files("#avatar-file", str(AVATARS[HEAVIEST_PICK][1]))
     pick.click("#start-btn")
     pick.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
     check("Start while a picked .vrm is still loading → the picked model is drawn",
-          shows_within(picked_exprs[HEAVIEST]), str(pick.evaluate("window.__avatar.expressions()"))[:80])
+          picked_exprs[HEAVIEST_PICK] != default_exprs and shows_within(picked_exprs[HEAVIEST_PICK]), str(pick.evaluate("window.__avatar.expressions()"))[:80])
     pc.close()
 
     # ---------- Local/Cloud choice (Plan 7 Task 3) ----------
