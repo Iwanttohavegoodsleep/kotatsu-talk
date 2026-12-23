@@ -6,7 +6,7 @@ The developer is learning to code with AI: keep explanations plain and short.
 
 ## Workflow
 
-No PRs: finished work is committed and pushed straight to `master`. Claude is the orchestrator and the only one who commits.
+No PRs: finished work is committed and pushed straight to `master`. Claude is the orchestrator and the only one who commits. This is the developer's standing OK to commit and push here, so it overrides "ask before committing" in their global CLAUDE.md. Deleting still needs asking, except a finished job's own worktree and branch.
 
 **Claude picks the route** and says which in one line:
 - **Does it itself** when that is cheap: the cause or the edit is clear, in a few files, and one or two test runs settle it. If it grows, stop and hand it to the loop with what was learned.
@@ -41,7 +41,7 @@ uv run python experiments/browser_check.py http://127.0.0.1:8001/
 
 ## Verify
 
-Run this before committing; it must pass:
+Run this before reporting a job done and before committing; it must pass:
 
 ```bash
 uv run pytest -v && node --test web/*.test.js
@@ -52,9 +52,9 @@ uv run pytest -v && node --test web/*.test.js
 
 ## Where things are
 - Spec (the authority): `docs/specs/2026-12-05-japanese-tutor-design.md`. New specs and spec deltas: `docs/specs/<date>-<name>-design.md` (template: `docs/specs/_template.md`).
-- Current plan: `tasks/plan.md` (Plan 7, cloud LLM option: finished; Plan 6 is parked in `docs/plans/`), checklist and notes in `tasks/todo.md`. Finished plans: `docs/plans/<date>-plan-<N>-<name>.md`.
-- Decisions: `docs/decisions/` (older records are named `2026-12-<topic>.md`, new ones `NNNN-<topic>.md`). `docs/blueprint.md`: parts and data flow. `docs/logbook.md`: decisions over time. `docs/mistakes.md`: lessons.
-- Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` LLM client (Ollama or cloud), `config.py` settings, `furigana.py`). Tests: `tests/`. Page: `web/`. Throwaway experiments: `experiments/`.
+- Status, to-do list and notes: `tasks/todo.md`. Plan: `tasks/plan.md` (Plan 7, finished; no active plan). Plan 6 is parked in `docs/plans/`. Finished plans: `docs/plans/<date>-plan-<N>-<name>.md`.
+- Decisions: `docs/decisions/` (older records are named `2026-12-<topic>.md`, new ones `NNNN-<topic>.md`). `docs/blueprint.md`: parts and data flow. `docs/logbook.md`: decisions over time. `docs/mistakes.md`: old mistakes, history only (new lessons go under "Lessons" below).
+- Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` LLM client (Ollama or cloud), `config.py` settings, `furigana.py`). Tests: `tests/`. Page: `web/`. `experiments/`: the browser and model checks from Verify, plus throwaway experiments.
 - Project skills: `.claude/skills/` (`catchup` after a `/clear`, `mockup` before any visual change, `frontend-design` for the look, `web-design-guidelines` to review `web/` before committing; sources in `SOURCES.md`). Workers without skill support read the `SKILL.md` files directly. This file wins over any skill.
 
 ## Commands

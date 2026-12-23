@@ -21,9 +21,9 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 - [x] Task 4: README (PR #55), provider fixes (PR #56), real-key check passed 2026-12-16 (Gemini gemini-3.6-flash, first reply 5.1 s, notice shown)
 - [x] Cloud setup help on the setup screen (PR #58, spec `docs/specs/2026-12-16-cloud-setup-help-design.md`)
 
-## Plan 6 (parked: Task 2 needs Ollama on a GPU to test; the VPS has none)
+## Plan 6 (parked; Task 2 needs Ollama on a GPU, which the PC has)
 - [x] Task 1: clips, base layer and mood reactions (PR #44)
-- [ ] Task 2: the model names a gesture (later, on a GPU machine)
+- [ ] Task 2: the model names a gesture
 
 ## Next
 - [ ] Review view: phrase cards overlap (top furigana sticks into the card above), and ruby splits words (友 達) when the reading is wider than its kanji
@@ -37,7 +37,7 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 - [ ] Bug: the first reply after a cold start can fail with an error, because loading the model can take longer than the 60 s limit (seen 2026-12-23)
 
 ## Notes
-- Workflow moved off Superpowers (2026-12-08): plans are written with the `planning-and-task-breakdown` skill. Old plans and ledgers: `docs/plans/`, `.superpowers/sdd/` (local only, not committed).
+- Old plans and ledgers: `docs/plans/`, `.superpowers/sdd/` (local only, not committed).
 - PR #45 (keep the model loaded): merged.
 - Nits logged, not chased: PR #41 playEntry catch drops the glow on AbortError; `web/icons.js:2` comment mentions the removed renderRevealRuby. PR #42: fade 40px and padding 48px are separate literals.
 - PR #49 was merged before its last fix (temperature 0.2, fence stripping) was pushed; carried over in PR #50.

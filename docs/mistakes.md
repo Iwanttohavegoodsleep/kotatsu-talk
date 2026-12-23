@@ -1,8 +1,7 @@
 # Mistakes
 
-Wrong turns and what they taught us. Add an entry when something fails in a
-way the next person (or agent) could repeat. Keep each entry short:
-what happened, why, and the rule it leaves behind.
+History only. New lessons go under "Lessons" in `AGENTS.md`. The rules below are about
+the PR Bot and PRs, which are gone (decision 0005), so don't follow them.
 
 ## Entries
 
