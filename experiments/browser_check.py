@@ -102,6 +102,26 @@ def fulfil_with(kwargs):
     return lambda route: route.fulfill(**kwargs)
 
 
+# Whether the server has the developer's Mixamo folder (TUTOR_MIXAMO_DIR). Checks
+# that need the real FBX files report SKIP, not fail, when it is missing (another
+# computer, GitHub CI). Detected through the clip index with a plain HTTP GET
+# before the browser starts.
+def detect_mixamo():
+    try:
+        r = httpx.get(URL.rstrip("/") + "/mixamo/", timeout=5)
+        return r.status_code == 200 and "idle-weight" in r.json().get("clips", [])
+    except Exception:
+        return False
+
+
+MIXAMO_AVAILABLE = detect_mixamo()
+
+
+def skip(name, reason):
+    """Report a SKIP (not a failure) for a check that needs unavailable resources."""
+    print(f"SKIP {name} — {reason}", flush=True)
+
+
 def serve_avatars(page_or_ctx):
     def handler(route):
         n = int(route.request.url.rsplit("/", 1)[1].split(".")[0])
@@ -620,7 +640,7 @@ with sync_playwright() as p:
         page.evaluate("window.__maxTexture = 0")
         exprs = set(page.evaluate("u => window.__avatar.load(u)", f"/test-avatars/{n}.vrm"))
         try:
-            page.wait_for_function("window.__avatar.motionState().clips === true", timeout=30000)
+            page.wait_for_function("window.__avatar.motionState().clips === true && window.__avatar.motionState().loaded", timeout=30000)
             clips_on = True
         except PlaywrightTimeout:
             clips_on = False
@@ -653,7 +673,7 @@ with sync_playwright() as p:
         st_talk = page.evaluate("window.__avatar.motionState()")
         check(f"[{name}] base is 'explain' while the voice plays", st_talk["base"] == "explain", str(st_talk))
         try:
-            page.wait_for_function("['clap','fist-pump','cheeks'].includes(window.__avatar.motionState().reaction)", timeout=5000)
+            page.wait_for_function("['clap','fist-pump','cheeks','happy','excited'].includes(window.__avatar.motionState().reaction)", timeout=5000)
             react_ok = True
         except PlaywrightTimeout:
             react_ok = False
@@ -684,7 +704,7 @@ with sync_playwright() as p:
 
     # ---------- Recorded clips: reactions, opening wave, fallback (Plan 6 Task 1) ----------
     try:
-        page.wait_for_function("window.__avatar.motionState().clips === true", timeout=30000)
+        page.wait_for_function("window.__avatar.motionState().clips === true && window.__avatar.motionState().loaded", timeout=30000)
         clips_default = True
     except PlaywrightTimeout:
         clips_default = False
@@ -711,10 +731,21 @@ with sync_playwright() as p:
         mood_arrived = True
     except PlaywrightTimeout:
         mood_arrived = False
-    page.wait_for_timeout(1500)  # 1.5 s after the mood answer
-    st_wave = page.evaluate("window.__avatar.motionState()")
-    check("opening line: a faked mood 'happy' does not replace the wave (same wave clip still playing 1.5 s after the mood answer)",
-          mood_arrived and st_wave["reaction"] in ("wave", "wave-small"), str(st_wave))
+    # The wave wins over the mood reaction: sample the reaction for 2 s after the
+    # mood answer; it must never become a happy clip (the wave either still plays
+    # or already finished on its own — the Mixamo wave is shorter than the CC0 one).
+    happy_replaced = page.evaluate("""async () => {
+      const happy = ['clap','fist-pump','cheeks','happy','excited'];
+      const t0 = performance.now();
+      while (performance.now() - t0 < 2000) {
+        const r = window.__avatar.motionState().reaction;
+        if (r && happy.includes(r)) return r;
+        await new Promise(r2 => setTimeout(r2, 100));
+      }
+      return null;
+    }""")
+    check("opening line: a faked mood 'happy' does not replace the wave (no happy clip in the 2 s after the mood answer)",
+          mood_arrived and happy_replaced is None, f"mood arrived {mood_arrived}, happy clip seen: {happy_replaced}")
     wait_ready(); audio_idle(); page.wait_for_timeout(1500)
 
     # A faked mood 'surprised' plays the surprise clip within 2 s of the reply showing.
@@ -740,6 +771,15 @@ with sync_playwright() as p:
           bw is not None and bw < 0.1, f"baseWeight {bw}")
 
     # Holding Talk during a reaction ends it within 1 s (Review Focus 1), and the base returns.
+    # The base weight also dips for 0.5 s whenever one idle clip blends into the next,
+    # so one sample at exactly 1 s can hit that: wait for it to be back within the 1 s.
+    def base_back_within_1s():
+        try:
+            page.wait_for_function("window.__avatar.motionState().baseWeight > 0.9", timeout=1000)
+            return 1.0
+        except PlaywrightTimeout:
+            return page.evaluate("window.__avatar.motionState().baseWeight")
+
     page.evaluate("window.__clip = null")
     page.hover("#talk-btn"); page.mouse.down()
     try:
@@ -750,9 +790,8 @@ with sync_playwright() as p:
     page.mouse.up()
     check("Hold to talk during a reaction → the reaction ends within 1 s", end_react_ok,
           str(page.evaluate("window.__avatar.motionState()")))
-    page.wait_for_timeout(1000)  # 1 s after the reaction was cut
-    bw3 = page.evaluate("window.__avatar.motionState().baseWeight")
-    check("1 s after Hold to talk cut the reaction the base is back (baseWeight > 0.9)",
+    bw3 = base_back_within_1s()  # 1 s after the reaction was cut
+    check("within 1 s after Hold to talk cut the reaction the base is back (baseWeight > 0.9)",
           end_react_ok and bw3 is not None and bw3 > 0.9, f"baseWeight {bw3}")
     page.wait_for_timeout(2500); wait_ready(); audio_idle()
 
@@ -770,14 +809,14 @@ with sync_playwright() as p:
         react_ended = True
     except PlaywrightTimeout:
         react_ended = False
-    page.wait_for_timeout(1000)  # 1 s after the reaction ended by itself
-    bw2 = page.evaluate("window.__avatar.motionState().baseWeight")
-    check("1 s after the reaction played to its end the base is back (baseWeight > 0.9)",
+    bw2 = base_back_within_1s()  # 1 s after the reaction ended by itself
+    check("within 1 s after the reaction played to its end the base is back (baseWeight > 0.9)",
           sur2 and react_ended and bw2 is not None and bw2 > 0.9,
           f"reaction started {sur2}, ended {react_ended}, baseWeight {bw2}")
     wait_ready(); audio_idle()
 
-    # A faked mood 'angry' plays no reaction clip (the pack has none; the pose stays code-made).
+    # A faked mood 'angry': with the Mixamo folder it plays an angry clip (new);
+    # without it, no reaction clip (the CC0 pack has none; the pose stays code-made).
     page.unroute("**/api/mood")
     page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "angry"}))
     wait_ready(); audio_idle()
@@ -786,29 +825,49 @@ with sync_playwright() as p:
     page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {n}", timeout=90000)
     page.wait_for_timeout(2500)
     st_angry = page.evaluate("window.__avatar.motionState()")
-    check("mood 'angry' → no reaction clip", st_angry["reaction"] is None, str(st_angry))
+    if MIXAMO_AVAILABLE:
+        check("mood 'angry' → plays an angry Mixamo clip (new)",
+              st_angry["reaction"] in ("angry", "pout"), str(st_angry))
+    else:
+        check("mood 'angry' → no reaction clip (no Mixamo folder; code-made pose)",
+              st_angry["reaction"] is None, str(st_angry))
     page.unroute("**/api/mood")
     wait_ready(); audio_idle(); page.wait_for_timeout(1000)
 
-    # Screenshots mid-clip, per test avatar (numbers can't judge hands through a face):
-    # surprise, cheeks, heart, bow and one explain, to experiments/results/gestures-<avatar>-<clip>.png.
+    # Screenshots mid-clip, per test avatar (numbers can't judge hands through a face).
+    # Clip names differ between the Mixamo set and the CC0 fallback, so pick from
+    # what actually loaded (motionState().mixamo / .cc0) rather than hardcoding.
+    # Targets: a surprised clip, a happy clip, heart, a bow clip, and one explain —
+    # 5 shots per avatar, every role screenshotted even when its clip did not load.
     results_dir = ROOT / "experiments" / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
     slug = lambda name: re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:24]
-    SHOT_CLIPS = ["surprise", "cheeks", "heart", "bow"]
+    # Drop this run's avatars' older shots first, so the count below is exact.
+    for name, _ in AVATARS:
+        for old in results_dir.glob(f"gestures-{slug(name)}-*.png"):
+            old.unlink()
     # /api/chat is faked (quick replies); /api/speak stays real so the X-Mouth header
     # makes the avatar speak (base 'explain') for the explain screenshot.
     page.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "そうですね。", "segments": [{"text": "そうですね。", "reading": None}]}}))
     for n, (name, path) in enumerate(AVATARS):
         page.evaluate("u => window.__avatar.load(u)", f"/test-avatars/{n}.vrm")
         try:
-            page.wait_for_function("window.__avatar.motionState().clips === true", timeout=30000)
+            page.wait_for_function("window.__avatar.motionState().clips === true && window.__avatar.motionState().loaded", timeout=30000)
         except PlaywrightTimeout:
             pass  # the screenshots check below reports the missing files
-        for clip in SHOT_CLIPS:
+        st = page.evaluate("window.__avatar.motionState()")
+        loaded = set(st.get("mixamo", [])) | set(st.get("cc0", []))
+        for role, candidates in (
+            ("surprise", ["surprise"]),
+            ("happy", ["happy", "cheeks", "clap", "fist-pump", "excited"]),
+            ("heart", ["heart"]),
+            ("bow", ["bow-formal", "bow-informal", "thankful", "bow"]),
+        ):
+            # The loaded clip of this role, else the first candidate (a no-op react).
+            clip = next((c for c in candidates if c in loaded), candidates[0])
             page.evaluate("c => window.__avatar.react(c)", clip)
             page.wait_for_timeout(800)  # mid-clip, after the 0.4 s fade-in
-            page.locator("#avatar-canvas").screenshot(path=str(results_dir / f"gestures-{slug(name)}-{clip}.png"))
+            page.locator("#avatar-canvas").screenshot(path=str(results_dir / f"gestures-{slug(name)}-{role}.png"))
         wait_ready(); audio_idle()
         page.fill("#message-input", "せつめいします。"); page.keyboard.press("Enter")
         try:
@@ -820,20 +879,23 @@ with sync_playwright() as p:
         wait_ready(); audio_idle()
     page.unroute("**/api/chat"); page.unroute("**/api/speak")
     page.evaluate("u => window.__avatar.load(u)", "/avatars/default.vrm")
-    # Only this run's avatars: pictures of earlier avatar sets may still be in the folder.
+    # Only this run's avatars, and only this run's shots (cleared above).
     shots = [p for name, _ in AVATARS for p in sorted(results_dir.glob(f"gestures-{slug(name)}-*.png"))]
     check(f"gesture screenshots saved ({len(AVATARS)} avatars x 5 clips) to experiments/results/",
           len(shots) == 5 * len(AVATARS) and all(p.stat().st_size > 20000 for p in shots),
           ", ".join(p.name for p in shots))
 
-    # Every /motions/* route 404s: clips stay off and the code-made motion runs unchanged.
-    # The two code-made motion checks (idle moves, head moves more while speaking) run
-    # here on the same avatars, with their original thresholds (Plan 6 Task 1, per review).
+    # Every /motions/* and /mixamo/* route 404s: clips stay off and the code-made
+    # motion runs unchanged. The two code-made motion checks (idle moves, head moves
+    # more while speaking) run here on the same avatars, with their original
+    # thresholds (Plan 6 Task 1, per review).
     mc = browser.new_context(); mp = mc.new_page(); merrs = []
     mp.on("pageerror", lambda e: merrs.append(str(e)))
     mp.add_init_script(INIT)
     serve_avatars(mp)
     mp.route("**/motions/*", lambda r: r.fulfill(status=404, body="not found"))
+    mp.route("**/mixamo/", lambda r: r.fulfill(status=404, body="not found"))  # the clip index
+    mp.route("**/mixamo/*", lambda r: r.fulfill(status=404, body="not found"))
     # /api/chat is faked (quick replies); /api/speak stays real, so the X-Mouth header
     # drives the mouth and the code-made speaking pose works as in normal use.
     mp.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "そうですね。", "segments": [{"text": "そうですね。", "reading": None}]}}))
@@ -842,7 +904,7 @@ with sync_playwright() as p:
     mp.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
     mp.wait_for_timeout(4000)  # the clip load attempts have failed by now
     st404 = mp.evaluate("window.__avatar.motionState()")
-    check("all /motions/* 404 → clips off, no page errors", st404["clips"] is False and st404["base"] is None and not merrs,
+    check("all /motions/* and /mixamo/* 404 → clips off, no page errors", st404["clips"] is False and st404["base"] is None and not merrs,
           f"state {st404}, errors {merrs[:2]}")
     for n, (name, path) in enumerate(AVATARS):
         mp.evaluate("u => window.__avatar.load(u)", f"/test-avatars/{n}.vrm")
@@ -864,16 +926,24 @@ with sync_playwright() as p:
               talk404["headx"]["moves"] > 1.5 * idle404["headx"]["moves"],
               f"speaking {talk404['headx']['moves']:.4f} vs idle {idle404['headx']['moves']:.4f} rad/frame")
         mp.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
-    check("all /motions/* 404 → no page errors on any avatar", not merrs, "; ".join(merrs[:2]))
+    check("all /motions/* and /mixamo/* 404 → no page errors on any avatar", not merrs, "; ".join(merrs[:2]))
     mc.close()
 
-    # Holding Talk: the avatar leans in and tilts their head (listening)
+    # Holding Talk: the avatar leans in and tilts their head (listening).
+    # The playing idle clip sways the spine too, so a single short window can
+    # miss the lean (an idle-clip rotation mid-window); take the median delta
+    # over three holds. Same signal, same +0.03 bar as the single window had.
     wait_ready(); audio_idle(); page.wait_for_timeout(1500)
-    before = page.evaluate(POSE_SAMPLE, 1500)
-    page.evaluate("window.__clip = null"); page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(600)
-    held = page.evaluate(POSE_SAMPLE, 1000); page.mouse.up(); page.wait_for_timeout(2500)
-    check("holding Talk: the avatar leans in (spine forward)", held["spinex"]["mean"] > before["spinex"]["mean"] + 0.03,
-          f"spine x {before['spinex']['mean']:.3f} → {held['spinex']['mean']:.3f}")
+    lean_deltas = []
+    for _ in range(3):
+        before = page.evaluate(POSE_SAMPLE, 1500)
+        page.evaluate("window.__clip = null"); page.hover("#talk-btn"); page.mouse.down(); page.wait_for_timeout(600)
+        held = page.evaluate(POSE_SAMPLE, 1000); page.mouse.up(); page.wait_for_timeout(2500)
+        lean_deltas.append(held["spinex"]["mean"] - before["spinex"]["mean"])
+        wait_ready(); audio_idle(); page.wait_for_timeout(500)
+    lean = statistics.median(lean_deltas)
+    check("holding Talk: the avatar leans in (spine forward)", lean > 0.03,
+          f"spine x deltas {[round(d, 3) for d in lean_deltas]}, median {lean:.3f}")
 
     # Talking over the tutor closes the mouth within 300 ms (Review Focus 1)
     wait_ready(); audio_idle(); page.fill("#message-input", "きょうはなにをしますか。"); page.keyboard.press("Enter")
@@ -1015,6 +1085,222 @@ with sync_playwright() as p:
     # Speed survives a reload
     page.click("#end-btn"); page.select_option("#speed", "slow"); page.reload()
     check("Slow speed survives a reload", page.input_value("#speed") == "slow")
+
+    # ---------- Mixamo body clips and living face (spec 2026-12-24) ----------
+    # Checks that need the real Mixamo FBX files report SKIP (via skip()), not
+    # fail, when the folder is missing on the server (MIXAMO_AVAILABLE is False).
+    # (We are on the setup screen here: the speed check above ended with a reload.)
+    page.select_option("#speed", "normal")
+    console_mark = len(console_errors)  # this section must add no console errors
+
+    # --- Face checks (run with or without Mixamo; they test mouth.js logic) ---
+    # Rest face: a gentle smile (relaxed > 0), not a blank stare.
+    page.click("#start-btn")
+    page.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+    page.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
+    page.wait_for_timeout(2000)  # let the rest face ease in
+    rest_weights = page.evaluate("window.__avatar.weights()")
+    relaxed_key = next((k for k in rest_weights if k.lower() == "relaxed"), None)
+    rest_relaxed = rest_weights.get(relaxed_key, 0) if relaxed_key else 0
+    check("rest face is not blank: relaxed > 0.2 at rest (gentle smile)",
+          rest_relaxed > 0.2, f"relaxed={rest_relaxed:.2f} (key {relaxed_key!r}), weights {rest_weights}")
+
+    # Surprised shows on the default avatar (the case bug: 'Surprised' vs 'surprised').
+    page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "surprised"}))
+    page.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "ええっ。", "segments": [{"text": "ええっ。", "reading": None}]}}))
+    page.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
+    wait_ready()
+    n = page.locator(".message.tutor").count()
+    page.fill("#message-input", "ほんとうですか。"); page.keyboard.press("Enter")
+    page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {n}", timeout=30000)
+    try:
+        page.wait_for_function(
+            "() => { const w = window.__avatar.weights() || {}; "
+            "return Object.entries(w).some(([k, v]) => k.toLowerCase() === 'surprised' && v > 0.3); }",
+            timeout=10000)
+        surprised_face_ok = True
+    except PlaywrightTimeout:
+        surprised_face_ok = False
+    check("mood 'surprised' shows on the face (case-insensitive match, the 'Surprised' bug fixed)",
+          surprised_face_ok, str(page.evaluate("window.__avatar.weights()")))
+    page.unroute("**/api/mood"); page.unroute("**/api/chat"); page.unroute("**/api/speak")
+    wait_ready(); audio_idle()
+
+    # --- Mixamo clip checks (SKIP when the folder is missing) ---
+    if MIXAMO_AVAILABLE:
+        # The setup stage loads only the idle clips, not all of them (the chat
+        # loads the rest later), so entering the chat is not a second full load.
+        real_clips = set(httpx.get(URL.rstrip("/") + "/mixamo/", timeout=5).json().get("clips", []))
+        idle_names = {"idle-weight", "idle-stand", "idle-short", "idle-female"}
+        expected_idle = real_clips & idle_names
+        sc2 = browser.new_context(); sp2 = sc2.new_page(); sreqs = []; serrs2 = []
+        sp2.on("request", lambda r: sreqs.append(r.url))
+        sp2.on("pageerror", lambda e: serrs2.append(str(e)))
+        sp2.add_init_script(INIT)
+        sp2.goto(URL)
+        sp2.wait_for_selector("#stage-avatar-canvas", timeout=60000)
+        fbx_reqs = lambda: [u for u in sreqs if "/mixamo/" in u and u.split("?")[0].endswith(".fbx")]
+        t0 = time.time()
+        while len(fbx_reqs()) < len(expected_idle) and time.time() - t0 < 90:
+            sp2.wait_for_timeout(250)
+        sp2.wait_for_timeout(2000)  # let the last parse finish
+        requested = {u.rsplit("/", 1)[1][: -len(".fbx")] for u in fbx_reqs()}
+        check("the setup stage loads only the idle Mixamo clips (not all of them)",
+              requested == expected_idle and requested <= idle_names and not serrs2,
+              f"requested {sorted(requested)}, expected {sorted(expected_idle)}, errors {serrs2[:2]}")
+        sc2.close()
+
+        # Mixamo clips load and play on the default avatar.
+        end_to_setup()
+        page.click("#start-btn")
+        page.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+        try:
+            page.wait_for_function("window.__avatar.motionState().clips === true && window.__avatar.motionState().loaded", timeout=60000)
+            st_mx = page.evaluate("window.__avatar.motionState()")
+            mx_loaded = st_mx.get("mixamo", [])
+            check("Mixamo clips load and turn on (motionState().mixamo non-empty)",
+                  len(mx_loaded) > 0 and st_mx["clips"] is True,
+                  f"mixamo={mx_loaded}, cc0={st_mx.get('cc0', [])}, longestBlock={st_mx.get('longestBlockMs', 0):.1f}ms")
+            print(f"INFO longest main-thread block while loading clips: {st_mx.get('longestBlockMs', 0):.1f} ms", flush=True)
+        except PlaywrightTimeout:
+            check("Mixamo clips load and turn on (motionState().mixamo non-empty)", False,
+                  str(page.evaluate("window.__avatar.motionState()")))
+
+        # The Mixamo clap is 1.2 s long and plays 3 times (LoopOnce would ignore the count).
+        # Wait for the opening line first: its wave would cut the clap short.
+        wait_ready(); audio_idle(); page.wait_for_timeout(1500)
+        clap_ms, after_clap = page.evaluate("""async () => {
+          window.__avatar.react('clap');
+          const t0 = performance.now();
+          while (window.__avatar.motionState().reaction === 'clap' && performance.now() - t0 < 6000)
+            await new Promise(r => setTimeout(r, 30));
+          return [performance.now() - t0, window.__avatar.motionState().reaction];
+        }""")
+        check("the Mixamo clap repeats (lasts 3 to 4.5 s)", 3000 < clap_ms < 4500 and after_clap is None, f"{clap_ms:.0f} ms, then {after_clap}")
+
+        # A normal visit: Start at once, nothing waits for the clips. The first words
+        # come 1.5 s later (faked, faster than the real model), and she already waves.
+        wc = browser.new_context(); wp = wc.new_page()
+        wp.add_init_script(INIT)
+        wp.route("**/api/mood", lambda r: r.fulfill(json={"mood": "neutral"}))
+        wp.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
+        wp.route("**/api/chat", lambda r: (time.sleep(1.5), r.fulfill(json={"reply": {"text": "こんにちは。", "segments": [{"text": "こんにちは。", "reading": None}]}})))
+        wp.goto(URL); wp.click("#start-btn")
+        try:
+            wp.wait_for_function("/^wave/.test(window.__avatar?.motionState()?.reaction || '')", timeout=10000)
+            waved = True
+        except PlaywrightTimeout:
+            waved = False
+        check("a normal visit → she waves at the opening line, without waiting for all clips", waved,
+              str(wp.evaluate("window.__avatar.motionState()")))
+        wc.close()
+
+        # Angry and sad play a Mixamo clip.
+        for mood_name, expected in (("angry", ("angry", "pout")), ("sad", ("sad",))):
+            def make_mood_handler(m):
+                return lambda r: r.fulfill(json={"mood": m})
+            page.route("**/api/mood", make_mood_handler(mood_name))
+            page.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "そうですね。", "segments": [{"text": "そうですね。", "reading": None}]}}))
+            page.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
+            wait_ready(); audio_idle()
+            n = page.locator(".message.tutor").count()
+            page.fill("#message-input", "テストです。"); page.keyboard.press("Enter")
+            page.wait_for_function(f"document.querySelectorAll('.message.tutor').length > {n}", timeout=30000)
+            try:
+                page.wait_for_function(
+                    f"{list(expected)!r}.includes(window.__avatar.motionState().reaction)", timeout=5000)
+                mood_clip_ok = True
+            except PlaywrightTimeout:
+                mood_clip_ok = False
+            check(f"mood '{mood_name}' plays a Mixamo clip {list(expected)}", mood_clip_ok,
+                  str(page.evaluate("window.__avatar.motionState()")))
+            page.unroute("**/api/mood"); page.unroute("**/api/chat"); page.unroute("**/api/speak")
+            wait_ready(); audio_idle()
+
+        # One Mixamo clip missing: the server's index does not list it, so the
+        # page never requests it (no 404, no console error); the other clips load.
+        fc = browser.new_context(); fp2 = fc.new_page(); ferrs2 = []; fcons2 = []; freqs2 = []
+        fp2.on("pageerror", lambda e: ferrs2.append(str(e)))
+        fp2.on("console", lambda m: m.type == "error" and fcons2.append(m.text))
+        fp2.on("request", lambda r: freqs2.append(r.url))
+        fp2.add_init_script(INIT)
+        without_one = [c for c in real_clips if c != "idle-weight"]
+        fp2.route("**/mixamo/", lambda r: r.fulfill(json={"clips": without_one}))
+        fp2.goto(URL); fp2.select_option("#level", "N5"); fp2.click("#start-btn")
+        fp2.wait_for_function("window.__plays >= 1", timeout=60000)
+        fp2.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+        try:
+            fp2.wait_for_function("window.__avatar.motionState().clips === true && window.__avatar.motionState().loaded", timeout=60000)
+            st_one = fp2.evaluate("window.__avatar.motionState()")
+            mx_one = st_one.get("mixamo", [])
+            cc0_one = st_one.get("cc0", [])
+            # idle-weight is not in the index, so it is never requested; the other
+            # Mixamo idles loaded, so the idle role needs no CC0 fallback.
+            check("one Mixamo clip missing (not in the index) → never requested, no console errors, clips stay on",
+                  "idle-weight" not in mx_one and len(mx_one) > 0 and st_one["clips"] is True
+                  and not any(u.split("?")[0].endswith("/mixamo/idle-weight.fbx") for u in freqs2)
+                  and not ferrs2 and not fcons2,
+                  f"mixamo={mx_one}, cc0={cc0_one}, pageerrors={ferrs2[:2]}, console={fcons2[:2]}")
+        except PlaywrightTimeout:
+            check("one Mixamo clip missing (not in the index) → never requested, no console errors, clips stay on", False,
+                  str(fp2.evaluate("window.__avatar.motionState()")))
+        fc.close()
+
+        # A broken FBX: garbage bytes for one clip; it falls back silently.
+        bc = browser.new_context(); bp2 = bc.new_page(); berrs2 = []; bcons2 = []
+        bp2.on("pageerror", lambda e: berrs2.append(str(e)))
+        bp2.on("console", lambda m: m.type == "error" and bcons2.append(m.text))
+        bp2.add_init_script(INIT)
+        bp2.route("**/mixamo/sad.fbx", lambda r: r.fulfill(status=200, body=b"NOT AN FBX FILE", content_type="application/octet-stream"))
+        bp2.goto(URL); bp2.select_option("#level", "N5"); bp2.click("#start-btn")
+        bp2.wait_for_function("window.__plays >= 1", timeout=60000)
+        bp2.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+        bp2.wait_for_timeout(5000)  # let the clip load attempts settle
+        st_broken = bp2.evaluate("window.__avatar.motionState()")
+        check("a broken FBX → that clip is skipped, no page or console errors, clips still on",
+              "sad" not in st_broken.get("mixamo", []) and st_broken["clips"] is True and not berrs2 and not bcons2,
+              f"state={st_broken}, pageerrors={berrs2[:2]}, console={bcons2[:2]}")
+        bc.close()
+
+        # The folder missing: the server answers the index with an empty list
+        # (200, not 404), so the page requests no /mixamo/*.fbx at all and falls
+        # back to the CC0 clips — no console errors.
+        nc = browser.new_context(); np2 = nc.new_page(); nerrs2 = []; ncons2 = []; nreqs2 = []
+        np2.on("pageerror", lambda e: nerrs2.append(str(e)))
+        np2.on("console", lambda m: m.type == "error" and ncons2.append(m.text))
+        np2.on("request", lambda r: nreqs2.append(r.url))
+        np2.add_init_script(INIT)
+        np2.route("**/mixamo/", lambda r: r.fulfill(json={"clips": []}))
+        np2.goto(URL); np2.select_option("#level", "N5"); np2.click("#start-btn")
+        np2.wait_for_function("window.__plays >= 1", timeout=60000)
+        np2.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
+        try:
+            np2.wait_for_function("window.__avatar.motionState().clips === true && window.__avatar.motionState().loaded", timeout=60000)
+            st_none = np2.evaluate("window.__avatar.motionState()")
+            fbx_requested = [u for u in nreqs2 if "/mixamo/" in u and u.split("?")[0].endswith(".fbx")]
+            check("Mixamo folder missing (empty index) → no clip requested, no console errors, CC0 clips play",
+                  len(st_none.get("mixamo", [])) == 0 and len(st_none.get("cc0", [])) > 0
+                  and st_none["clips"] is True and not fbx_requested and not nerrs2 and not ncons2,
+                  f"mixamo={st_none.get('mixamo', [])}, cc0={st_none.get('cc0', [])}, "
+                  f"fbx requested={len(fbx_requested)}, console errors={len(ncons2)} {ncons2[:2]}, pageerrors={nerrs2[:2]}")
+        except PlaywrightTimeout:
+            check("Mixamo folder missing (empty index) → no clip requested, no console errors, CC0 clips play", False,
+                  str(np2.evaluate("window.__avatar.motionState()")))
+        nc.close()
+    else:
+        skip("Mixamo clips load and turn on", "no Mixamo folder on the server (TUTOR_MIXAMO_DIR)")
+        skip("mood 'angry' plays a Mixamo clip", "no Mixamo folder on the server")
+        skip("mood 'sad' plays a Mixamo clip", "no Mixamo folder on the server")
+        skip("the setup stage loads only the idle Mixamo clips", "no Mixamo folder on the server")
+        skip("one Mixamo clip missing → per-role fallback", "no Mixamo folder on the server")
+        skip("a broken FBX → silent fallback", "no Mixamo folder on the server")
+        skip("Mixamo folder missing → CC0 fallback", "no Mixamo folder on the server (this IS the fallback case)")
+
+    check("no console errors during the Mixamo and face checks",
+          len(console_errors) == console_mark, "; ".join(console_errors[console_mark:][:3]))
+
+    # Back to the setup screen for the sections below.
+    end_to_setup()
 
     # ---------- The new look (plan 5 task 4) ----------
     EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2190-\u21FF\u2300-\u23FF\uFE0F]")
@@ -1836,7 +2122,17 @@ with sync_playwright() as p:
 
     pick_file({"name": "broken.vrm", "mimeType": "application/octet-stream", "buffer": os.urandom(200_000)})
     shown = pick_name_is(OWN_FAILED)
-    pick.reload(); pick.wait_for_timeout(800)
+    # The app clears the saved avatar before showing the failure message, so the
+    # reload below already finds empty storage. The credit is written
+    # asynchronously after the reload (the default avatar and the stage load
+    # first), so wait for its text, not a fixed delay.
+    pick.reload()
+    try:
+        pick.wait_for_function(
+            "() => document.getElementById('avatar-credit').textContent.includes('made with VRoid Studio')",
+            timeout=10000)
+    except PlaywrightTimeout:
+        pass
     check("a broken .vrm → fallback message, and the default is back (also after a reload)",
           shown and pick.input_value("#avatar-select") == "default" and pick.inner_text("#avatar-name") == ""
           and "VRoid Studio" in pick.inner_text("#avatar-credit"))

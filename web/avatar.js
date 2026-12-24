@@ -1,24 +1,52 @@
 // The avatar: draws a VRM model on a canvas with three.js + three-vrm.
-// Its mouth follows player.mouth while the audio plays, it blinks, moves its body
-// (motion.js: breathing, sway, glances, nods while speaking, mood poses, leaning in
-// while listening), looks at the camera, and shows the mood set by setMood.
+// Its mouth follows player.mouth while the audio plays, its face shows the mood
+// set by setMood (mouth.js: rest face, mood faces, blinks, eye darts), and its
+// body plays recorded clips (gestures.js: Mixamo FBX preferred, CC0 .vrma
+// fallback per role; motion.js code-made pose when no clips are available).
 // createAvatar throws if WebGL can't start; load() rejects if the model can't load.
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
-import { vowelAt, mouthTargets, ease, moodTargets, blinkScale } from "./mouth.js";
+import {
+  vowelAt,
+  mouthTargets,
+  ease,
+  moodTargets,
+  combineFace,
+  blinkScale,
+  blinkShape,
+  nextBlink,
+  eyeDart,
+  findExpression,
+  FACE,
+} from "./mouth.js";
 import { bodyPose, poseOffsets, BONES } from "./motion.js";
-import { ALL_CLIPS, IDLE_CLIPS, EXPLAIN_CLIPS, baseFor, pickClip } from "./gestures.js";
+import {
+  ALL_MIXAMO,
+  MIXAMO_IDLE,
+  MIXAMO_EXPLAIN,
+  MIXAMO_MOOD_REACTIONS,
+  MIXAMO_GESTURE_CLIPS,
+  CLAP_REPEAT,
+  MAX_REACTION_S,
+  SAD_STRENGTH,
+  baseFor,
+  basePool,
+  gesturePool,
+  pickClip,
+  reactionFor,
+  poseSuppressedByClip,
+} from "./gestures.js";
+import { loadMixamoAnimation } from "./loadMixamoAnimation.js";
 
 const MAX_TEXTURE = 1024; // longer side, px: saves GPU memory for the tutor model
-const MOOD_TAU_MS = 250;
+const MOOD_TAU_MS = FACE.MOOD_TAU_MS;
 const POSE_TAU_MS = 180; // body pose easing: smooths jumps when speaking, mood or listening change
-const MOUTH_SHAPES = ["aa", "ih", "ou", "ee", "oh"];
 const MOOD_HOLD_MS = 1000; // after the speech ends, the mood fades back to neutral after this
-const BLINK_MS = 150;
-const BASE_FADE_S = 0.5; // crossfade between base clips (idle/explain, idle rotation)
+const BASE_FADE_S = 0.5; // crossfade between base clips (idle/talking, idle rotation)
 const REACTION_FADE_S = 0.4; // crossfade of the one-shot reaction in and out
+const EYE_TAU_S = 0.04; // eye dart easing (no jitter)
 
 // Throws if source can't be read as a VRM model. Parses only: nothing is drawn or
 // uploaded to the GPU. Used to check a picked file before it is saved.
@@ -31,7 +59,22 @@ export async function checkVrm(source) {
   VRMUtils.deepDispose(vrm.scene);
 }
 
-export function createAvatar(canvas, { player, fps = 30 } = {}) {
+// The names of the Mixamo clips the server actually has (no extension). Asked
+// once before loading, so a missing folder or clip is never requested: a 404
+// would log a console error in the browser. Any failure means "none".
+async function fetchMixamoIndex() {
+  try {
+    const res = await fetch("/mixamo/");
+    if (!res.ok) return new Set();
+    const data = await res.json();
+    const list = Array.isArray(data && data.clips) ? data.clips : [];
+    return new Set(list.filter((n) => typeof n === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -53,28 +96,99 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   let poseMoodLevel = 0; // 0..1, eased
   const weights = {};
   let mood = "neutral";
+  let moodSince = 0; // when the current mood was set (for time-dependent faces)
   let spokeSinceMood = false;
   let lastSpeakingAt = 0;
-  let nextBlinkAt = 0;
   let active = false;
   let rafId = null;
   const step = 1000 / fps;
   let lastDraw = -Infinity;
   let prevDraw = null;
 
-  // Recorded clips (Plan 6 Task 1): one looping base layer (idle/explain) plus one
-  // one-shot reaction slot on a mixer. clipsOn only when every base clip loaded;
-  // without clips the code-made pose (applyPose) drives the body exactly as before.
+  // Blink state: blinkQueue holds upcoming blink start times (ms); blinkStart is
+  // when the current blink began (null when not blinking). A double blink is just
+  // two entries close together in the queue.
+  let blinkQueue = [];
+  let blinkStart = null;
+
+  // Eye dart state: the look-at target eases toward eyeTarget.
+  const eyeTarget = new THREE.Object3D();
+  scene.add(eyeTarget);
+  const eyeWant = new THREE.Vector3();
+  const eyeTmp = new THREE.Vector3();
+  let nextEyeAt = 0;
+
+  // Recorded clips: Mixamo FBX preferred, CC0 .vrma as per-role fallback.
+  // Two stores keyed by clip name (no extension); a name in both resolves to
+  // the Mixamo one. clipsOn when every base role has at least one clip.
   let mixer = null;
-  let clips = {}; // name → AnimationClip; missing reaction clips are just skipped
+  let mixamoClips = {}; // name → AnimationClip (from /mixamo/<name>.fbx)
+  let cc0Clips = {}; // name → AnimationClip (from /motions/<name>.vrma)
   let clipsOn = false;
+  let clipsLoaded = false; // every clip has loaded or failed (clipsOn comes earlier)
   let clipToken = 0; // a newer load() discards the clips still loading
   let baseKind = null; // "idle" | "explain" | null
   let baseAction = null;
   let lastIdleClip = null;
   let reactionAction = null;
   let reactionName = null;
+  let reactionMood = null; // the mood whose clip is playing (for pose suppression)
+  let reactionEndAt = 0; // when the reaction will finish (clip end or MAX_REACTION_S)
   let hipsRest = null; // { x, z }: the hips stay in place, clips carry only the y bob
+  let longestStepMs = 0; // longest hand-timed synchronous step while loading clips
+  // Long main-thread tasks observed from page load. The synchronous FBX parses
+  // block for ~100 ms each inside a promise, where a timer around the await
+  // cannot see them; long-task entries can. Kept as a short list, attributed
+  // to the per-clip load windows below when read (motionState().longestBlockMs).
+  const longtasks = [];
+  // One window per clip load: from just before its fetch to just after its
+  // parse and post-processing. Only long tasks starting inside a window count
+  // as clip-loading blocks, so unrelated work during the load is not blamed.
+  const clipWindows = [];
+  // Draw-task intervals (rAF timestamp → end of the frame's work). A long task
+  // that is a draw — shader compilation when a new model first renders can
+  // spill into a later frame — is a cost of showing the model, not of loading
+  // clips, so these are excluded when the block is read.
+  const drawWindows = [];
+  if (typeof PerformanceObserver !== "undefined") {
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          longtasks.push({ start: e.startTime, duration: e.duration });
+          if (longtasks.length > 300) longtasks.shift();
+        }
+      }).observe({ entryTypes: ["longtask"] });
+    } catch {
+      // Long tasks not observable here: the hand-timed steps still count.
+    }
+  }
+
+  // The longest main-thread block while loading clips: the observed long tasks
+  // that started inside a clip-load window (the FBX parses) and the hand-timed
+  // synchronous steps. Draw tasks (shader compilation) are excluded.
+  function longestBlockMs() {
+    let max = longestStepMs;
+    for (const e of longtasks) {
+      if (!clipWindows.some((w) => e.start >= w.start && e.start <= w.end)) continue;
+      if (drawWindows.some((w) => e.start >= w.start - 20 && e.start <= w.end)) continue;
+      max = Math.max(max, e.duration);
+    }
+    return max;
+  }
+
+  // The loaded name sets, for the pure pool functions in gestures.js.
+  const mixamoLoaded = () => new Set(Object.keys(mixamoClips));
+  const cc0Loaded = () => new Set(Object.keys(cc0Clips));
+
+  // Resolves a clip name to its AnimationClip, Mixamo first on a name collision.
+  function getClip(name) {
+    return mixamoClips[name] || cc0Clips[name] || null;
+  }
+
+  // Whether a name came from the Mixamo set (for playback rules like clap repeat).
+  function isMixamo(name) {
+    return name in mixamoClips;
+  }
 
   function resize() {
     const w = canvas.clientWidth || 600;
@@ -105,6 +219,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     available = new Set(vrm.expressionManager ? Object.keys(vrm.expressionManager.expressionMap) : []);
     for (const k of Object.keys(weights)) delete weights[k];
     mood = "neutral";
+    moodSince = performance.now();
     headBone = vrm.humanoid.getNormalizedBoneNode("head");
     mirror = vrm.meta && vrm.meta.metaVersion === "0" ? -1 : 1;
     bones = {};
@@ -122,68 +237,205 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     applyPose(performance.now() / 1000, 0); // straight into the pose: no T-pose on the first frame
     vrm.update(0);
     frameHead();
-    if (vrm.lookAt) vrm.lookAt.target = camera;
+    if (vrm.lookAt) vrm.lookAt.target = eyeTarget;
     loadClips(); // not awaited: speech never waits for motion
     return new Set(available);
   }
 
-  // Recorded motion (Plan 6): load every clip, then turn clips on when all base
-  // clips made it. Any failure logs a warning and leaves the code-made motion on.
+  // Loads the recorded clips. Mixamo FBX first (idle clips first, then one file
+  // at a time so the page never freezes); then the CC0 fallback for any role
+  // whose Mixamo clips did not load. surprised and heart have no Mixamo clip:
+  // their CC0 clips always load. Only the files the server's /mixamo/ index
+  // lists are requested, so a missing folder or clip never 404s (a 404 would
+  // log a console error in the browser). With clips: "idle" (the setup stage)
+  // only the idle clips load. Any failure is silent (console.warn only).
   async function loadClips() {
     const token = ++clipToken;
-    try {
+    longestStepMs = 0;
+    clipWindows.length = 0;
+    const idleOnly = clips === "idle"; // the setup stage needs only the idle clips
+    const hipsNode = vrm.humanoid.getNormalizedBoneNode("hips");
+    const hipsTrackName = hipsNode ? `${hipsNode.name}.position` : null;
+
+    // Pins the hips x/z so she stays in place (keeps the y bob).
+    const pinHips = (clip) => {
+      if (!hipsTrackName) return;
+      for (const track of clip.tracks) {
+        if (track.name !== hipsTrackName) continue;
+        for (let i = 0; i + 2 < track.values.length; i += 3) {
+          track.values[i] = track.values[0];
+          track.values[i + 2] = track.values[2];
+        }
+      }
+    };
+
+    // Keeps only bone rotation/position tracks: the face stays under the app.
+    const boneTracksOnly = (clip) => {
+      clip.tracks = clip.tracks.filter(
+        (t) => !t.name.startsWith("VRMLookAt") && (t.name.endsWith(".quaternion") || t.name.endsWith(".position")),
+      );
+      return clip;
+    };
+
+    // Softens a clip's rotations to `strength` of their movement (slerp from the
+    // first keyframe). Used for sad: at full strength her face disappears and the
+    // hair sticks out sideways (prototype finding).
+    const soften = (clip, strength) => {
+      const q0 = new THREE.Quaternion();
+      const q = new THREE.Quaternion();
+      for (const t of clip.tracks) {
+        if (!t.name.endsWith(".quaternion")) continue;
+        q0.fromArray(t.values, 0);
+        for (let i = 0; i < t.values.length; i += 4) {
+          q.fromArray(t.values, i);
+          q0.clone().slerp(q, strength).toArray(t.values, i);
+        }
+      }
+      return clip;
+    };
+
+    // Measures the main-thread block of a synchronous step. (The FBX parses
+    // inside the awaits are caught by the long-task observer above.)
+    const measure = (fn) => {
+      const t0 = performance.now();
+      const result = fn();
+      longestStepMs = Math.max(longestStepMs, performance.now() - t0);
+      return result;
+    };
+
+    // Turns the clips on as soon as both base roles have a clip (the stage: only
+    // idle), while the rest is still loading: the opening wave comes about 2 s
+    // after Start, and all clips together take longer than that.
+    const turnOnWhenReady = () => {
+      if (clipsOn) return;
+      const idleOk = basePool("idle", mixamoLoaded(), cc0Loaded()).length > 0;
+      const explainOk = idleOnly || basePool("explain", mixamoLoaded(), cc0Loaded()).length > 0;
+      if (!idleOk || !explainOk) return;
+      clipsOn = true;
+      startBase("idle");
+    };
+
+    // --- Pass 1: Mixamo FBX clips, idle first, then one at a time ---
+    // Only the files the server's index lists: a missing folder or clip is
+    // never requested.
+    const availableMx = await fetchMixamoIndex();
+    if (token !== clipToken || !vrm) return;
+    const mixamoOrder = (idleOnly
+      ? [...MIXAMO_IDLE]
+      : [
+          // What the opening line needs comes first: one idle, one talking clip, the wave.
+          ...new Set([
+            MIXAMO_IDLE[0],
+            MIXAMO_EXPLAIN[0],
+            ...MIXAMO_GESTURE_CLIPS.wave,
+            ...MIXAMO_IDLE,
+            ...MIXAMO_EXPLAIN,
+            ...ALL_MIXAMO,
+          ]),
+        ]
+    ).filter((n) => availableMx.has(n));
+    for (const name of mixamoOrder) {
+      if (token !== clipToken || !vrm) return;
+      const wStart = performance.now();
+      try {
+        const clip = await loadMixamoAnimation(`/mixamo/${name}.fbx`, vrm);
+        if (token !== clipToken || !vrm) return;
+        measure(() => {
+          boneTracksOnly(clip);
+          pinHips(clip);
+          if (name === "sad") soften(clip, SAD_STRENGTH);
+        });
+        mixamoClips[name] = clip;
+        clipWindows.push({ start: wStart, end: performance.now() });
+        turnOnWhenReady();
+      } catch (err) {
+        // Missing or broken file: this role falls back to its CC0 clip below.
+        console.warn(`mixamo clip ${name}:`, err && err.message ? err.message : err);
+      }
+    }
+    if (token !== clipToken || !vrm) return;
+
+    // --- Pass 2: CC0 fallback for roles whose Mixamo clips did not load ---
+    // A role needs its CC0 clips when no Mixamo clip for it loaded. surprised
+    // and heart have no Mixamo clip at all: their CC0 clips always load.
+    const mx = mixamoLoaded();
+    const needCc0 = new Set();
+    const allRoles = [
+      { mixamo: MIXAMO_IDLE, cc0: ["idle-shy", "idle-clasped", "idle-foot"] },
+      { mixamo: ["talk-general", "talk-question", "talk-two-hands", "talk-one-hand"], cc0: ["explain-1", "explain-2", "explain-3", "explain-4"] },
+      { mixamo: MIXAMO_GESTURE_CLIPS.wave, cc0: ["wave", "wave-small"] }, // early: the opening line waves
+      { mixamo: MIXAMO_MOOD_REACTIONS.happy, cc0: ["clap", "fist-pump", "cheeks"] },
+      { mixamo: MIXAMO_MOOD_REACTIONS.relaxed, cc0: ["shy", "cheek-tilt"] },
+      { mixamo: MIXAMO_MOOD_REACTIONS.angry, cc0: [] },
+      { mixamo: MIXAMO_MOOD_REACTIONS.sad, cc0: [] },
+      { mixamo: [], cc0: ["surprise"] }, // surprised: always CC0
+      { mixamo: MIXAMO_GESTURE_CLIPS.bow, cc0: ["bow"] },
+      { mixamo: MIXAMO_GESTURE_CLIPS.clap, cc0: ["clap"] },
+      { mixamo: MIXAMO_GESTURE_CLIPS.cheer, cc0: ["fist-pump"] },
+      { mixamo: MIXAMO_GESTURE_CLIPS.shy, cc0: ["shy"] },
+      { mixamo: MIXAMO_GESTURE_CLIPS.think, cc0: ["cheek-tilt"] },
+      { mixamo: [], cc0: ["heart"] }, // heart: always CC0
+    ];
+    // The setup stage (clips: "idle") needs only the first role: the idle clips.
+    const roles = idleOnly ? allRoles.slice(0, 1) : allRoles;
+    for (const role of roles) {
+      const anyMixamo = role.mixamo.some((n) => mx.has(n));
+      if (!anyMixamo) for (const n of role.cc0) needCc0.add(n);
+    }
+    // Don't load both sets when the Mixamo one is complete: only fetch CC0 names
+    // that are actually needed as a fallback.
+    if (needCc0.size > 0) {
       const { VRMAnimationLoaderPlugin, createVRMAnimationClip } = await import("@pixiv/three-vrm-animation");
       const loader = new GLTFLoader();
       loader.register((parser) => new VRMAnimationLoaderPlugin(parser));
-      const hipsNode = vrm.humanoid.getNormalizedBoneNode("hips");
-      const hipsTrackName = hipsNode ? `${hipsNode.name}.position` : null;
-      const loaded = {};
-      await Promise.all(ALL_CLIPS.map(async (name) => {
+      for (const name of needCc0) {
+        if (token !== clipToken || !vrm) return;
+        // Skip a CC0 name that a Mixamo clip already provided (e.g. "clap").
+        if (name in mixamoClips) continue;
+        const wStart = performance.now();
         try {
           const gltf = await loader.loadAsync(`/motions/${name}.vrma`);
+          if (token !== clipToken || !vrm) return;
           const vrmAnimation = (gltf.userData.vrmAnimations || [])[0];
           if (!vrmAnimation) throw new Error("no vrmAnimation in the file");
-          const clip = createVRMAnimationClip(vrmAnimation, vrm);
-          // The face stays under the app's control: clips drive bones only.
-          clip.tracks = clip.tracks.filter((t) => !t.name.startsWith("VRMLookAt") && (t.name.endsWith(".quaternion") || t.name.endsWith(".position")));
-          if (hipsTrackName) {
-            for (const track of clip.tracks) {
-              if (track.name !== hipsTrackName) continue;
-              // She stays in place: drop the hips x/z translation, keep the y bob.
-              for (let i = 0; i + 2 < track.values.length; i += 3) {
-                track.values[i] = track.values[0];
-                track.values[i + 2] = track.values[2];
-              }
-            }
-          }
-          loaded[name] = clip;
+          const clip = measure(() => {
+            const c = createVRMAnimationClip(vrmAnimation, vrm);
+            boneTracksOnly(c);
+            pinHips(c);
+            return c;
+          });
+          cc0Clips[name] = clip;
+          clipWindows.push({ start: wStart, end: performance.now() });
+          turnOnWhenReady();
         } catch (err) {
-          console.warn(`motion clip ${name}:`, err); // a missing reaction clip is just skipped
+          console.warn(`motion clip ${name}:`, err && err.message ? err.message : err);
         }
-      }));
-      if (token !== clipToken || !vrm) return; // a different model was loaded meanwhile
-      clips = loaded;
-      if ([...IDLE_CLIPS, ...EXPLAIN_CLIPS].every((n) => loaded[n])) {
-        clipsOn = true;
-        startBase("idle");
-      } else {
-        console.warn("motion clips: a base clip is missing, using the code-made motion");
       }
-    } catch (err) {
-      console.warn("motion clips:", err); // library missing or broken: code-made motion stays
     }
+    if (token !== clipToken || !vrm) return;
+
+    clipsLoaded = true;
+    if (!clipsOn) console.warn("motion clips: a base clip is missing, using the code-made motion");
   }
 
   function resetClips() {
     clipToken += 1;
+    // A new model load drops the previous clip-load measurement: its windows
+    // belong to the old model's clips.
+    clipWindows.length = 0;
+    longestStepMs = 0;
     if (mixer) mixer.stopAllAction();
-    clips = {};
+    mixamoClips = {};
+    cc0Clips = {};
     clipsOn = false;
+    clipsLoaded = false;
     baseKind = null;
     baseAction = null;
     lastIdleClip = null;
     reactionAction = null;
     reactionName = null;
+    reactionMood = null;
+    reactionEndAt = 0;
     hipsRest = null;
   }
 
@@ -205,11 +457,11 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   // While a reaction plays, the new base starts at weight 0 and only fades in
   // when the reaction ends (the reaction replaces the base, not blends with it).
   function startBase(kind) {
-    const pool = kind === "explain" ? EXPLAIN_CLIPS : IDLE_CLIPS;
+    const pool = basePool(kind, mixamoLoaded(), cc0Loaded());
     const name = kind === "explain"
       ? pickClip(pool, null, Math.random())
       : pickClip(pool, lastIdleClip, Math.random());
-    const clip = clips[name];
+    const clip = name ? getClip(name) : null;
     if (!clip || !mixer) return;
     lastIdleClip = name;
     const next = mixer.clipAction(clip);
@@ -234,9 +486,10 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   function onMixerFinished(e) {
     const action = e.action;
     if (action === reactionAction) {
-      // The reaction played once: crossfade back to the base.
       reactionAction = null;
       reactionName = null;
+      reactionMood = null;
+      reactionEndAt = 0;
       action.fadeOut(REACTION_FADE_S);
       fadeBaseIn();
     } else if (action === baseAction && baseKind === "idle") {
@@ -245,20 +498,38 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   }
 
   // Plays a reaction clip once in the reaction slot, then back to the base.
-  // The base fades out while the reaction plays. No-op for null, unknown names,
-  // or when clips are off.
-  function react(name) {
-    if (!clipsOn || !mixer || !name || !clips[name]) return;
+  // name is a clip name (no extension); the clip must have loaded. mood is the
+  // mood this reaction answers (for pose suppression and face hold), or null.
+  function react(name, mood = null) {
+    if (!clipsOn || !mixer || !name) return;
+    const clip = getClip(name);
+    if (!clip) return;
     if (reactionAction) reactionAction.fadeOut(REACTION_FADE_S);
     fadeBaseOut(REACTION_FADE_S);
-    const action = mixer.clipAction(clips[name]);
+    const action = mixer.clipAction(clip);
     action.reset();
-    action.setLoop(THREE.LoopOnce, 1);
+    // The Mixamo clap is 1.2 s: loop it about 3 times. Long reactions play at
+    // most MAX_REACTION_S, then fade back.
+    const repeats = isMixamo(name) && name === "clap" ? CLAP_REPEAT : 1;
+    // LoopOnce ignores the repeat count, so repeats need LoopRepeat.
+    action.setLoop(repeats > 1 ? THREE.LoopRepeat : THREE.LoopOnce, repeats);
     action.clampWhenFinished = true;
     action.enabled = true;
     action.fadeIn(REACTION_FADE_S).play();
     reactionAction = action;
     reactionName = name;
+    reactionMood = mood;
+    const durS = Math.min(clip.duration * repeats, MAX_REACTION_S);
+    const endAt = performance.now() + durS * 1000;
+    reactionEndAt = endAt;
+    // A safety timer: if the mixer's "finished" event never fires (e.g. the clip
+    // was cut), fade back after MAX_REACTION_S anyway.
+    if (clip.duration * repeats > MAX_REACTION_S) {
+      setTimeout(() => {
+        // Same clip started again meanwhile (same action object): leave that one alone.
+        if (reactionAction === action && reactionEndAt === endAt) endReaction();
+      }, MAX_REACTION_S * 1000);
+    }
   }
 
   function endReaction() {
@@ -266,11 +537,30 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     reactionAction.fadeOut(REACTION_FADE_S);
     reactionAction = null;
     reactionName = null;
+    reactionMood = null;
+    reactionEndAt = 0;
     fadeBaseIn();
   }
 
+  // Picks and plays the reaction for a mood/gesture. Returns the clip name
+  // picked (for the caller's lastReaction tracking), or null.
+  function reactForMood(moodName, gesture, lastReaction) {
+    const name = reactionFor(moodName, gesture, lastReaction, Math.random(), mixamoLoaded(), cc0Loaded());
+    if (name) react(name, moodName);
+    return name;
+  }
+
+  // Picks and plays the opening wave. Returns the clip name or null.
+  function reactWave() {
+    const pool = gesturePool("wave", mixamoLoaded(), cc0Loaded());
+    const name = pickClip(pool, null, Math.random());
+    if (name) react(name, null);
+    return name;
+  }
+
   // One frame of clips mode: base + reaction on the mixer, then the code-made
-  // offsets (listening lean, angry/sad pose) on top, then the hips pinned in place.
+  // offsets (listening lean; angry/sad pose only when no clip covers it) on top,
+  // then the hips pinned in place.
   function updateClips(dtS, speaking) {
     if (baseKind !== baseFor(speaking)) startBase(baseFor(speaking));
     mixer.update(dtS);
@@ -279,7 +569,13 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
       hipsNode.position.x = hipsRest.x;
       hipsNode.position.z = hipsRest.z;
     }
-    const off = poseOffsets({ mood: poseMood, moodWeight: poseMoodLevel, listening });
+    // The code-made angry/sad pose is not added when the mood's own Mixamo clip
+    // is playing (the clip already shows it).
+    const suppress = {};
+    for (const m of ["angry", "sad"]) {
+      suppress[m] = poseSuppressedByClip(m, reactionMood, mixamoLoaded());
+    }
+    const off = poseOffsets({ mood: poseMood, moodWeight: poseMoodLevel, listening, suppress });
     for (const [name, node] of Object.entries(bones)) {
       const [x, y, z] = off[name];
       node.rotation.x += x * mirror;
@@ -288,9 +584,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     }
   }
 
-  // Waist-up: the camera fits the head bone to the hips bone (plus room for the hair
-  // above and a little below the hips), so the scene picture shows around the avatar.
-  // The view's height sets the distance, so it works for tall and short models.
+  // Waist-up: the camera fits the head bone to the hips bone.
   function frameHead() {
     const hp = new THREE.Vector3();
     if (headBone) headBone.getWorldPosition(hp);
@@ -298,7 +592,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     const hips = vrm && vrm.humanoid.getNormalizedBoneNode("hips");
     const hipY = hips ? hips.getWorldPosition(new THREE.Vector3()).y : hp.y - 0.6;
     const body = Math.max(0.3, hp.y - hipY);
-    const span = body + 0.45; // 0.3 above the head bone, 0.15 below the hips
+    const span = body + 0.45;
     const centerY = hipY + body / 2 + 0.075;
     const distance = span / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     resize();
@@ -309,7 +603,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
 
   // Moves every bone the model has toward bodyPose (dtMs 0 = jump there at once).
   function applyPose(seconds, dtMs, speaking = false) {
-    const mouth = MOUTH_SHAPES.reduce((sum, k) => sum + (weights[k] ?? 0), 0);
+    const mouth = ["aa", "ih", "ou", "ee", "oh"].reduce((sum, k) => sum + (weights[k] ?? 0), 0);
     const pose = bodyPose(seconds, { speaking, mouth, mood: poseMood, moodWeight: poseMoodLevel, listening });
     for (const [name, node] of Object.entries(bones)) {
       const [x, y, z] = pose[name];
@@ -334,7 +628,6 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     if (on) endReaction(); // the learner talks: the reaction stops, the lean shows
   }
 
-  // Where a bone is on the canvas, in clip space (-1..1; y > 0 is the upper half). For the checks.
   function onCanvas(node) {
     if (!node) return null;
     const p = new THREE.Vector3();
@@ -344,7 +637,6 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   }
   const headPosition = () => onCanvas(headBone);
   const hipsPosition = () => onCanvas(vrm && vrm.humanoid.getNormalizedBoneNode("hips"));
-  // World x/z of the hips bone, for the no-drift check.
   function hipsWorld() {
     const hips = vrm && vrm.humanoid.getNormalizedBoneNode("hips");
     if (!hips) return null;
@@ -354,6 +646,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
   }
 
   function setMood(next) {
+    if (next !== mood) moodSince = performance.now();
     mood = next;
     spokeSinceMood = false;
   }
@@ -365,12 +658,14 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
 
   function frame(now) {
     rafId = null;
-    if (!active || document.hidden) return; // visibilitychange restarts it
+    if (!active || document.hidden) return;
     rafId = requestAnimationFrame(frame);
     if (!vrm || now - lastDraw < step - 4) return;
+    const drawStart = now; // rAF timestamp ≈ this draw task's start
     lastDraw = now - lastDraw > 2 * step ? now : lastDraw + step;
     const dtMs = prevDraw === null ? 0 : Math.min(now - prevDraw, 250);
     prevDraw = now;
+    const dtS = dtMs / 1000;
     resize();
 
     const audio = player.audio;
@@ -379,29 +674,70 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
       lastSpeakingAt = now;
       spokeSinceMood = true;
     }
-    // The mood fades back to neutral ~1 s after the avatar's speech for it ended.
-    if (mood !== "neutral" && spokeSinceMood && !speaking && now - lastSpeakingAt > MOOD_HOLD_MS) mood = "neutral";
+    // The mood fades back to neutral ~1 s after the avatar's speech for it ended,
+    // but never while its reaction clip is still playing (the face lasts at
+    // least as long as the clip).
+    const reactionPlaying = reactionAction !== null && now < reactionEndAt + REACTION_FADE_S * 1000;
+    if (mood !== "neutral" && spokeSinceMood && !speaking && !reactionPlaying && now - lastSpeakingAt > MOOD_HOLD_MS) {
+      mood = "neutral";
+      moodSince = now;
+    }
 
     if (vrm.expressionManager) {
+      const moodElapsed = now - moodSince;
       const vowel = speaking ? vowelAt(player.mouth, audio.currentTime * 1000) : "-";
-      for (const [k, v] of Object.entries(mouthTargets(vowel, available))) setValue(k, ease(weights[k] ?? 0, v, dtMs));
-      for (const [k, v] of Object.entries(moodTargets(mood, available))) {
-        setValue(k, ease(weights[k] ?? 0, v, dtMs, MOOD_TAU_MS));
+      const mTgts = mouthTargets(vowel, available);
+      const moodTgts = moodTargets(mood, available, moodElapsed);
+      const targets = combineFace(mTgts, moodTgts);
+      for (const [k, v] of Object.entries(targets)) {
+        const tau = ["aa", "ih", "ou", "ee", "oh"].some((s) => k.toLowerCase() === s) ? FACE.VOWEL_TAU_MS : MOOD_TAU_MS;
+        setValue(k, ease(weights[k] ?? 0, v, dtMs, tau));
       }
-      if (available.has("blink")) {
-        if (nextBlinkAt === 0 || now > nextBlinkAt + BLINK_MS) nextBlinkAt = now + 2000 + Math.random() * 4000;
-        const into = now - nextBlinkAt;
-        const shape = into >= 0 && into < BLINK_MS ? 1 - Math.abs(into / BLINK_MS * 2 - 1) : 0;
-        setValue("blink", shape * blinkScale(weights.happy ?? 0));
+      // Blinks: irregular, sometimes double; none while happy has the eyes closed.
+      const blinkKey = findExpression(available, "blink");
+      if (blinkKey) {
+        const happyKey = findExpression(available, "happy");
+        const happyW = happyKey ? weights[happyKey] ?? 0 : 0;
+        if (blinkQueue.length === 0) {
+          const sched = nextBlink(now, Math.random(), Math.random());
+          blinkQueue.push(sched.at);
+          if (sched.doubleAt !== null) blinkQueue.push(sched.doubleAt);
+        }
+        if (blinkStart === null && now >= blinkQueue[0]) {
+          blinkStart = now;
+          blinkQueue.shift();
+        }
+        if (blinkStart !== null && now - blinkStart >= FACE.BLINK_MS) {
+          blinkStart = null;
+        }
+        const into = blinkStart !== null ? now - blinkStart : -1;
+        const shape = blinkShape(into) * blinkScale(happyW);
+        setValue(blinkKey, shape);
       }
     }
+
+    // Eye darts: small irregular movements around the learner, now and then a
+    // short look away; mostly at the learner while listening. Eased, no jitter.
+    if (vrm.lookAt && now > nextEyeAt) {
+      const dart = eyeDart(Math.random(), Math.random(), Math.random(), Math.random(), listening);
+      eyeWant.set(dart.x, dart.y, 0);
+      nextEyeAt = now + dart.durationMs;
+    }
+    if (vrm.lookAt) {
+      const camPos = camera.position;
+      eyeTmp.set(camPos.x + eyeWant.x, camPos.y + eyeWant.y, camPos.z);
+      eyeTarget.position.lerp(eyeTmp, 1 - Math.exp(-dtS / EYE_TAU_S));
+    }
+
     // The body pose follows the mood shown on the face, and fades with it.
     if (mood !== "neutral") poseMood = mood;
     poseMoodLevel = ease(poseMoodLevel, mood === "neutral" ? 0 : 1, dtMs, MOOD_TAU_MS);
-    if (clipsOn && mixer) updateClips(dtMs / 1000, speaking);
-    else applyPose(now / 1000, dtMs, speaking); // clips off: exactly today's motion
-    vrm.update(dtMs / 1000);
+    if (clipsOn && mixer) updateClips(dtS, speaking);
+    else applyPose(now / 1000, dtMs, speaking);
+    vrm.update(dtS);
     renderer.render(scene, camera);
+    drawWindows.push({ start: drawStart, end: performance.now() });
+    if (drawWindows.length > 240) drawWindows.shift();
   }
 
   function setActive(on) {
@@ -414,7 +750,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
       for (const k of Object.keys(weights)) setValue(k, 0);
       vrm.expressionManager.update();
     }
-    if (!on) endReaction(); // the next chat starts clean, not mid-clap
+    if (!on) endReaction();
     if (on && rafId === null) rafId = requestAnimationFrame(frame);
   }
 
@@ -433,7 +769,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     rafId = null;
     resetClips();
     if (mixer) {
-      mixer = null; // stopAllAction ran in resetClips; the mixer holds only actions
+      mixer = null;
     }
     if (vrm) VRMUtils.deepDispose(vrm.scene);
     vrm = null;
@@ -449,11 +785,17 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
     pose,
     setListening,
     react,
+    reactForMood,
+    reactWave,
     motionState: () => ({
       clips: clipsOn,
+      loaded: clipsLoaded,
       base: clipsOn ? baseKind : null,
       reaction: reactionName,
       baseWeight: clipsOn && baseAction ? baseAction.getEffectiveWeight() : null,
+      mixamo: Object.keys(mixamoClips),
+      cc0: Object.keys(cc0Clips),
+      longestBlockMs: longestBlockMs(),
     }),
     expressions: () => [...available],
     headPosition,
@@ -467,7 +809,7 @@ export function createAvatar(canvas, { player, fps = 30 } = {}) {
 // before it is uploaded to the GPU.
 function capTextures(root) {
   const seen = new Set();
-  const resized = new Map(); // original image → its smaller copy (textures can share one image)
+  const resized = new Map();
   root.traverse((obj) => {
     const materials = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
     for (const m of materials) {

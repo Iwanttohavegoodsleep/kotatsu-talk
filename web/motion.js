@@ -89,10 +89,13 @@ export function bodyPose(t, state) {
 // The code-made layer that stays on top of the recorded clips (Plan 6): only the
 // listening lean and the angry/sad pose terms of bodyPose, zeros elsewhere.
 // Same bone names and directions as bodyPose; avatar.js adds these after the mixer.
+// state.suppress = { angry: bool, sad: bool }: when true, that mood's pose terms
+// are zeroed (its Mixamo clip already shows the mood; no double pose on top).
 export function poseOffsets(state) {
   const listen = state.listening ? 1 : 0;
   const w = clamp01(state.moodWeight);
-  const mood = (name) => (state.mood === name ? w : 0);
+  const suppress = state.suppress || {};
+  const mood = (name) => (state.mood === name && !suppress[name] ? w : 0);
   const sad = mood("sad");
   const angry = mood("angry");
   const lean = 0.09 * listen + 0.06 * sad + 0.07 * angry;
