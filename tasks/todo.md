@@ -3,10 +3,10 @@
 ## Where we are
 Updated: 2026-12-24. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** Gemini round 1: FAIL with 5 points (`tasks/briefs/mixamo-fix-1.md`). Replies are not slower (1.6 s, same as master). Mistral is fixing (dispatch `ctx_a03af3baa91b`); then Gemini again (dispatch `ctx_573c87dd7a05`), round 2.
+- **Now:** Gemini round 1: FAIL with 5 points (`tasks/briefs/mixamo-fix-1.md`). Replies are not slower (1.6 s, same as master). Mistral is fixing (dispatch `ctx_6ee2b580d36f`); then Gemini again (dispatch `ctx_573c87dd7a05`), round 2.
 - **Waiting on you:** nothing. The developer approved the clip list and the face in the preview: keep those values.
 - **Next:** Gemini round 2, then Claude's review, then the developer tries it in the app, then push.
-- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo` (work is uncommitted there: don't remove it), builder Mistral dispatch `ctx_a03af3baa91b`, round 1. Clips: `~/.local/share/japanese-tutor/mixamo/`, never commit them.
+- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo` (work is uncommitted there: don't remove it), builder Mistral dispatch `ctx_6ee2b580d36f`, round 2. Clips: `~/.local/share/japanese-tutor/mixamo/`, never commit them.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
