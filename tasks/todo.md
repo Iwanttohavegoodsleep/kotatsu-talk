@@ -4,8 +4,9 @@
 Updated: 2026-12-24. Overwrite these lines, don't add history (skill `catchup`).
 
 - **Now:** Mixamo body clips and the living face are done and on `master` (merge `b2776e2`; spec `docs/specs/2026-12-24-mixamo-body-face-design.md`). The developer tried it and approved. The FBX files stay in `~/.local/share/japanese-tutor/mixamo/`: never commit them.
-- **Waiting on you:** pick what's next. Also delete the PR bot in the Orca app on the VPS, if it is still there.
-- **Next:** nothing started. Open items are under "Next" and "Plan 6" below.
+- **Paused** by the developer on 2026-12-24. Start nothing until they say to resume.
+- **Waiting on you:** may the old GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
+- **Next (suggested order, not chosen yet):** 1. the default avatar's clothes flaw and the garbled file name; 2. load the local model when the page opens; 3. Plan 6 Task 2, gestures that fit her words (show a plan first).
 - **Open jobs:** none.
 
 ## Plan
