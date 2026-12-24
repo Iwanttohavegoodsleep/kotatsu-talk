@@ -3,10 +3,10 @@
 ## Where we are
 Updated: 2026-12-24. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** Mistral reports all points of `tasks/briefs/mixamo-fix-1.md` fixed. Gemini is evaluating round 2 (dispatch `ctx_75d29385ce8c`, brief `tasks/briefs/mixamo-eval-2.md`).
-- **Waiting on you:** nothing. The developer approved the clip list and the face in the preview: keep those values.
-- **Next:** on FAIL, back to Mistral (`ctx_6ee2b580d36f`). On PASS: Claude's review, then the developer tries it in the app, then push.
-- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo` (work is uncommitted there: don't remove it), with Gemini, round 2. Clips: `~/.local/share/japanese-tutor/mixamo/`, never commit them.
+- **Now:** mixamo: Gemini PASS (round 2). Claude reviewed it and fixed two bugs (no opening wave in a normal visit, clap played once). Full Verify passes (273 pytest, 166 node, browser 247/247, median 1.7 s).
+- **Waiting on you:** try the avatar at http://127.0.0.1:8001 (app running from the worktree) and say if it can be pushed.
+- **Next:** after the OK: commit in the worktree, merge to `master`, push, check GitHub `test`, remove the worktree, stop VOICEVOX and the app on 8001.
+- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo` (work is uncommitted there: don't remove it), with Claude, waiting for the developer. Clips: `~/.local/share/japanese-tutor/mixamo/`, never commit them.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
