@@ -1,11 +1,11 @@
 # To do
 
 ## Where we are
-Updated: 2026-12-23. Overwrite these lines, don't add history (skill `catchup`).
+Updated: 2026-12-24. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** Mistral built the Mixamo clips and the living face (its report: 270 pytest, 165 node, browser 243/243). Gemini is evaluating it (dispatch `ctx_573c87dd7a05`, round 1).
+- **Now:** Gemini round 1: FAIL with 5 points (`tasks/briefs/mixamo-fix-1.md`). Replies are not slower (1.6 s, same as master). Mistral is fixing (dispatch `ctx_a03af3baa91b`); then Gemini again (dispatch `ctx_573c87dd7a05`), round 2.
 - **Waiting on you:** nothing. The developer approved the clip list and the face in the preview: keep those values.
-- **Next:** Gemini's verdict (`tasks/briefs/mixamo-eval.md`; check: replies 2.6 s vs 1.2 s before, and the unlikely 2.1 ms loading block), then Claude's review, then the developer tries it in the app, then push.
+- **Next:** Gemini round 2, then Claude's review, then the developer tries it in the app, then push.
 - **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo` (work is uncommitted there: don't remove it), builder Mistral dispatch `ctx_a03af3baa91b`, round 1. Clips: `~/.local/share/japanese-tutor/mixamo/`, never commit them.
 
 ## Plan
