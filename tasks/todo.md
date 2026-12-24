@@ -3,10 +3,10 @@
 ## Where we are
 Updated: 2026-12-24. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** mixamo: Gemini PASS (round 2). Claude reviewed it and fixed two bugs (no opening wave in a normal visit, clap played once). Full Verify passes (273 pytest, 166 node, browser 247/247, median 1.7 s).
-- **Waiting on you:** try the avatar at http://127.0.0.1:8001 (app running from the worktree) and say if it can be pushed.
-- **Next:** after the OK: commit in the worktree, merge to `master`, push, check GitHub `test`, remove the worktree, stop VOICEVOX and the app on 8001.
-- **Open jobs:** mixamo, run `run_d3ed7115fd90`, worktree `~/orca/workspaces/japanese-tutor/mixamo` (work is uncommitted there: don't remove it), with Claude, waiting for the developer. Clips: `~/.local/share/japanese-tutor/mixamo/`, never commit them.
+- **Now:** Mixamo body clips and the living face are done and on `master` (merge `b2776e2`; spec `docs/specs/2026-12-24-mixamo-body-face-design.md`). The developer tried it and approved. The FBX files stay in `~/.local/share/japanese-tutor/mixamo/`: never commit them.
+- **Waiting on you:** pick what's next. Also delete the PR bot in the Orca app on the VPS, if it is still there.
+- **Next:** nothing started. Open items are under "Next" and "Plan 6" below.
+- **Open jobs:** none.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
@@ -27,11 +27,8 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 - [x] Review view: phrase cards overlap (top furigana sticks into the card above), and ruby splits words (友 達) when the reading is wider than its kanji
 - [x] Setup screen looks plain: visual upgrade (PR #63)
 - [x] Setup screen: preview of the selected avatar (live on the stage, PR #63)
-- [ ] Avatar animations still look bad (developer 2026-12-16): replace them with animations from **Mixamo** (developer's choice, 2026-12-23)
-  - The developer downloads the picked ones (needs their free Adobe ID): FBX, "Without Skin". Claude first gives a short shopping list: idle, listening, explaining, greeting, bow, and one per mood.
-  - Licence: free to use in projects, but the raw animation files may not be passed on (Adobe forum answer; read the official FAQ, https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html, before starting). So keep the files out of git, and keep the CC0 clips in `web/motions/` as the fallback.
-  - Technique to check: three-vrm's `loadMixamoAnimation` example (FBXLoader, then map the bones onto the VRM).
-  - First check on the new default avatar: grey patches at the collar and cuffs, white slits at the waist. From the file or from our drawing?
+- [x] Avatar animations: Mixamo clips and a living face (`3e8f6fb`)
+- [ ] Default avatar: grey patches at the collar and cuffs, white slits at the waist. From the file or from our drawing?
 - [x] VOICEVOX not running = no voice: Start voice button on the setup screen (PR #59)
 - [ ] Optional: let the tutor pick the place ("Surprise me")
 - [ ] Bug: a Japanese own-model file name shows garbled text (wrong decoding)
