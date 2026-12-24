@@ -43,6 +43,8 @@ The tutor model stays loaded on the GPU (~6.4 GB) while Ollama runs, so replies 
 
 The tutor is shown as an avatar that moves its mouth while speaking and shows a mood with each reply. On a slower computer, set **Avatar: Off** on the setup screen: nothing is drawn or loaded then.
 
+**Optional: Mixamo body clips.** The avatar's body animations come from Mixamo (FBX files the developer downloaded, kept outside git because Adobe's licence forbids passing the raw files on). Put them in `~/.local/share/japanese-tutor/mixamo/` (or set `TUTOR_MIXAMO_DIR`) and the app serves them at `/mixamo/<name>.fbx` (with a list of what exists at `/mixamo/`). Without that folder, the CC0 clips in `web/motions/` are used instead, exactly as before. One missing Mixamo clip falls back to the CC0 clip for that role only; nothing breaks and no error is shown.
+
 To use your own avatar, choose **Avatar model → Load .vrm…** on the setup screen and pick a `.vrm` file (VRoid Studio and most VTuber tools export it; up to 100 MB). It stays in this browser only and is used every time until you pick **Default** again. A plain `.glb` won't work: it needs to be a `.vrm`.
 
 The page check (`uv run python experiments/browser_check.py`) also needs the test avatars once: `uv run python experiments/fetch_test_avatars.py`.
@@ -102,6 +104,7 @@ node --test web/*.test.js   # JavaScript ruby-rendering tests
 | `TUTOR_CLOUD_API_KEY` | (none) | Cloud mode only: your API key. Unset = Cloud is unavailable |
 | `TUTOR_CLOUD_MODEL` | (none) | Cloud mode only: the model name at your provider (required with a key) |
 | `TUTOR_ASR_MODEL_DIR` | `~/.cache/japanese-tutor/sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01` | Where the speech-to-text model lives (filled by `uv run japanese-tutor-models`) |
+| `TUTOR_MIXAMO_DIR` | `~/.local/share/japanese-tutor/mixamo` | Optional: folder with the developer's Mixamo FBX clips (never committed). Missing = the CC0 clips in `web/motions/` are used |
 
 Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style has an `id`); use your `TUTOR_VOICEVOX_URL` instead of `http://127.0.0.1:50021` if you changed it. Check that character's terms and credit before switching.
 
@@ -110,6 +113,6 @@ Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style ha
 - Voice: VOICEVOX:四国めたん (speaker 2, ノーマル; see `docs/decisions/2026-12-voice-choice.md` for the terms)
 - Speech-to-text: [ReazonSpeech k2 zipformer](https://huggingface.co/reazon-research/reazonspeech-k2-v2) (Apache-2.0), run locally with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the CPU
 - Default avatar: a VRoid Studio model (the file names no author; its embedded license allows redistribution and needs no credit; see `docs/decisions/2026-12-avatar-choice.md`)
-- Avatar motions: 17 `.vrma` clips from 長生万屋's free pack (BOOTH 9262554, CC0), in `web/motions/` (see its README for the name map)
-- 3D: [three.js](https://threejs.org/) 0.187.0, [@pixiv/three-vrm](https://github.com/pixiv/three-vrm) 3.6.1 and [@pixiv/three-vrm-animation](https://github.com/pixiv/three-vrm) 3.6.1 (all MIT), vendored in `web/vendor/`
+- Avatar motions: 17 `.vrma` clips from 長生万屋's free pack (BOOTH 9262554, CC0), in `web/motions/` (see its README for the name map); used as the fallback when the optional Mixamo FBX clips (the developer's own downloads, not in git) are absent
+- 3D: [three.js](https://threejs.org/) 0.187.0, [@pixiv/three-vrm](https://github.com/pixiv/three-vrm) 3.6.1 and [@pixiv/three-vrm-animation](https://github.com/pixiv/three-vrm) 3.6.1 (all MIT), vendored in `web/vendor/`; FBXLoader and its dependencies (fflate, NURBSCurve) from three.js r187 (MIT), same folder
 - Scene pictures: backgrounds by Uncle Mugen (mugenjohncel), [Lemma Soft forums](https://lemmasoft.renai.us/forums/viewtopic.php?f=52&t=17302) (free for any use; the Cafe Memoria pictures allow only scaling, cropping, colour changes and filters; see `docs/decisions/2026-12-scene-pictures.md`)

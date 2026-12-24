@@ -251,6 +251,49 @@ def voice_credit() -> VoiceResponse:
     return VoiceResponse(credit=VOICE_CREDIT)
 
 
+def _mixamo_path(folder: Path, name: str) -> Path | None:
+    """The resolved path of one clip, or None when the name is not a plain *.fbx
+    file inside the folder (no .., no subdirectories, no symlink escape)."""
+    if not name or "/" in name or "\\" in name or name.startswith(".") or ".." in name:
+        return None
+    path = (folder / f"{name}.fbx").resolve()
+    # Resolve and check the result stays inside the folder (no symlink escape).
+    if not str(path).startswith(str(folder.resolve()) + "/") or not path.is_file():
+        return None
+    if path.suffix != ".fbx":
+        return None
+    return path
+
+
+@app.get("/mixamo/")
+def mixamo_index() -> dict[str, list[str]]:
+    """List the available Mixamo clip names (no extension), so the page only
+    requests files that exist (a 404 would log a console error in the browser).
+    A missing folder answers an empty list, not a 404."""
+    folder = load_settings().mixamo_dir
+    try:
+        names = sorted(
+            p.name[: -len(".fbx")] for p in folder.glob("*.fbx") if _mixamo_path(folder, p.name[: -len(".fbx")])
+        )
+    except OSError:
+        names = []
+    return {"clips": names}
+
+
+@app.get("/mixamo/{name}.fbx")
+def mixamo_clip(name: str) -> Response:
+    """Serve one Mixamo FBX clip from the developer's local folder (never committed).
+
+    Only plain *.fbx names from that folder: no subdirectories, no .., no other
+    file types. A missing folder or file is a plain 404 (the page falls back to
+    the CC0 clips silently).
+    """
+    path = _mixamo_path(load_settings().mixamo_dir, name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return Response(content=path.read_bytes(), media_type="application/octet-stream")
+
+
 @app.post("/api/transcribe", response_model=TranscribeResponse)
 async def transcribe(request: Request, rec: Recognizer = Depends(get_recognizer)) -> TranscribeResponse:
     body = await request.body()

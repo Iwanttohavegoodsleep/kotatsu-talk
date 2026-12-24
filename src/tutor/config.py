@@ -31,6 +31,7 @@ class Settings:
     cloud_api_key: str
     cloud_model: str
     voicevox_dir: Path
+    mixamo_dir: Path
 
 
 def load_settings() -> Settings:
@@ -58,4 +59,9 @@ def load_settings() -> Settings:
         cloud_api_key=os.environ.get("TUTOR_CLOUD_API_KEY", ""),
         cloud_model=os.environ.get("TUTOR_CLOUD_MODEL", ""),
         voicevox_dir=Path(os.environ.get("TUTOR_VOICEVOX_DIR", str(Path.home() / "opt" / "voicevox_engine"))),
+        # Optional Mixamo clips (FBX, the developer's own downloads; never committed).
+        # Missing folder = the CC0 clips in web/motions/ are used instead.
+        mixamo_dir=Path(
+            os.environ.get("TUTOR_MIXAMO_DIR", str(Path.home() / ".local" / "share" / "japanese-tutor" / "mixamo"))
+        ),
     )

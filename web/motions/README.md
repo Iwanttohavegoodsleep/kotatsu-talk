@@ -6,6 +6,14 @@ Source: BOOTH item [9262554](https://booth.pm/ja/items/9262554), 長生万屋,
 License: **CC0** — the author's own line: 「CC0で個人・法人問わず商用フリーです、好きなように自己責任でご活用願います。」
 (CC0, free for personal and commercial use by anyone; please use it at your own risk, as you like.)
 
+**Role: the fallback.** Since the Mixamo follow-up (spec
+`docs/specs/2026-12-24-mixamo-body-face-design.md`), these CC0 clips are the
+per-role fallback: when the developer's Mixamo FBX clips (served at
+`/mixamo/<name>.fbx` from `TUTOR_MIXAMO_DIR`, never committed) are missing for a
+role, the CC0 clip for that role plays instead. `surprised` and `heart` have no
+Mixamo clip and always use these. Without the Mixamo folder, everything works
+exactly as before with these clips alone.
+
 The 17 clips below are copied from the pack with short ASCII names and played on
 the avatar via `@pixiv/three-vrm-animation` (see `docs/specs/2026-12-08-avatar-gestures-design.md` §4.1).
 

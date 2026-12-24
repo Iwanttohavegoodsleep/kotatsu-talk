@@ -14,7 +14,6 @@ import {
 } from "./chat-state.js";
 import { hasReviewable, reviewRequest } from "./review-logic.js";
 import { parseMouth, acceptMood } from "./mouth.js";
-import { reactionFor, pickClip, GESTURE_CLIPS } from "./gestures.js";
 import { checkVrmFile, saveAvatar, loadSavedAvatar, clearAvatar, DEFAULT_AVATAR_CREDIT } from "./avatar-store.js";
 import { THEME_KEY, loadTheme, nextTheme } from "./theme.js";
 import * as icons from "./icons.js";
@@ -517,13 +516,16 @@ function showChosenAvatar() {
 
 async function useDefaultAfterFailure() {
   ownAvatar = null;
+  // Clear the saved file first: the failure message below is the signal that
+  // the default is back, so a reload right after it must not find the broken
+  // (or previous) avatar still in storage.
+  await clearAvatar().catch(() => {});
   showAvatarChoice();
   avatarName.textContent = OWN_AVATAR_FAILED;
   if (!chatView.hidden) {
     avatarStatus.textContent = OWN_AVATAR_FAILED; // shown above the chat, which goes on as usual
     avatarStatus.hidden = false;
   }
-  await clearAvatar().catch(() => {});
   showChosenAvatar();
   ensureStageAvatar(); // the stage falls back to the default too (no-op while its load failed)
 }
@@ -579,7 +581,7 @@ function ensureStageAvatar() {
           stageCanvas = null;
           return;
         }
-        stageAvatar = createAvatar(stageCanvas, { player });
+        stageAvatar = createAvatar(stageCanvas, { player, clips: "idle" }); // the stage needs only the idle clips
       }
       await savedAvatarReady; // the saved own model (if any) is known by now
       if (token !== stageToken) return;
@@ -723,6 +725,8 @@ window.__avatar = {
   pose: () => (avatar ? avatar.pose() : null),
   motionState: () => (avatar ? avatar.motionState() : null),
   react: (name) => (avatar ? avatar.react(name) : null),
+  reactForMood: (mood, gesture, last) => (avatar ? avatar.reactForMood(mood, gesture, last) : null),
+  reactWave: () => (avatar ? avatar.reactWave() : null),
   hipsWorld: () => (avatar ? avatar.hipsWorld() : null),
   ready: () => avatar !== null,
 };
@@ -991,11 +995,8 @@ async function requestReply(userText, spoken = false) {
       // The opening line gets a wave once its speech starts; the wave wins over the
       // mood's reaction for that reply (the face still takes the mood).
       if (opening) {
-        const wave = pickClip(GESTURE_CLIPS.wave, null, Math.random());
-        if (wave) {
-          lastReaction = wave;
-          avatar?.react(wave);
-        }
+        const wave = avatar?.reactWave();
+        if (wave) lastReaction = wave;
       }
     };
     if (speakable) speakReply(speakable, conversationId, onAudio);
@@ -1051,12 +1052,11 @@ async function requestMood(messages, reply, turn, conversationId, opening = fals
       turnMood = body.mood;
       avatar?.setMood(body.mood);
       setStatusMood(body.mood);
-      // The body reacts to the mood (Plan 6 Task 1); a null reaction is a no-op.
+      // The body reacts to the mood (Plan 6 Task 1 + Mixamo); a null reaction is a no-op.
       // The opening line's wave wins: no mood reaction for that reply.
       if (!opening) {
-        const reaction = reactionFor(body.mood, "none", lastReaction, Math.random());
+        const reaction = avatar?.reactForMood(body.mood, "none", lastReaction);
         if (reaction) lastReaction = reaction;
-        avatar?.react(reaction);
       }
     }
   } catch {
