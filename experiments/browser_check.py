@@ -2326,15 +2326,6 @@ with sync_playwright() as p:
     c_cl, pg = cloud_page(True)
     clog_errors = []
     pg.on("pageerror", lambda e: clog_errors.append(str(e)))
-    dialogs = []
-    dialog_accept = {"value": False}
-    def on_dialog(d):
-        dialogs.append(d.message)
-        if dialog_accept["value"]:
-            d.accept()
-        else:
-            d.dismiss()
-    pg.on("dialog", on_dialog)
     pg.goto(URL)
     pg.wait_for_function("!document.querySelector('#provider option[value=\"cloud\"]').disabled", timeout=10000)
     hint_on = pg.evaluate("document.getElementById('provider-hint').textContent")
@@ -2344,27 +2335,42 @@ with sync_playwright() as p:
     check("cloud setup help: fold-out hidden when Cloud is available",
           help_hidden["hidden"] and not help_hidden["visible"], str(help_hidden))
 
-    pg.select_option("#provider", "cloud")
-    pg.wait_for_timeout(500)
-    check("switching to Cloud: cancel keeps Local (the confirm names the host)",
-          pg.input_value("#provider") == "local"
-          and dialogs == ["OK to send your conversation text to cloud.example.com?"]
-          and pg.evaluate("document.getElementById('provider-notice').hidden"), str(dialogs))
-
-    pg.reload()
-    pg.wait_for_function("!document.querySelector('#provider option[value=\"cloud\"]').disabled", timeout=10000)
-    check("a reload starts on Local again (the choice is not saved)",
-          pg.input_value("#provider") == "local" and pg.evaluate("document.getElementById('provider-notice').hidden"))
-
-    dialogs.clear()
-    dialog_accept["value"] = True
-    pg.select_option("#provider", "cloud")
-    pg.wait_for_timeout(500)
     setup_notice = pg.locator("#provider-notice").inner_text()
-    check("after OK: Cloud is chosen and the notice on the setup screen names the host",
-          pg.input_value("#provider") == "cloud" and dialogs == ["OK to send your conversation text to cloud.example.com?"]
+    check("a key on the server: Cloud is chosen by itself and the notice names the host",
+          pg.input_value("#provider") == "cloud"
+          and pg.locator("#provider-buttons [aria-pressed='true']").inner_text() == "Cloud"
           and setup_notice == "Your conversation text is sent to cloud.example.com. Your voice stays on this computer.",
           repr(setup_notice))
+
+    pg.select_option("#provider", "local")
+    check("switching to Local hides the notice",
+          pg.input_value("#provider") == "local" and pg.evaluate("document.getElementById('provider-notice').hidden"))
+    pg.reload()
+    pg.wait_for_function("!document.querySelector('#provider option[value=\"cloud\"]').disabled", timeout=10000)
+    check("a reload starts on Cloud again (the choice is not saved)", pg.input_value("#provider") == "cloud")
+
+    # Start pressed before the server has said whether there is a key: the first
+    # LLM call waits for the answer, so the conversation begins on Cloud.
+    c_slow, slow = cloud_page(True)
+    slow.unroute("**/api/health")
+    held = []
+    slow.route("**/api/health", lambda r: held.append(r))
+    first = []
+    def slow_chat(route):
+        first.append({k.lower(): v for k, v in route.request.headers.items()}.get("x-tutor-provider"))
+        route.fulfill(json={"reply": {"text": "はい。", "segments": [{"text": "はい。", "reading": None}]}})
+    slow.route("**/api/chat", slow_chat)
+    slow.route("**/api/role", lambda r: r.fulfill(json={"role": None}))
+    slow.route("**/api/mood", lambda r: r.fulfill(json={"mood": "neutral"}))
+    slow.route("**/api/speak", lambda r: r.fulfill(status=503, json={"detail": "off"}))
+    slow.goto(URL, wait_until="domcontentloaded")
+    slow.click("#start-btn"); slow.wait_for_timeout(700)
+    early = list(first)
+    held[0].fulfill(json={"cloud_available": True, "cloud_host": "cloud.example.com"})
+    slow.wait_for_selector(".message.tutor", timeout=15000)
+    check("Start before the Local/Cloud answer: the first call waits and goes to Cloud",
+          early == [] and first == ["cloud"], f"early {early}, then {first}")
+    c_slow.close()
 
     seen_headers = {"chat": [], "mood": []}
     def fake_chat(route):
@@ -2388,17 +2394,13 @@ with sync_playwright() as p:
           and chat_notice == "Your conversation text is sent to cloud.example.com. Your voice stays on this computer.",
           f"chat {seen_headers['chat']}, mood {seen_headers['mood']}, notice {chat_notice!r}")
 
-    # Back to setup, then Local -> Cloud again: no second confirm in this page load.
+    # Back to setup, then Local -> Cloud again.
     pg.click("#end-btn")
     if pg.is_visible("#review-view"):
         pg.click("#new-btn")
-    dialogs.clear()
-    dialog_accept["value"] = False  # would cancel if a dialog wrongly appeared
     pg.select_option("#provider", "local")
     pg.select_option("#provider", "cloud")
-    pg.wait_for_timeout(500)
-    check("Local -> Cloud again in the same page load asks no second time",
-          pg.input_value("#provider") == "cloud" and dialogs == [], str(dialogs))
+    check("Local -> Cloud again works", pg.input_value("#provider") == "cloud")
 
     # A cloud 4xx shows the server's plain message.
     pg.unroute("**/api/chat")

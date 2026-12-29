@@ -1,6 +1,6 @@
 // The Local/Cloud choice, as pure logic: no DOM and no storage, so node --test can
-// cover it. The choice is never saved: every page load starts on Local, and the
-// first switch to Cloud in a page load asks once (spec 2026-12-08, rulings §8).
+// cover it. Setting up a cloud key is the learner's OK (decision 0006): every page
+// load starts on Cloud when the server has a key, on Local otherwise.
 
 export const PROVIDER_HEADER = "X-Tutor-Provider";
 
@@ -64,11 +64,12 @@ export function showSetupHelp(state) {
 }
 
 export function createProviderState() {
-  return { provider: "local", confirmed: false, cloudAvailable: false, cloudHost: "" };
+  return { provider: "local", picked: false, cloudAvailable: false, cloudHost: "" };
 }
 
 // /api/health gives only cloud_available and the host name: never the key or the URL.
 // Junk health (server down, old shape) means unavailable, so Cloud stays off.
+// A choice the learner already made on this page is kept.
 export function withHealth(state, health) {
   const available = !!(health && health.cloud_available === true);
   const host = health && typeof health.cloud_host === "string" ? health.cloud_host : "";
@@ -76,12 +77,8 @@ export function withHealth(state, health) {
     ...state,
     cloudAvailable: available,
     cloudHost: host,
-    provider: available ? state.provider : "local",
+    provider: !available ? "local" : state.picked ? state.provider : "cloud",
   };
-}
-
-export function confirmText(host) {
-  return `OK to send your conversation text to ${host || "your cloud provider"}?`;
 }
 
 export function noticeText(state) {
@@ -93,13 +90,8 @@ export function providerHeader(state) {
   return state.provider;
 }
 
-// Switching to Cloud for the first time in this page load needs a confirm; cancel
-// keeps Local (and asks again next time). Later switches back to Cloud do not ask.
-export function requestProvider(state, wanted, confirmFn) {
-  if (wanted === "local") return { ...state, provider: "local" };
+export function requestProvider(state, wanted) {
+  if (wanted === "local") return { ...state, provider: "local", picked: true };
   if (wanted !== "cloud" || !state.cloudAvailable) return { ...state };
-  if (state.confirmed) return { ...state, provider: "cloud" };
-  const ok = confirmFn ? confirmFn(confirmText(state.cloudHost)) : false;
-  if (!ok) return { ...state, provider: "local" };
-  return { ...state, provider: "cloud", confirmed: true };
+  return { ...state, provider: "cloud", picked: true };
 }

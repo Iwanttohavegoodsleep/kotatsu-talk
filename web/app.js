@@ -231,9 +231,9 @@ function setStatusMood(mood) {
 }
 setStatusMood("neutral");
 
-// Local/Cloud choice (Plan 7 Task 3): starts on Local on every page load and is
-// never saved. Cloud is offered only when /api/health says the server has a key
-// and a model; the notice stays visible while Cloud is on.
+// Local/Cloud choice: never saved. Cloud is offered, and chosen by itself, when
+// /api/health says the server has a key and a model (decision 0006); the notice
+// stays visible while Cloud is on.
 let providerState = createProviderState();
 
 // The "How to set up Cloud" fold-out (spec 2026-12-16): shown only while Cloud
@@ -305,22 +305,26 @@ function refreshProviderUI() {
   setupUI?.syncProvider(); // the Cloud button follows the option's disabled flag
 }
 providerSelect.addEventListener("change", () => {
-  providerState = requestProvider(providerState, providerSelect.value, (msg) => window.confirm(msg));
-  providerSelect.value = providerState.provider; // a cancelled confirm snaps back to Local
+  providerState = requestProvider(providerState, providerSelect.value);
+  providerSelect.value = providerState.provider;
   refreshProviderUI();
 });
 refreshProviderUI();
-fetch("/api/health")
+const providerReady = fetch("/api/health")
   .then((res) => (res.ok ? res.json() : null))
   .then((body) => {
     providerState = withHealth(providerState, body);
+    providerSelect.value = providerState.provider;
     refreshProviderUI();
   })
   .catch(() => {}); // server unreachable: Cloud stays disabled with the hint
 
 // Every LLM call carries the chosen provider. Voice calls (/api/speak,
 // /api/transcribe) never do: voice stays on this computer in both modes.
-function llmFetch(url, options = {}) {
+// Start pressed right after the page opened waits for the Local/Cloud answer, so a
+// conversation never begins on the wrong one.
+async function llmFetch(url, options = {}) {
+  await providerReady;
   const headers = new Headers(options.headers || {});
   headers.set(PROVIDER_HEADER, providerHeader(providerState));
   return fetch(url, { ...options, headers });

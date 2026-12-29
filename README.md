@@ -51,11 +51,13 @@ The page check (`uv run python experiments/browser_check.py`) also needs the tes
 
 ## Cloud LLM (optional)
 
-The setup screen has a **Local / Cloud** choice. Local (Ollama on your PC) is the default. Cloud sends the tutor's thinking to an LLM provider you pick, with your own API key, which helps on a computer without a strong GPU.
+The setup screen has a **Local / Cloud** choice. Without a cloud key, the app uses Local (Ollama on your PC). Once you set up a key, it starts on Cloud. Cloud sends the tutor's thinking to an LLM provider you pick, with your own API key, which helps on a computer without a strong GPU.
 
-**What is sent:** in Cloud mode, the *text* of the conversation (your transcribed words, the tutor prompt, your level and scenario) goes to your provider. **Your voice never leaves the computer**: speech-to-text and the tutor's voice stay local. While Cloud is on, the page shows which host gets the text. Nothing is sent unless you choose Cloud, and every page load starts in Local again.
+**What is sent:** in Cloud mode, the *text* of the conversation (your transcribed words, the tutor prompt, your level and scenario) goes to your provider. **Your voice never leaves the computer**: speech-to-text and the tutor's voice stay local. While Cloud is on, the page shows which host gets the text. Nothing is sent to a provider unless you set up a key. With a key, every page load starts on Cloud; choose **Local** to keep the text on your computer.
 
-**Turn it on:** set three environment variables before starting the app. Any provider with an OpenAI-style chat API works. Example with a free Google Gemini key (create one in [Google AI Studio](https://aistudio.google.com/apikey)):
+**The easy way (Google Gemini):** run `./start-cloud.sh`. It asks for your key once, saves it outside the project and starts the app.
+
+**By hand:** set three environment variables before starting the app. Any provider with an OpenAI-style chat API works. Example with a free Google Gemini key (create one in [Google AI Studio](https://aistudio.google.com/apikey)):
 
 ```bash
 export TUTOR_CLOUD_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai/"

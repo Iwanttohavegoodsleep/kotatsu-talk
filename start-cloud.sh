@@ -47,5 +47,5 @@ fi
 
 # shellcheck disable=SC1090
 source "$file"
-echo "Open http://127.0.0.1:8000 and choose Cloud under Tutor model. Press Ctrl+C here to stop."
+echo "Open http://127.0.0.1:8000. Press Ctrl+C here to stop."
 exec uv run japanese-tutor

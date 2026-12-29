@@ -58,5 +58,5 @@ Why: not everyone has a GPU (the dev VPS has none), and a cloud model can be str
 
 ## 8. Rulings (developer, 2026-12-08)
 - The first switch to Cloud in a session asks once: "OK to send your conversation text to <host>?" Cancel keeps Local. The visible notice stays while Cloud is on.
-- **The Local/Cloud choice is not remembered.** Unlike level, speed and theme, it is not saved in `localStorage`: every page load starts in Local, and the one-time confirm runs on the first switch to Cloud in that page load ("session" = one page load). This keeps Cloud from turning on by itself (anti-goal in §6).
+- *(Changed 2026-12-29 by `docs/decisions/0006-start-on-cloud-with-a-key.md`: with a key, the page starts on Cloud and doesn't ask.)* **The Local/Cloud choice is not remembered.** Unlike level, speed and theme, it is not saved in `localStorage`: every page load starts in Local, and the one-time confirm runs on the first switch to Cloud in that page load ("session" = one page load). This keeps Cloud from turning on by itself (anti-goal in §6).
 - No Japanese quality score for cloud models (`model_check.py` is not extended).
