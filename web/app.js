@@ -14,7 +14,7 @@ import {
 } from "./chat-state.js";
 import { hasReviewable, reviewRequest } from "./review-logic.js";
 import { parseMouth, acceptMood } from "./mouth.js";
-import { checkVrmFile, saveAvatar, loadSavedAvatar, clearAvatar, DEFAULT_AVATAR_CREDIT } from "./avatar-store.js";
+import { checkVrmFile, saveAvatar, loadSavedAvatar, clearAvatar, DEFAULT_AVATAR_CREDIT, readableName } from "./avatar-store.js";
 import { THEME_KEY, loadTheme, nextTheme } from "./theme.js";
 import * as icons from "./icons.js";
 import { PLACES, PLACE_KEY, placeById, pickImage } from "./places.js";
@@ -435,7 +435,7 @@ const savedAvatarReady = loadSavedAvatar()
 function showAvatarChoice() {
   ownOption.hidden = ownAvatar === null;
   avatarSelect.value = ownAvatar ? "own" : "default";
-  avatarName.textContent = ownAvatar ? ownAvatar.name : ""; // textContent only
+  avatarName.textContent = ownAvatar ? readableName(ownAvatar.name) : ""; // textContent only
   avatarCreditEl.textContent = ownAvatar || avatarToggle.value === "off" ? "" : DEFAULT_AVATAR_CREDIT;
   setupUI?.syncStage(); // the stage chip names the chosen model
 }
@@ -489,7 +489,7 @@ avatarFile.addEventListener("change", async () => {
   try {
     await saveAvatar(ownAvatar.blob, ownAvatar.name);
   } catch {
-    avatarName.textContent = `${file.name} (for now: the browser couldn't save it for next time)`;
+    avatarName.textContent = `${readableName(file.name)} (for now: the browser couldn't save it for next time)`;
   }
 });
 
@@ -631,7 +631,7 @@ setupUI = initSetupView({
   getStageState: () => ({
     on: avatarToggle.value !== "off",
     failed: stageFailed,
-    name: ownAvatar ? ownAvatar.name : "Default",
+    name: ownAvatar ? readableName(ownAvatar.name) : "Default",
   }),
   onPlacePicked: () => updateStageScene(),
 });

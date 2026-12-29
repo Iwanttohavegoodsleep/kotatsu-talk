@@ -17,6 +17,34 @@ export function checkVrmFile(file) {
   return null;
 }
 
+// The characters of bytes 128-255 in the old PC alphabet (code page 437).
+const CP437_HIGH =
+  "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐" +
+  "└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
+
+// A Japanese zip unpacked by a tool that guesses the wrong alphabet leaves names
+// like "öNûûì╒.vrm" on the disk. Turns such a name back into Japanese ("年末祭.vrm");
+// any other name comes back unchanged. For showing only: the file is not renamed.
+export function readableName(name) {
+  const bytes = [];
+  let oddSymbol = false; // a non-letter like ╒: real European names ("Noël") have none
+  for (const ch of name.normalize("NFC")) {
+    const code = ch.codePointAt(0);
+    const high = CP437_HIGH.indexOf(ch);
+    if (code < 128) bytes.push(code);
+    else if (high >= 0) bytes.push(128 + high);
+    else return name;
+    if (code >= 128 && !/\p{Script=Latin}/u.test(ch)) oddSymbol = true;
+  }
+  if (!oddSymbol) return name;
+  try {
+    const text = new TextDecoder("shift_jis", { fatal: true }).decode(new Uint8Array(bytes));
+    return /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(text) ? text : name;
+  } catch {
+    return name; // not Japanese text after all
+  }
+}
+
 function openDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);

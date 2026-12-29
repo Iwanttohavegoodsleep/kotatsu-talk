@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkVrmFile, DEFAULT_AVATAR_CREDIT } from "./avatar-store.js";
+import { checkVrmFile, DEFAULT_AVATAR_CREDIT, readableName } from "./avatar-store.js";
 
 const MB = 1024 * 1024;
 
@@ -26,4 +26,16 @@ test("checkVrmFile: over 100 MB → too big", () => {
 test("the default avatar's credit names its tool and license", () => {
   assert.equal(DEFAULT_AVATAR_CREDIT,
     "Avatar: made with VRoid Studio (redistribution allowed)");
+});
+
+test("readableName repairs a Japanese name that was unzipped with the wrong alphabet", () => {
+  assert.equal(readableName("öNûûì╒2022 ÅùÉ½C  v1.0.2.vrm"), "年末祭2022 女性C  v1.0.2.vrm");
+  assert.equal(readableName("öNûûì╒.vrm".normalize("NFD")), "年末祭.vrm"); // accents stored as separate characters
+});
+
+test("readableName leaves every other name alone", () => {
+  for (const name of ["girl.vrm", "沙耶子 (チラ見).vrm", "Noël.vrm", "Zoé.vrm", "Jürgen Müller.vrm", "Señorita.vrm",
+    "50°.vrm", "öNûûì╒2022Å", "Привет.vrm", "🎀.vrm", ""]) { // the 8th is cut off halfway through a character
+    assert.equal(readableName(name), name);
+  }
 });
