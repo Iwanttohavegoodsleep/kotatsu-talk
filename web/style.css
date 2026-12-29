@@ -51,6 +51,7 @@ body.dark {
   --accent2: #c4a7ff;
   --on-accent: #0b1220;
   --good: #7bc47f;
+  --bad: #e5484d;
 }
 
 body.light {
@@ -64,6 +65,7 @@ body.light {
   --accent2: #7a55d6;
   --on-accent: #ffffff;
   --good: #3f9a4a;
+  --bad: #c0353a;
 }
 
 /* Small UI text is monospace; the Japanese uses the system sans. */
@@ -80,17 +82,7 @@ body.light {
 #cloud-setup-help summary,
 #cloud-copy-btn,
 #cloud-setup-block,
-footer,
-#review-status,
-.fix-count,
-.fix-label,
-#skip-review-btn,
-#again-btn,
-#new-btn,
-.review-talk-btn,
-.show-btn,
-.play-btn,
-.next-btn {
+footer {
   font-family: ui-monospace, Menlo, monospace;
 }
 
@@ -105,7 +97,7 @@ footer,
   padding: var(--app-pad);
 }
 
-/* ---------- Setup and review screens: one centered column ---------- */
+/* ---------- Setup screen: one centered column ---------- */
 
 #setup-view > :not(#setup-stage) {
   flex: none;
@@ -113,28 +105,25 @@ footer,
 
 /* The view fills the whole window and its padding centers the column, so the
    scroll bar sits at the window's edge and never on top of the content. */
-#setup-view,
-#review-view {
-  --column: 520px;
+#setup-view {
+  --column: 1220px;
   height: 100vh;
   margin: calc(-1 * var(--app-pad));
   padding: var(--app-pad) max(var(--app-pad), calc((100% + 2 * var(--app-pad) - var(--column)) / 2));
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
   overflow-y: auto;
   scrollbar-color: var(--line) transparent;
 }
 
-/* Setup is the wide stage screen; review stays a narrow column. */
-#setup-view {
-  --column: 1220px;
-  gap: 20px;
-}
-
-#review-view h2 {
-  font-size: 1.1rem;
-  margin: 8px 0 0;
+/* The review is a text page: one centered column, wider once it is finished. */
+#review-view {
+  height: 100vh;
+  margin: calc(-1 * var(--app-pad));
+  padding: calc(var(--app-pad) + 24px) var(--app-pad) 40px;
+  overflow-y: auto;
+  scrollbar-color: var(--line) transparent;
 }
 
 .group {
@@ -629,13 +618,15 @@ body.light .service-dot[data-state="problem"] {
 
   .stage-title {
     left: 18px;
+    right: 18px;
     top: 16px;
-    max-width: 52%;
+    max-width: none;
   }
 
+  /* The service status sits below the app's name, not on top of it. */
   .stage-services {
     right: 12px;
-    top: 12px;
+    top: 74px;
   }
 
   .stage-services .service-line {
@@ -1217,67 +1208,119 @@ body.light .message.error {
   }
 }
 
-/* ---------- Review screen, same style ---------- */
+/* ---------- Review screen: a text page (mockups 2026-12-29) ---------- */
+
+#review-page {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* The finished review is wider: fixes and phrases sit side by side. */
+#review-view.finished #review-page {
+  max-width: 1040px;
+}
+
+#review-heading {
+  font-size: 34px;
+  line-height: 1.2;
+  margin: 0;
+}
+
+#review-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
 
 #review-status {
-  font-size: 13px;
+  margin: 0;
   color: var(--muted);
-  min-height: 1em;
+  font-size: 15px;
 }
 
-#skip-review-btn,
-#again-btn,
-#new-btn,
-.review-talk-btn,
-.show-btn,
-.play-btn,
-.next-btn {
-  border: 0;
-  background: var(--soft);
-  color: var(--fg);
-  font-size: 13px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-#skip-review-btn:hover,
-#again-btn:hover,
-#new-btn:hover,
-.review-talk-btn:hover,
-.show-btn:hover,
-.play-btn:hover,
-.next-btn:hover {
-  background: var(--line);
-}
-
-.review-talk-btn.recording {
-  background: var(--accent);
-  color: #fff;
+#review-status:empty {
+  display: none;
 }
 
 #review-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 20px;
 }
 
+/* The wrong part: a red wavy underline. The changed part of the better
+   version: green and bold, so colour is not the only sign. */
+#review-view mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline wavy var(--bad) 2px;
+  text-underline-offset: 6px;
+}
+
+#review-view em {
+  font-style: normal;
+  color: var(--good);
+  font-weight: 700;
+}
+
+#review-view em rt {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* One fix at a time: the progress bars, then the step's groups. The mockup
+   puts 30 px between groups and keeps each label close to its own text; with
+   the page gap the level line sits 44 px above the bars. */
 .fix {
-  background: var(--panel);
-  border-radius: 12px;
-  padding: 14px 16px;
   display: flex;
   flex-direction: column;
+  gap: 30px;
+  margin-top: 30px;
+}
+
+.fix-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.steps {
+  display: flex;
   gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.steps i {
+  width: 34px;
+  height: 6px;
+  border-radius: 9px;
+  background: var(--line);
+}
+
+.steps i.on {
+  background: var(--accent);
+}
+
+.steps i.dn {
+  background: var(--good);
+}
+
+.steps span {
+  margin-left: 8px;
+}
+
+.fix-label {
+  font-size: 14px;
+  color: var(--muted);
 }
 
 .fix-kind {
-  font-weight: 600;
-}
-
-.fix-count,
-.fix-label {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--muted);
 }
 
@@ -1286,58 +1329,373 @@ body.light .message.error {
 .fix-better,
 .fix-why,
 .phrase-text,
-.phrase-english {
+.phrase-english,
+.praise-said,
+.praise-why,
+.conv-text {
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
 
-.fix-why,
-.phrase-english {
+/* The try step: the sentence large, with the wrong part underlined. */
+.fix[data-step="try"] .fix-said {
+  font-size: 32px;
+  line-height: 1.8;
+  font-weight: 500;
+}
+
+/* The answer: what was said small and muted, the better version large. */
+.fix[data-step="answer"] .fix-said {
+  font-size: 21px;
   color: var(--muted);
+}
+
+.fix-hint {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.fix-better {
+  font-size: 32px;
+  line-height: 1.8;
+  font-weight: 500;
+}
+
+.fix-why {
+  font-size: 18px;
+}
+
+.fix-misheard {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.try-row {
+  gap: 26px;
+}
+
+.try-label {
   font-size: 14px;
+  color: var(--muted);
+  line-height: 1.45;
 }
 
-.fix .review-talk-btn,
-.fix .show-btn,
-.fix .next-btn,
-.phrase .play-btn {
+.try-label b {
+  display: block;
+  color: var(--fg);
+  font-size: 16px;
+}
+
+/* Round buttons: the talk button and the play buttons. */
+.review-talk-btn {
+  width: 84px;
+  height: 84px;
+  flex: none;
+  border-radius: 50%;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.review-talk-btn.recording {
+  background: var(--bad);
+  color: #fff;
+}
+
+.review-talk-btn .ic {
+  width: 34px;
+  height: 34px;
+}
+
+.play-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  border: 0;
+  background: var(--soft);
+  color: var(--fg);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.play-btn:hover,
+.sec-btn:hover {
+  background: var(--line);
+}
+
+/* One main blue button per step; the others are grey. */
+.main-btn,
+.sec-btn {
+  height: 52px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 99px;
+  font: 700 16px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.main-btn {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.sec-btn {
+  background: var(--soft);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.next-btn {
   align-self: flex-start;
-  margin-top: 4px;
 }
 
-.phrases h3 {
-  font-size: 1rem;
-  margin: 0 0 6px;
+/* The quiet way out of the fix steps, below the main controls. */
+.skip-to-review-btn {
+  align-self: flex-start;
+  height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
-.phrase {
-  background: var(--panel);
-  border-radius: 12px;
-  padding: 16px 16px 12px; /* extra top room: the first line's furigana sits above the text */
+.show-btn {
+  height: 52px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--soft);
+  color: var(--fg);
+  font: 600 16px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.show-btn:hover {
+  background: var(--line);
+}
+
+/* The finished review: praise, then fixes and phrases side by side. */
+.praise {
+  border-left: 5px solid var(--good);
+  padding: 4px 0 4px 18px;
+  margin: 16px 0 20px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-/* Cards must not touch: a touching card lets the top furigana spill into the card above. */
-.phrase + .phrase {
-  margin-top: 10px;
+.praise-said {
+  font-size: 26px;
+  line-height: 1.6;
 }
 
-.play-btn {
-  display: inline-flex;
-  align-items: center;
+.praise-why {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 64px;
+  align-items: start;
+}
+
+.review-section {
+  min-width: 0;
+}
+
+.review-section h2 {
+  font-size: 20px;
+  margin: 0 0 8px;
+}
+
+.li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.li:last-child {
+  border-bottom: 0;
+}
+
+.li > .li-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.li .play-btn {
+  margin-top: 14px;
+}
+
+.li-said {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.li-better {
+  font-size: 22px;
+  line-height: 1.7;
+  margin-top: 10px; /* room for the furigana above the better line */
+}
+
+.li-why {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.phrase .phrase-text {
+  font-size: 22px;
+  line-height: 1.7;
+}
+
+.phrase .phrase-english {
+  color: var(--muted);
+  font-size: 15px;
 }
 
 .no-fixes {
   color: var(--muted);
+  margin: 0;
+}
+
+/* Read the conversation again: closed until opened. */
+#review-conv {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+
+#review-conv summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+#review-conv summary::-webkit-details-marker {
+  display: none;
+}
+
+#review-conv summary::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex: none;
+  background: currentColor;
+  clip-path: polygon(30% 20%, 50% 50%, 30% 80%, 38% 88%, 66% 50%, 38% 12%);
+  transition: transform 0.15s;
+}
+
+#review-conv[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.conv-lines {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 0 26px;
+}
+
+.conv-line {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  font-size: 18px;
+}
+
+.conv-who {
+  color: var(--muted);
+  font-size: 14px;
+  padding-top: 3px;
 }
 
 #review-end {
   display: flex;
-  gap: 10px;
-  margin-top: auto;
-  padding-top: 12px;
+  gap: 12px;
+  margin-top: 34px;
+  flex-wrap: wrap;
+}
+
+#skip-review-btn {
+  align-self: flex-start;
+  margin-top: 20px;
+}
+
+/* Low windows (1280x800 laptops): the finished page tightens so both end
+   buttons stay in view with praise, fixes, phrases and the Cloud notice.
+   The fix steps keep the mockup spacing at every height. */
+@media (min-width: 761px) and (max-height: 900px) {
+  #review-view.finished {
+    padding-top: calc(var(--app-pad) + 12px);
+    padding-bottom: 24px;
+  }
+
+  #review-view.finished #review-heading {
+    font-size: 30px;
+  }
+
+  #review-view.finished #review-page {
+    gap: 10px;
+  }
+
+  #review-view.finished .praise {
+    margin: 10px 0 12px;
+  }
+
+  #review-view.finished .praise-said {
+    font-size: 22px;
+  }
+
+  #review-view.finished #review-body {
+    gap: 14px;
+  }
+
+  #review-view.finished .review-section h2 {
+    font-size: 18px;
+    margin-bottom: 6px;
+  }
+
+  #review-view.finished .li {
+    padding: 10px 0;
+  }
+
+  #review-view.finished .li-better {
+    margin-top: 6px;
+  }
+
+  #review-view.finished .li .play-btn {
+    margin-top: 10px;
+  }
+
+  #review-view.finished #review-conv {
+    margin-top: 10px;
+    padding-top: 12px;
+  }
+
+  #review-view.finished #review-end {
+    margin-top: 20px;
+  }
 }
 
 /* ---------- Below 760 px the avatar window stacks on top ---------- */
@@ -1356,5 +1714,42 @@ body.light .message.error {
     width: auto;
     height: 38vh;
     flex: none;
+  }
+
+  /* The review page at phone width: one column, smaller display text. */
+  #review-view {
+    padding-top: calc(var(--app-pad) + 12px);
+  }
+
+  #review-heading {
+    font-size: 26px;
+  }
+
+  .cols {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+
+  .fix[data-step="try"] .fix-said,
+  .fix-better {
+    font-size: 26px;
+  }
+
+  .try-row {
+    flex-wrap: wrap;
+  }
+
+  .praise-said {
+    font-size: 22px;
+  }
+
+  .li-better,
+  .phrase .phrase-text {
+    font-size: 20px;
+  }
+
+  .conv-line {
+    grid-template-columns: 52px 1fr;
+    font-size: 16px;
   }
 }

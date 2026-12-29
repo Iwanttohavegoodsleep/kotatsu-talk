@@ -55,3 +55,33 @@ test("holdResult: under MIN_HOLD_MS is a mis-click, at or above sends", () => {
   assert.equal(holdResult(0, 300), "send");
   assert.equal(holdResult(1000, 5000), "send");
 });
+
+test("isTalkKey: space on the focused talk button records too", () => {
+  assert.equal(isTalkKey({ code: "Space", repeat: false, targetTag: "BUTTON", talkButton: true }), true);
+});
+
+test("isTalkKey: space on any other button keeps its normal job", () => {
+  assert.equal(isTalkKey({ code: "Space", repeat: false, targetTag: "BUTTON" }), false);
+  assert.equal(isTalkKey({ code: "Space", repeat: false, targetTag: "BUTTON", talkButton: false }), false);
+});
+
+test("isTalkKey: space on a summary toggles the fold-out instead of recording", () => {
+  assert.equal(isTalkKey({ code: "Space", repeat: false, targetTag: "SUMMARY" }), false);
+  assert.equal(isTalkKey({ code: "Space", repeat: false, targetTag: "SUMMARY", talkButton: true }), false);
+});
+
+test("talkKeyInput flags the talk button through closest, other buttons stay plain", () => {
+  const talkBtn = { tagName: "BUTTON", closest: (sel) => (sel.includes("talk-btn") ? {} : null) };
+  const otherBtn = { tagName: "BUTTON", closest: () => null };
+  assert.deepEqual(talkKeyInput({ code: "Space", repeat: false, target: talkBtn }), {
+    code: "Space",
+    repeat: false,
+    targetTag: "BUTTON",
+    talkButton: true,
+  });
+  assert.deepEqual(talkKeyInput({ code: "Space", repeat: false, target: otherBtn }), {
+    code: "Space",
+    repeat: false,
+    targetTag: "BUTTON",
+  });
+});

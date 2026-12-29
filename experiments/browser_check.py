@@ -64,6 +64,15 @@ def synthesize(text: str) -> bytes:
         return r.content
 
 
+def silent_wav(seconds: float) -> bytes:
+    """A voice without sound, of an exact length."""
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
+        w.writeframes(b"\0\0" * int(24000 * seconds))
+    return out.getvalue()
+
+
 def secs(data: bytes) -> float:
     with wave.open(io.BytesIO(data)) as w:
         return w.getnframes() / w.getframerate()
@@ -298,6 +307,19 @@ with sync_playwright() as p:
     except PlaywrightTimeout:
         place_kept = False
     check("the Place choice is remembered", place_kept)
+
+    # Setup at phone width: the service status must not cover the app's name
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(300)
+    title_overlap = page.evaluate("""() => {
+      const t = document.querySelector(".stage-title").getBoundingClientRect();
+      return [...document.querySelectorAll(".stage-services .service-line")].some((s) => {
+        const r = s.getBoundingClientRect();
+        return r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top;
+      });
+    }""")
+    check("setup at 390 px: the service status does not cover the app's name", not title_overlap)
+    page.set_viewport_size({"width": 1280, "height": 720})
 
     # ---------- Service status on the setup screen (app-services) ----------
     # /api/services and its Start POST are faked in a side context: off shows
@@ -587,11 +609,37 @@ with sync_playwright() as p:
     def wait_ready(timeout=90):
         page.wait_for_function("!document.getElementById('talk-btn').disabled", timeout=timeout * 1000)
 
+    def leave_review():
+        """Leave the review page for setup, from any review state: Skip review
+        while waiting, Skip to your review (or the fix buttons) on a fix step,
+        the end buttons on the finished/failed/skipped page. The state can change
+        between the check and the click (a fast review answer hides the button),
+        so every click has a short timeout and the loop looks again."""
+        for _ in range(20):
+            if not page.is_visible("#review-view"):
+                return
+            try:
+                if page.is_visible("#new-btn"):
+                    page.click("#new-btn", timeout=2000)
+                    return
+                if page.is_visible("#skip-review-btn"):
+                    page.click("#skip-review-btn", timeout=2000)
+                elif page.locator(".fix .skip-to-review-btn").count() > 0:
+                    page.click(".fix .skip-to-review-btn", timeout=2000)
+                elif page.locator(".fix .next-btn").count() > 0:
+                    page.click(".fix .next-btn", timeout=2000)
+                else:
+                    page.wait_for_timeout(300)  # the review answer is still arriving
+                    continue
+            except PlaywrightTimeout:
+                pass  # the state changed mid-click; look again
+            page.wait_for_timeout(150)
+
     def end_to_setup():
-        """End; if that opened a review (the chat had a Japanese line), leave it with New."""
+        """End; if that opened a review (the chat had a Japanese line), leave it."""
         page.click("#end-btn")
         if page.is_visible("#review-view"):
-            page.click("#new-btn")
+            leave_review()
 
     # 10 timed spoken turns
     for i, clip in enumerate(CLIPS, 1):
@@ -1030,7 +1078,7 @@ with sync_playwright() as p:
     check("End mid-reaction ends the reaction (the next chat starts clean)",
           st_end is not None and st_end["reaction"] is None, str(st_end))
     if page.is_visible("#review-view"):
-        page.click("#new-btn")
+        leave_review()
     page.click("#start-btn")
 
     def side_page(init_extra="", storage=None, route_404=False):
@@ -1100,7 +1148,8 @@ with sync_playwright() as p:
     page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused", timeout=60000)
     page.click("#end-btn"); page.wait_for_timeout(200)
     check("End while speaking stops the audio", page.evaluate("window.__lastAudio.paused"))
-    page.click("#new-btn")  # End with Japanese lines opens the review; New goes back to setup
+    if page.is_visible("#review-view"):
+        leave_review()  # End with Japanese lines opened the review; leave it for setup
     page.click("#start-btn"); plays0 = page.evaluate("window.__plays")
     page.wait_for_function(f"window.__plays > {plays0}", timeout=60000); page.wait_for_timeout(3000)
     check("after a new Start only the new opening line is spoken", page.evaluate("window.__plays") == plays0 + 1,
@@ -1109,7 +1158,7 @@ with sync_playwright() as p:
     # End during transcription: nothing from the old conversation appears
     wait_ready(); hold(secs(CLIPS[3]) + 0.4, b64(CLIPS[3])); page.click("#end-btn"); page.wait_for_timeout(4000)
     if page.is_visible("#review-view"):
-        page.click("#new-btn")  # End opened a review (only if a Japanese line got through); New goes back to setup
+        leave_review()  # End opened a review (only if a Japanese line got through)
     page.click("#start-btn"); page.wait_for_timeout(8000)
     txt = page.locator("#messages").inner_text()
     check("End during transcription: nothing old appears", "heard by the tutor" not in txt, txt[:80].replace("\n", " / "))
@@ -1226,6 +1275,46 @@ with sync_playwright() as p:
         check("a normal visit → she waves at the opening line, without waiting for all clips", waved,
               str(wp.evaluate("window.__avatar.motionState()")))
         wc.close()
+
+        # Her voice can also win the race against her clips (a slow start). One clip is
+        # held back until she speaks: the wave then comes late instead of never, but
+        # not after the learner has already pressed Talk or sent a message.
+        for label, learner in (("she still waves", None), ("no late wave once Talk is pressed", "talk"),
+                               ("no late wave once a message is typed", "type")):
+            lc = browser.new_context(); lp = lc.new_page(); held, asked = [], []
+            lp.add_init_script(INIT)
+            lp.route("**/api/mood", lambda r: r.fulfill(json={"mood": "neutral"}))
+            lp.route("**/api/role", lambda r: r.fulfill(json={"role": None}))
+            lp.route("**/api/transcribe", lambda r: r.fulfill(json={"text": ""}))
+            lp.route("**/api/speak", lambda r: r.fulfill(body=silent_wav(8), content_type="audio/wav"))
+            lp.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "こんにちは。", "segments": [{"text": "こんにちは。", "reading": None}]}}))
+            lp.route("**/mixamo/talk-general.fbx", lambda r, _req, held=held: held.append(r))
+            lp.goto(URL); lp.click("#start-btn")
+            lp.wait_for_selector("#avatar-panel.speaking", timeout=15000)
+            lp.wait_for_function("window.__avatar.ready()", timeout=30000)
+            deadline = time.time() + 10
+            while not held and time.time() < deadline:
+                lp.wait_for_timeout(50)
+            early = lp.evaluate("window.__avatar.motionState()")
+            if learner == "talk":
+                lp.hover("#talk-btn"); lp.mouse.down(); lp.wait_for_timeout(400); lp.mouse.up()
+            elif learner == "type":  # its reply never comes: the wave must stay away while she thinks
+                lp.unroute("**/api/chat"); lp.route("**/api/chat", lambda r, _req, asked=asked: asked.append(r))
+                lp.fill("#message-input", "はい。"); lp.keyboard.press("Enter")
+            for r in held:
+                r.continue_()
+            lp.wait_for_function("window.__avatar.motionState().clips", timeout=15000)
+            try:
+                lp.wait_for_function("/^wave/.test(window.__avatar.motionState().reaction || '')", timeout=2000)
+                waved = True
+            except PlaywrightTimeout:
+                waved = False
+            check(f"the voice comes before the clips → {label}",
+                  bool(held) and early["clips"] is False and waved is (learner is None),
+                  f"held {len(held)}, clips before {early['clips']}, waved {waved}")
+            for r in asked:
+                r.abort()
+            lc.close()
 
         # Angry and sad play a Mixamo clip.
         for mood_name, expected in (("angry", ("angry", "pout")), ("sad", ("sad",))):
@@ -1594,7 +1683,7 @@ with sync_playwright() as p:
         old, ended = "", False
     page.click("#end-btn")
     if page.is_visible("#review-view"):
-        page.click("#new-btn")
+        leave_review()
     page.click("#start-btn"); wait_ready()
     txt = page.locator("#messages").inner_text()
     check("End while the tutor speaks: nothing from the old conversation shows afterwards",
@@ -1754,15 +1843,30 @@ with sync_playwright() as p:
     page.click("#start-btn"); wait_ready()
     type_turn("すしをたべますた")
     type_turn("ラーメンをにください")
+    # The chat bubbles are cleared when End is pressed, so the chat lang check
+    # runs here, while the chat is still on screen.
+    check("chat lines carry lang='ja' and the page stays lang='en'",
+          page.evaluate("document.documentElement.lang") == "en"
+          and page.locator(".message.learner .body").first.get_attribute("lang") == "ja"
+          and page.locator(".message.tutor .body").first.get_attribute("lang") == "ja")
     chat_reqs = sum("/api/chat" in u for u in requests)
     tr_reqs = sum("/api/transcribe" in u for u in requests)
     end_to_review()
     page.wait_for_selector(".fix", timeout=15000)
     check("End with Japanese lines shows the review with the first fix",
-          page.locator(".fix .fix-kind").inner_text() == "Wrong"
+          page.locator("#review-heading").inner_text() == "Review"
+          and page.locator(".fix .steps span").inner_text() == "Fix 1 of 2"
           and page.locator(".fix .fix-said").inner_text() == "すしをたべますた"
           and page.locator(".fix .review-talk-btn").count() == 1
-          and page.locator(".fix .show-btn").count() == 1)
+          and page.locator(".fix .show-btn").count() == 1
+          and page.locator(".fix .skip-to-review-btn").count() == 1)
+    said_mark = page.locator(".fix .fix-said mark")
+    check("the try step underlines the wrong part in red (wavy)",
+          said_mark.count() == 1 and said_mark.inner_text() == "す"
+          and said_mark.evaluate("e => getComputedStyle(e).textDecorationStyle") == "wavy")
+    check("review Japanese carries lang='ja'",
+          page.locator(".fix .fix-said").get_attribute("lang") == "ja"
+          and page.evaluate("document.documentElement.lang") == "en")
 
     # Try the fix with the space bar (works on the review screen while the try step shows)
     page.evaluate("c => { window.__clip = c; }", b64(CLIPS[4]))
@@ -1780,6 +1884,10 @@ with sync_playwright() as p:
           and sum("/api/transcribe" in u for u in requests) == tr_reqs + 1
           and sum("/api/chat" in u for u in requests) == chat_reqs,
           f"heard: {heard.strip()}")
+    better_em = page.locator(".fix .fix-better em")
+    check("the answer marks the changed part green and bold",
+          better_em.count() == 1 and better_em.inner_text() == "し"
+          and better_em.evaluate("e => getComputedStyle(e).fontWeight") in ("700", "bold"))
 
     plays0 = page.evaluate("window.__plays")
     page.click(".fix .play-btn"); page.wait_for_timeout(2500)
@@ -1790,14 +1898,31 @@ with sync_playwright() as p:
     check("misheard fix has no Hold to talk and shows the misheard text",
           page.locator(".fix .review-talk-btn").count() == 0
           and page.locator(".fix .fix-kind").inner_text() == "Misheard?"
-          and "I may have misheard this. Did you mean" in page.locator(".fix").inner_text())
+          and "I may have misheard this. Did you mean" in page.locator(".fix").inner_text()
+          and page.locator(".fix .next-btn").inner_text() == "See your review"
+          and page.locator(".fix .skip-to-review-btn").count() == 0)
     plays0 = page.evaluate("window.__plays")
     page.click(".fix .play-btn"); page.wait_for_timeout(2500)
     check("misheard ▶ plays", page.evaluate("window.__plays") > plays0)
     page.click(".fix .next-btn"); page.wait_for_timeout(300)
-    check("after the last fix the phrases are shown",
-          page.locator(".fix").count() == 0 and page.locator(".phrase").count() == 1
-          and "It looks delicious." in page.locator(".phrase").inner_text())
+    check("'See your review' opens the finished page: all fixes, phrases, closed conversation, end buttons",
+          page.locator("#review-heading").inner_text() == "Your review"
+          and page.locator(".fix").count() == 0
+          and page.locator(".li .fix-said").count() == 2
+          and page.locator(".li .fix-said mark").count() >= 1
+          and page.locator(".li .fix-better em").count() >= 1
+          and page.locator(".li .fix-kind").inner_text() == "Misheard?"
+          and page.locator(".phrase").count() == 1
+          and "It looks delicious." in page.locator(".phrase").inner_text()
+          and not page.locator("#review-conv").evaluate("e => e.open")
+          and page.locator("#review-conv-lines .conv-line").count() >= 2
+          and page.locator("#new-btn").is_visible() and page.locator("#again-btn").is_visible())
+    check("the finished page keeps lang='ja' on the Japanese and lang='en' on the page",
+          page.locator(".li .fix-said").first.get_attribute("lang") == "ja"
+          and page.locator(".li .fix-better").first.get_attribute("lang") == "ja"
+          and page.locator(".phrase-text").first.get_attribute("lang") == "ja"
+          and page.locator(".conv-text").first.get_attribute("lang") == "ja"
+          and page.evaluate("document.documentElement.lang") == "en")
     plays0 = page.evaluate("window.__plays")
     page.click(".phrase .play-btn"); page.wait_for_timeout(2500)
     check("phrase ▶ plays", page.evaluate("window.__plays") > plays0)
@@ -1810,56 +1935,90 @@ with sync_playwright() as p:
           page.input_value("#level") == "N5" and page.input_value("#scenario") == "ラーメン屋で注文する")
     type_turn("すしがすきです")
     end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
+    check("Skip to your review opens the finished page with all fixes, even untried ones",
+          page.locator("#review-heading").inner_text() == "Your review"
+          and page.locator(".li .fix-said").count() == 2
+          and page.locator(".fix-heard").count() == 0)
     page.click("#new-btn")
     check("New conversation shows setup", page.locator("#setup-view").is_visible() and page.locator("#review-view").is_hidden())
 
-    # Skip while waiting: the review answer is held 3 s in the page (like the slow-reply
+    # Skip while waiting: the review answer is held 6 s in the page (like the slow-reply
     # check above), so the waiting state is visible; after Skip the late answer is dropped.
     page.evaluate("""() => { window.__origFetch = window.fetch; window.fetch = async (u, o) => {
         if (!String(u).includes('/api/review')) return window.__origFetch(u, o);
         const res = await window.__origFetch(u, { ...o, signal: undefined });
         const body = await res.text();
-        await new Promise(r => setTimeout(r, 3000));
+        await new Promise(r => setTimeout(r, 6000));
         return new Response(body, { status: res.status, headers: res.headers }); }; }""")
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
     end_to_review()
-    check("while waiting: 'Reviewing your conversation…' and Skip review shown",
-          "Reviewing your conversation…" in page.locator("#review-status").inner_text()
-          and page.locator("#skip-review-btn").is_visible())
-    page.click("#skip-review-btn")
-    page.wait_for_timeout(4000)  # the late faked answer has arrived by now
+    check("while waiting: heading, waiting line, open conversation and Skip review shown",
+          "Looking back at your conversation" in page.locator("#review-heading").inner_text()
+          and "This can take a moment" in page.locator("#review-status").inner_text()
+          and page.locator("#skip-review-btn").is_visible()
+          and page.locator("#new-btn").is_hidden()
+          and page.locator("#review-conv").evaluate("e => e.open")
+          and page.locator("#review-conv-lines .conv-line").count() >= 2)
+    skipped = True
+    try:
+        page.click("#skip-review-btn", timeout=4000)
+    except PlaywrightTimeout:
+        skipped = False  # the held answer arrived mid-check; the checks below say so
+    page.wait_for_timeout(7000)  # the late faked answer has arrived by now
     check("Skip while waiting → a line says the review was skipped and what to do next",
-          "Review skipped." in page.locator("#review-status").inner_text())
-    check("Skip while waiting → end buttons, late answer not shown",
-          page.locator("#again-btn").is_visible() and page.locator("#new-btn").is_visible()
-          and page.locator(".fix").count() == 0 and page.locator("#review-body").inner_text().strip() == "")
-    page.click("#new-btn")
+          skipped and "Review skipped." in page.locator("#review-status").inner_text())
+    check("Skip while waiting → conversation and end buttons, late answer not shown",
+          skipped and page.locator("#again-btn").is_visible() and page.locator("#new-btn").is_visible()
+          and page.locator(".fix").count() == 0 and page.locator("#review-body").inner_text().strip() == ""
+          and page.locator("#review-conv-lines .conv-line").count() >= 2)
+    leave_review()
     check("back at setup after New", page.locator("#setup-view").is_visible())
 
-    # Leaving via Again also drops a late answer (Review Focus 4)
+    # Leaving early (Review Focus 4): "Skip to your review" pressed while a try is
+    # being recorded stops the mic, and nothing changes afterwards (the late
+    # transcription is dropped). The review answer is still held 3 s in the page.
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
-    end_to_review(); page.wait_for_timeout(300)
-    page.click("#again-btn"); page.wait_for_selector("#chat-view", state="visible")
-    page.wait_for_timeout(4000)
-    check("leaving via Again drops the late review answer",
-          page.locator("#review-view").is_hidden() and page.locator(".fix").count() == 0)
+    end_to_review()
+    page.wait_for_selector(".fix", timeout=15000)  # the held answer arrives after ~3 s
+    page.evaluate("c => { window.__clip = c; }", b64(CLIPS[4]))
+    page.locator("body").click(position={"x": 5, "y": 5})
+    tr_before = sum("/api/transcribe" in u for u in requests)
+    page.keyboard.down("Space"); page.wait_for_timeout(1200)
+    mics_during = page.evaluate("window.__liveMics")
+    page.click(".fix .skip-to-review-btn")
+    page.keyboard.up("Space")
+    page.wait_for_timeout(4000)  # a late transcription would have arrived by now
+    check("Skip to your review while recording: the mic is off and nothing changes afterwards",
+          mics_during == 1
+          and page.evaluate("window.__liveMics") == 0
+          and sum("/api/transcribe" in u for u in requests) == tr_before
+          and page.locator("#review-heading").inner_text() == "Your review"
+          and page.locator(".fix-heard").count() == 0
+          and page.locator(".li .fix-said").count() == 2)
+    page.click("#new-btn")
+    page.wait_for_selector("#setup-view", state="visible")
 
-    # Review 503 → its detail shown with the end buttons
+    # Review 503 → its detail shown with the conversation and the end buttons
     page.evaluate("() => { window.fetch = window.__origFetch; }")
     fake_review({"detail": "TEST REVIEW ERROR: the review service is down."}, status=503)
-    type_turn("みずをください")
+    page.click("#start-btn"); wait_ready(); type_turn("みずをください")
     end_to_review(); page.wait_for_timeout(1000)
-    check("review 503 → its detail shown, end buttons visible, skip hidden",
+    check("review 503 → its detail shown, conversation and end buttons visible, skip hidden",
           "TEST REVIEW ERROR" in page.locator("#review-status").inner_text()
-          and page.locator("#again-btn").is_visible() and page.locator("#skip-review-btn").is_hidden())
+          and page.locator("#again-btn").is_visible() and page.locator("#new-btn").is_visible()
+          and page.locator("#skip-review-btn").is_hidden()
+          and page.locator("#review-conv-lines .conv-line").count() >= 2)
     page.click("#new-btn")
 
     # 0 fixes → "Nothing to fix this time."
     fake_review({"fixes": [], "phrases": [{"text": {"text": "またあした", "segments": seg("またあした")}, "english": "See you tomorrow."}]})
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
     end_to_review(); page.wait_for_selector(".no-fixes", timeout=15000)
-    check("0 fixes → 'Nothing to fix this time.' plus phrases",
-          "Nothing to fix this time." in page.locator("#review-body").inner_text() and page.locator(".phrase").count() == 1)
+    check("0 fixes → finished page says 'Nothing to fix this time.' plus phrases",
+          page.locator("#review-heading").inner_text() == "Your review"
+          and "Nothing to fix this time." in page.locator("#review-body").inner_text()
+          and page.locator(".phrase").count() == 1)
 
     # ▶ then leave at once (PR #23 review): /api/speak is held 1.5 s in the page; the late
     # audio must not play on the setup screen.
@@ -1874,14 +2033,14 @@ with sync_playwright() as p:
           page.evaluate("window.__plays") == plays0, f"plays after leaving: {page.evaluate('window.__plays') - plays0}")
     page.evaluate("() => { window.fetch = window.__origFetch; }")
 
-    # Phrase cards (furigana fix): 3 phrases, one with 友達 whose reading is wider than
-    # its kanji, one with two neighbouring readings. Cards must show a visible gap,
-    # every reading stays inside its own card, a wide reading must not spread its word
-    # apart (友 達), and neighbouring readings must not overlap. Measured at 1280 and
-    # 390 px wide. The gap inside a word is measured on the painted pixels: range rects
-    # inside a <ruby> do not reflect where the glyphs are drawn. Screenshots go to
-    # experiments/results/phrase-cards-<tag>-<width>.png; set PHRASE_CARDS_BEFORE=1 when
-    # running on the old code so they are saved as "before".
+    # Phrase rows (furigana fix): 3 phrases, one with 友達 whose reading is wider than
+    # its kanji, one with two neighbouring readings. Rows must not overlap and must be
+    # separated by a line, every reading stays inside its own row, a wide reading must
+    # not spread its word apart (友 達), and neighbouring readings must not overlap.
+    # Measured at 1280 and 390 px wide. The gap inside a word is measured on the
+    # painted pixels: range rects inside a <ruby> do not reflect where the glyphs are
+    # drawn. Screenshots go to experiments/results/phrase-cards-<tag>-<width>.png; set
+    # PHRASE_CARDS_BEFORE=1 when running on the old code so they are saved as "before".
     PHRASE_CARDS = [
         {"text": {"text": "友達とべんきょうします",
                   "segments": [{"text": "友達", "reading": "ともだち"},
@@ -1930,15 +2089,26 @@ with sync_playwright() as p:
     RUBY_GEOM = """() => {
       const host = document.querySelector(".phrases");
       const hr = host.getBoundingClientRect();
-      const panel = getComputedStyle(host.querySelector(".phrase")).backgroundColor;
+      // the effective background behind a row: rows are transparent now, so walk up
+      let panel = "rgba(0, 0, 0, 0)", el = host.querySelector(".phrase");
+      while (el && /rgba\\(0, 0, 0, 0\\)|transparent/.test(panel)) {
+        panel = getComputedStyle(el).backgroundColor;
+        el = el.parentElement;
+      }
+      const fontSize = parseFloat(getComputedStyle(host.querySelector(".phrase-text")).fontSize);
       const rubies = [...host.querySelectorAll(".phrase-text ruby")].map((ruby) => {
         const tn = ruby.firstChild;
         const rr = ruby.getBoundingClientRect();
-        const rt = ruby.querySelector("rt").getBoundingClientRect();
+        const rtEl = ruby.querySelector("rt");
+        const rt = rtEl.getBoundingClientRect();
+        // the rt box stretches to the ruby box, so the reading width comes from
+        // its text: kana advance one em at the rt font size
         return {base: tn.textContent, x: rr.left - hr.left, y: rr.top - hr.top,
-                w: rr.width, h: rr.height, rtBottom: rt.bottom - hr.top};
+                w: rr.width, h: rr.height, rtBottom: rt.bottom - hr.top,
+                rtChars: rtEl.textContent.length,
+                rtFont: parseFloat(getComputedStyle(rtEl).fontSize)};
       }).filter((r) => r.base.length >= 2);  // one character cannot spread apart
-      return {panel, hostW: hr.width, hostH: hr.height, rubies};
+      return {panel, hostW: hr.width, hostH: hr.height, fontSize, rubies};
     }"""
     RUBY_PIXELS = """async (arg) => {
       const {b64, geom} = arg;
@@ -1989,14 +2159,52 @@ with sync_playwright() as p:
         shot = page.locator(".phrases").screenshot(
             path=str(results_dir / f"phrase-cards-{shot_tag}-{width}.png"))
         words = page.evaluate(RUBY_PIXELS, {"b64": b64(shot), "geom": geom})
-        gaps_ok = len(m["gaps"]) == 2 and all(g >= 6 for g in m["gaps"])
-        check(f"phrase cards {width}px: visible gap between cards, every furigana inside its own card, readings do not overlap",
-              gaps_ok and m["inside"] and not m["overlaps"],
+        gaps_ok = len(m["gaps"]) == 2 and all(g >= -0.5 for g in m["gaps"])  # rows must not overlap
+        borders_ok = page.evaluate("""() => {
+          const rows = [...document.querySelectorAll(".phrase")];
+          return rows.slice(0, -1).every((r) => parseFloat(getComputedStyle(r).borderBottomWidth) > 0);
+        }""")
+        check(f"phrase rows {width}px: rows do not overlap and are separated by a line, every furigana inside its own row, readings do not overlap",
+              gaps_ok and borders_ok and m["inside"] and not m["overlaps"],
               f"gaps {m['gaps']}, outside {m['outside']}, overlaps {m['overlaps']}")
-        word_ok = (len(words) == 3 and any(w["base"] == "友達" for w in words)
-                   and all(w["maxInnerGapPx"] < 3 for w in words))
-        check(f"phrase cards {width}px: a wide reading keeps its word together (友達 reads as one word)",
-              word_ok, "; ".join(f"{w['base']} inner gap {w['maxInnerGapPx']}px" for w in words))
+        # Word-together, measured comparatively so it works at any font size: the
+        # old absolute 3 px limit was calibrated for 15 px card text, but the rows
+        # use 22 px (20 px at phone width) where normal glyph side-bearing alone
+        # measures ~4 px, and the fixed 11.5 px readings are close to the base
+        # width, so a real spread adds only a few px. Instead, force the old
+        # spreading behaviour (ruby-align: space-between) and measure again: with
+        # the fix (ruby-align: center) each word must render tighter than the
+        # spread rendering when the reading is wider than the base, and identically
+        # when it is not. If the fix regressed, the two measurements would match
+        # for the wide-reading word and the check fails.
+        shot2_style = page.add_style_tag(content="ruby { ruby-align: space-between !important; }")
+        page.wait_for_timeout(200)
+        shot2 = page.locator(".phrases").screenshot()
+        words_spread = page.evaluate(RUBY_PIXELS, {"b64": b64(shot2), "geom": geom})
+        shot2_style.evaluate("e => e.remove()")
+        spread_by_base = {w["base"]: w["maxInnerGapPx"] for w in words_spread}
+        rubies_by_base = {r["base"]: r for r in geom["rubies"]}
+        word_ok = len(words) == 3 and any(w["base"] == "友達" for w in words)
+        word_details = []
+        for w in words:
+            spread_gap = spread_by_base.get(w["base"])
+            r = rubies_by_base.get(w["base"])
+            if spread_gap is None or r is None:
+                word_ok = False
+                continue
+            # CJK advances are one em, so the natural base width is chars x fontSize
+            # and the reading width is its kana count x the rt font size
+            spread_possible = (r["rtChars"] * r["rtFont"]
+                               > len(r["base"]) * geom["fontSize"] - 1)
+            if spread_possible:
+                good = w["maxInnerGapPx"] < spread_gap
+            else:
+                good = abs(w["maxInnerGapPx"] - spread_gap) <= 1.5
+            word_ok = word_ok and good
+            word_details.append(f"{w['base']} gap {w['maxInnerGapPx']} vs spread {spread_gap}"
+                                f" ({'wide reading' if spread_possible else 'narrow reading'})")
+        check(f"phrase rows {width}px: a wide reading keeps its word together (友達 reads as one word)",
+              word_ok, "; ".join(word_details))
     page.set_viewport_size({"width": 1280, "height": 720})
     page.click("#new-btn")
     page.wait_for_selector("#setup-view", state="visible")
@@ -2014,18 +2222,326 @@ with sync_playwright() as p:
           and "TEST WHY" in page.locator(".fix .fix-why").inner_text()
           and page.locator(".fix .fix-heard").count() == 0
           and sum("/api/transcribe" in u for u in requests) == tr_reqs)
+    check("Show me moves focus to the answer (the try buttons were replaced)",
+          page.evaluate("document.activeElement.classList.contains('fix')"))
+    page.click(".fix .next-btn"); page.wait_for_timeout(300)  # "See your review" (the only fix)
     page.click("#new-btn")
 
     # An HTML-looking learner line is shown as text, never as an element (Review Focus 3)
     fake_review({"fixes": [{"kind": "wrong", "said": "<B>すし</B>",
-                            "better": {"text": "すしです", "segments": seg("すしです")}, "why": "TEST WHY: html"}],
+                            "better": {"text": "<B>すし</B>です", "segments": seg("<B>すし</B>です")},
+                            "why": "TEST WHY: html"}],
                  "phrases": []})
     page.click("#start-btn"); wait_ready(); type_turn("<B>すし</B>")
     end_to_review(); page.wait_for_selector(".fix", timeout=15000)
     said = page.locator(".fix .fix-said")
     check("HTML-looking learner line shown as text",
           said.inner_text() == "<B>すし</B>" and said.locator("*").count() == 0)
+    page.click(".fix .show-btn"); page.wait_for_timeout(300)
+    better = page.locator(".fix .fix-better")
+    check("HTML in the better version is escaped, and the changed part is still marked",
+          better.inner_text() == "<B>すし</B>です"
+          and better.locator("b").count() == 0
+          and better.locator("em").inner_text() == "です")
+    page.click(".fix .next-btn"); page.wait_for_timeout(300)  # "See your review"
     page.click("#new-btn")
+
+    # Misheard only: no try step, labelled as misheard, never as a mistake
+    fake_review({"fixes": [{"kind": "misheard", "said": "ラーメンをにください",
+                            "better": {"text": "ラーメンをください", "segments": seg("ラーメンをください")},
+                            "why": "TEST WHY: misheard only"}],
+                 "phrases": []})
+    page.click("#start-btn"); wait_ready(); type_turn("ラーメンをにください")
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    check("misheard only → no try step, the answer shows at once, labelled misheard",
+          page.locator(".fix .review-talk-btn").count() == 0
+          and page.locator(".fix .fix-kind").inner_text() == "Misheard?"
+          and page.locator(".fix .fix-better").count() == 1
+          and page.locator('.fix[data-step="answer"]').count() == 1)
+    page.click(".fix .next-btn"); page.wait_for_timeout(300)  # "See your review"
+    check("misheard only → the finished list labels it misheard, not as a mistake",
+          page.locator(".li .fix-kind").inner_text() == "Misheard?"
+          and "Wrong" not in page.locator("#review-body").inner_text()
+          and "Awkward" not in page.locator("#review-body").inner_text())
+    page.click("#new-btn")
+
+    # 40 turns: the conversation fold-out lists every line and nothing overflows.
+    # /api/chat, /api/speak, /api/mood and /api/role are faked here so 40 turns
+    # run fast; the review itself stays faked as usual.
+    page.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "はい、わかりました。", "segments": seg("はい、わかりました.")}}))
+    page.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
+    page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "neutral"}))
+    page.route("**/api/role", lambda r: r.fulfill(json={"role": "店員"}))
+    fake_review({"fixes": [{"kind": "wrong", "said": "すしがすきです",
+                            "better": {"text": "すしがすきです。", "segments": seg("すしがすきです。")},
+                            "why": "TEST WHY: 40 turns"}], "phrases": []})
+    page.click("#start-btn"); wait_ready()
+    for _ in range(40):
+        type_turn("すしがすきです")
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.click("#review-conv summary"); page.wait_for_timeout(300)
+    conv_lines = page.locator("#review-conv-lines .conv-line").count()
+    check("40 turns → the conversation fold-out lists all 81 lines, no sideways scrolling at 390 px",
+          conv_lines == 81
+          and page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
+          f"lines: {conv_lines}")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.click("#new-btn")
+    page.unroute("**/api/chat"); page.unroute("**/api/speak")
+    page.unroute("**/api/mood"); page.unroute("**/api/role")
+
+    # Very long sentences at 390 px: no sideways scrolling on any review state
+    long_base = "きのう、ともだちとこうえんへいって、たのしくあそびました。" * 4
+    long_said = long_base.replace("こうえんへ", "こうえんを", 1)
+    fake_review({"fixes": [{"kind": "wrong", "said": long_said,
+                            "better": {"text": long_base, "segments": seg(long_base)},
+                            "why": "Use へ for the direction you go to. " * 8}],
+                 "phrases": [{"text": {"text": long_base, "segments": seg(long_base)},
+                              "english": "I went to the park with a friend and played there. " * 6}]})
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.click("#start-btn"); wait_ready(); type_turn(long_said)
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    ok_try = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.click(".fix .show-btn"); page.wait_for_timeout(300)
+    ok_answer = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.click(".fix .next-btn"); page.wait_for_timeout(300)  # "See your review"
+    ok_done = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.click("#review-conv summary"); page.wait_for_timeout(200)
+    ok_conv = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    check("very long sentences at 390 px: no sideways scrolling on try, answer, finished, conversation",
+          ok_try and ok_answer and ok_done and ok_conv)
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.click("#new-btn")
+
+    # ---------- Round 2: the evaluator's fix list ----------
+    TWO_WRONG = {
+        "fixes": [
+            {"kind": "wrong", "said": "すしをたべますた",
+             "better": {"text": "すしをたべました", "segments": seg("すしをたべました")},
+             "why": "TEST WHY: past tense is ました."},
+            {"kind": "wrong", "said": "ラーメンがください",
+             "better": {"text": "ラーメンをください", "segments": seg("ラーメンをください")},
+             "why": "TEST WHY: the particle is を."},
+        ],
+        "phrases": [],
+    }
+    ONE_WRONG = {"fixes": [TWO_WRONG["fixes"][0]], "phrases": []}
+
+    # 1. Space on the focused talk button records (chat and review), and the
+    #    release does not also click the button.
+    fake_review(TWO_WRONG)
+    page.route("**/api/transcribe", lambda r: r.fulfill(json={"text": "すしをたべました"}))
+    page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
+    page.evaluate("document.getElementById('talk-btn').focus()")
+    page.keyboard.down("Space"); page.wait_for_timeout(600)
+    chat_rec = page.evaluate("document.getElementById('talk-btn').classList.contains('recording')")
+    chat_mics = page.evaluate("window.__liveMics")
+    page.keyboard.up("Space")
+    page.wait_for_function("document.querySelectorAll('.message.learner').length >= 2", timeout=15000)
+    wait_ready()
+    check("chat: Space on the focused talk button records and sends the turn",
+          chat_rec and chat_mics == 1 and page.locator(".message.learner").count() >= 2)
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    page.click(".fix .show-btn"); page.wait_for_timeout(300)   # fix 1 answer
+    page.click(".fix .next-btn"); page.wait_for_timeout(300)   # -> fix 2 try, focus on talk
+    page.evaluate("""() => { window.__talkClicks = 0;
+        document.querySelector('.fix .review-talk-btn').addEventListener('click', () => window.__talkClicks++); }""")
+    focused_talk = page.evaluate("document.activeElement.classList.contains('review-talk-btn')")
+    page.keyboard.down("Space"); page.wait_for_timeout(600)
+    rev_rec = page.evaluate("document.querySelector('.fix .review-talk-btn').classList.contains('recording')")
+    rev_mics = page.evaluate("window.__liveMics")
+    page.keyboard.up("Space")
+    page.wait_for_selector(".fix .fix-better", timeout=15000)
+    check("review: Space on the focused Hold to talk records after Next fix, release does not click it",
+          focused_talk and rev_rec and rev_mics == 1
+          and page.evaluate("window.__talkClicks") == 0
+          and "すしをたべました" in page.locator(".fix .fix-heard").inner_text())
+
+    # 2. Show me mid-recording stops the mic and sends no try; Space on Show me
+    #    keeps its native job (activates the button, not prevented).
+    page.click(".fix .next-btn"); page.wait_for_timeout(300)   # See your review (last)
+    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    fake_review(ONE_WRONG)
+    page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    page.evaluate("""() => { window.__spacePrevented = null;
+        window.addEventListener("keydown", (e) => { if (e.code === "Space") window.__spacePrevented = e.defaultPrevented; }); }""")
+    page.evaluate("document.querySelector('.fix .show-btn').focus()")
+    page.keyboard.press("Space"); page.wait_for_timeout(400)
+    check("Space on Show me keeps its native job (activates it, not prevented)",
+          page.evaluate("window.__spacePrevented") is False
+          and page.locator(".fix .fix-better").count() == 1)
+    page.click(".fix .next-btn"); page.wait_for_timeout(300)   # See your review
+    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    page.locator("body").click(position={"x": 5, "y": 5})
+    tr_before = sum("/api/transcribe" in u for u in requests)
+    page.keyboard.down("Space"); page.wait_for_timeout(600)
+    mics_during = page.evaluate("window.__liveMics")
+    page.click(".fix .show-btn")
+    page.keyboard.up("Space")
+    page.wait_for_timeout(1500)
+    check("Show me mid-recording stops the mic, clears recording, sends no try",
+          mics_during == 1
+          and page.evaluate("window.__liveMics") == 0
+          and sum("/api/transcribe" in u for u in requests) == tr_before
+          and page.locator(".fix .fix-better").count() == 1
+          and page.locator(".fix .fix-heard").count() == 0)
+    page.unroute("**/api/transcribe")
+
+    # 3. Space on the summary toggles the fold-out; Space with no talk available
+    #    is not prevented. (On the answer page now; go to the finished page.)
+    page.click(".fix .next-btn"); page.wait_for_timeout(300)   # See your review (last)
+    opened0 = page.locator("#review-conv").evaluate("e => e.open")
+    page.evaluate("document.getElementById('review-conv-summary').focus()")
+    page.evaluate("window.__spacePrevented = null")
+    page.keyboard.press("Space"); page.wait_for_timeout(200)
+    opened1 = page.locator("#review-conv").evaluate("e => e.open")
+    prevented_summary = page.evaluate("window.__spacePrevented")
+    page.evaluate("window.__spacePrevented = null")
+    page.keyboard.press("Space"); page.wait_for_timeout(200)
+    opened2 = page.locator("#review-conv").evaluate("e => e.open")
+    page.evaluate("document.activeElement.blur()")
+    page.evaluate("window.__spacePrevented = null")
+    page.keyboard.press("Space"); page.wait_for_timeout(200)
+    prevented_body = page.evaluate("window.__spacePrevented")
+    check("Space on the summary toggles the fold-out and is not prevented",
+          opened1 != opened0 and opened2 == opened0 and prevented_summary is False)
+    check("Space with no talk available is not prevented (finished page, body focus)",
+          prevented_body is False)
+
+    # 4. Focus moves only when the element that had it disappears.
+    page.evaluate("""() => { window.__origFetch = window.fetch; window.fetch = async (u, o) => {
+        if (!String(u).includes('/api/review')) return window.__origFetch(u, o);
+        const res = await window.__origFetch(u, { ...o, signal: undefined });
+        const body = await res.text();
+        await new Promise(r => setTimeout(r, 1500));
+        return new Response(body, { status: res.status, headers: res.headers }); }; }""")
+    fake_review(ONE_WRONG)
+    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
+    end_to_review()
+    page.evaluate("document.getElementById('review-conv-summary').focus()")
+    page.wait_for_selector(".fix", timeout=15000)
+    focus_after_fix = page.evaluate("document.activeElement.id")
+    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
+    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
+    end_to_review()
+    page.evaluate("document.getElementById('skip-review-btn').focus()")
+    page.wait_for_selector(".fix", timeout=15000)
+    focus_after_skip = page.evaluate("document.activeElement.id")
+    check("waiting -> fix moves focus to the heading when the focused element disappears",
+          focus_after_fix == "review-heading" and focus_after_skip == "review-heading",
+          f"summary focus -> {focus_after_fix}, skip focus -> {focus_after_skip}")
+    fake_review({"fixes": [], "phrases": []})
+    if page.locator(".fix .skip-to-review-btn").count() > 0:
+        page.click(".fix .skip-to-review-btn")
+        page.wait_for_timeout(300)
+    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
+    end_to_review()
+    page.evaluate("document.getElementById('review-conv-summary').focus()")
+    page.wait_for_selector(".no-fixes", timeout=15000)
+    check("a 0-fix arrival keeps focus on the still-visible summary",
+          page.evaluate("document.activeElement.id") == "review-conv-summary")
+    page.evaluate("() => { window.fetch = window.__origFetch; }")
+    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+
+    # 5. Whitespace-only praise renders no box; a real praise renders trimmed.
+    fake_review({**ONE_WRONG, "praise": {"said": "   ", "why": "   "}})
+    page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
+    check("whitespace-only praise renders no box", page.locator(".praise").count() == 0)
+    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    fake_review({**ONE_WRONG, "praise": {"said": " 友達と話しました。 ", "why": " Good. "}})
+    page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
+    check("a real praise shows, trimmed",
+          page.locator(".praise").count() == 1
+          and page.locator(".praise-said").inner_text() == "友達と話しました。"
+          and page.locator(".praise-why").inner_text() == "Good.")
+
+    # 6. The Cloud notice (visible: the server has a key, so the page starts on
+    #    Cloud) aligns with the review column.
+    notice_dx = page.evaluate("""() => {
+        const n = document.getElementById('review-provider-notice').getBoundingClientRect();
+        const h = document.getElementById('review-heading').getBoundingClientRect();
+        return n.left - h.left; }""")
+    check("Cloud notice is visible and aligned with the review column",
+          page.locator("#review-provider-notice").is_visible() and abs(notice_dx) <= 1,
+          f"dx {notice_dx}")
+
+    # 7. Fix-step spacing matches the mockup: 30 px between groups, labels close
+    #    to their text, ~44 px from the level line to the progress bars.
+    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    fake_review(ONE_WRONG)
+    page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    spacing_try = page.evaluate("""() => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect();
+        const steps = r('.fix .steps'), group = r('.fix .fix-group');
+        const label = r('.fix .fix-group .fix-label'), said = r('.fix .fix-group .fix-said');
+        return { groupGap: group.top - steps.bottom, labelGap: said.top - label.bottom,
+                 headerGap: steps.top - r('#review-sub').bottom }; }""")
+    page.click(".fix .show-btn"); page.wait_for_timeout(300)
+    spacing_answer = page.evaluate("""() => {
+        const groups = [...document.querySelectorAll('.fix .fix-group')];
+        const rect = (e) => e.getBoundingClientRect();
+        const betterGroup = groups.find((g) => g.querySelector('.fix-better'));
+        const label = betterGroup.querySelector('.fix-label');
+        const better = betterGroup.querySelector('.fix-better');
+        return { groupGap: rect(groups[1]).top - rect(groups[0]).bottom,
+                 labelGap: rect(better).top - rect(label).bottom }; }""")
+    check("try step spacing matches the mockup (30 px groups, tight labels, 44 px header)",
+          24 <= spacing_try["groupGap"] <= 36 and spacing_try["labelGap"] <= 10
+          and 36 <= spacing_try["headerGap"] <= 52, str(spacing_try))
+    check("answer step spacing matches the mockup (30 px groups, tight labels)",
+          24 <= spacing_answer["groupGap"] <= 36 and spacing_answer["labelGap"] <= 10,
+          str(spacing_answer))
+
+    # 8. Finished page at 1280x800 with praise, two fixes, two phrases and the
+    #    Cloud notice: both end buttons fully in view.
+    FINISHED_FULL = {
+        "fixes": TWO_WRONG["fixes"],
+        "phrases": [
+            {"text": {"text": "公園を散歩しました。",
+                      "segments": [{"text": "公園", "reading": "こうえん"}, {"text": "を散歩しました。", "reading": None}]},
+             "english": "I took a walk in the park."},
+            {"text": {"text": "天気がよかったです。",
+                      "segments": [{"text": "天気", "reading": "てんき"}, {"text": "がよかったです。", "reading": None}]},
+             "english": "The weather was nice."},
+        ],
+        "praise": {"said": "友達と話しました。", "why": "You used と correctly for the person you talked with."},
+    }
+    if page.locator(".fix .next-btn").count() > 0:
+        page.click(".fix .next-btn")
+        page.wait_for_timeout(300)
+    if page.locator("#new-btn").is_visible():
+        page.click("#new-btn")
+    page.wait_for_selector("#setup-view", state="visible")
+    fake_review(FINISHED_FULL)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
+    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(400)
+    end_rect = page.evaluate("""() => {
+        const r = document.getElementById('review-end').getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, h: window.innerHeight,
+                 notice: !document.getElementById('review-provider-notice').hidden,
+                 praise: !!document.querySelector('.praise') }; }""")
+    check("finished page at 1280x800: end buttons fully in view (praise, 2 fixes, 2 phrases, Cloud notice)",
+          end_rect["notice"] and end_rect["praise"]
+          and end_rect["top"] >= 0 and end_rect["bottom"] <= end_rect["h"], str(end_rect))
+    page.screenshot(path=str(ROOT / "experiments" / "results" / "review-page" / "finished-1280x800-full.png"),
+                    full_page=True)
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
 
     # End with only romaji goes straight to setup
     page.click("#start-btn"); wait_ready(); type_turn("sushi ga suki desu")
@@ -2050,9 +2566,11 @@ with sync_playwright() as p:
     check("real review returns within the timeout and shows at most 3 fixes",
           real_ok and len(body.get("fixes", [])) <= 3, f"fixes: {len(body.get('fixes', []))}")
 
-    # Real leave-early: start a real review, press Try this scenario again after 1 s;
-    # the new opening line is spoken within 10 s and the page aborted the review request
-    page.click("#new-btn")
+    # Real leave-early: start a real review, leave while it is in flight (Skip
+    # review while waiting), then Try this scenario again; the new opening line
+    # is spoken within 10 s and the page aborted the review request.
+    leave_review()  # leave the real review page (fix step or finished) for setup
+    page.wait_for_selector("#setup-view", state="visible")
     page.click("#start-btn"); wait_ready()
     hold(secs(CLIPS[5]) + 0.4, b64(CLIPS[5]))
     page.wait_for_function("document.querySelectorAll('.message.learner').length >= 1", timeout=90000)
@@ -2060,6 +2578,33 @@ with sync_playwright() as p:
     failed_before = len(failed_requests)
     end_to_review()
     page.wait_for_timeout(1000)
+    left_while_waiting = page.is_visible("#skip-review-btn")
+    if left_while_waiting:
+        try:
+            page.click("#skip-review-btn", timeout=4000)  # leaving while the review is in flight
+        except PlaywrightTimeout:
+            left_while_waiting = False  # it arrived in that instant; walk out below
+    if not page.is_visible("#again-btn"):
+        # the review arrived before we left: walk out through the page's own
+        # controls to a page with the end buttons (the abort check below then
+        # reports that no in-flight request was aborted)
+        for _ in range(20):
+            if page.is_visible("#again-btn"):
+                break
+            try:
+                if page.is_visible("#skip-review-btn"):
+                    page.click("#skip-review-btn", timeout=2000)
+                elif page.locator(".fix .skip-to-review-btn").count() > 0:
+                    page.click(".fix .skip-to-review-btn", timeout=2000)
+                elif page.locator(".fix .next-btn").count() > 0:
+                    page.click(".fix .next-btn", timeout=2000)
+                else:
+                    page.wait_for_timeout(300)
+                    continue
+            except PlaywrightTimeout:
+                pass
+            page.wait_for_timeout(150)
+    page.wait_for_timeout(300)
     plays0 = page.evaluate("window.__plays")
     t0 = time.time()
     page.click("#again-btn")
@@ -2068,8 +2613,8 @@ with sync_playwright() as p:
     check("real leave-early: Try this scenario again speaks the new opening line within 10 s",
           opening_s <= 10, f"{opening_s:.1f} s")
     check("real leave-early: the page aborted the /api/review request",
-          any("/api/review" in u for u in failed_requests[failed_before:]),
-          "; ".join(failed_requests[failed_before:][:2]))
+          left_while_waiting and any("/api/review" in u for u in failed_requests[failed_before:]),
+          f"left while waiting: {left_while_waiting}; " + "; ".join(failed_requests[failed_before:][:2]))
 
     # ---------- Your own .vrm (plan 4 task 5), through the real file picker ----------
     OWN_FAILED = "That file couldn't be loaded as a VRM avatar. Using the default."

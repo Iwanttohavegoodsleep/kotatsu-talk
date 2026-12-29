@@ -175,14 +175,21 @@
     </section>
 
     <section id="review-view" hidden>
-      <h2>Review</h2>
-      <p id="review-provider-notice" class="provider-notice" hidden></p>
-      <div id="review-status" aria-live="polite"></div>
-      <button id="skip-review-btn" type="button">Skip review</button>
-      <div id="review-body"></div>
-      <div id="review-end">
-        <button id="again-btn" type="button">Try this scenario again</button>
-        <button id="new-btn" type="button">New conversation</button>
+      <div id="review-page">
+        <p id="review-provider-notice" class="provider-notice" hidden></p>
+        <h1 id="review-heading" tabindex="-1">Review</h1>
+        <p id="review-sub" class="review-sub"></p>
+        <p id="review-status" tabindex="-1" aria-live="polite"></p>
+        <div id="review-body"></div>
+        <details id="review-conv">
+          <summary id="review-conv-summary">Read the conversation again</summary>
+          <div id="review-conv-lines" class="conv-lines"></div>
+        </details>
+        <div id="review-end">
+          <button id="new-btn" type="button" class="main-btn">New conversation</button>
+          <button id="again-btn" type="button" class="sec-btn">Try this scenario again</button>
+        </div>
+        <button id="skip-review-btn" type="button" class="sec-btn">Skip review</button>
       </div>
     </section>
   </main>

@@ -571,8 +571,10 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
     return name;
   }
 
-  // Picks and plays the opening wave. Returns the clip name or null.
+  // Picks and plays the opening wave. Returns the clip name, or null when it
+  // can't play yet (the clips are still loading).
   function reactWave() {
+    if (!clipsOn) return null;
     const pool = gesturePool("wave", mixamoLoaded(), cc0Loaded());
     const name = pickClip(pool, null, Math.random());
     if (name) react(name, null);
