@@ -180,9 +180,69 @@ def test_apply_rules_phrases_limit_and_checks():
     assert apply_rules(bad, LINES, "N5").phrases == []
 
 
+def _praise(said, why="You used the polite form."):
+    return {"said": said, "why": why}
+
+
+def test_praise_shows_the_learners_own_line():
+    raw = {**_raw([]), "praise": _praise("わたしは みずがほしいです。", "ほしい (hoshii) is right for things you want.")}
+    praise = apply_rules(raw, LINES, "N5").praise
+    assert praise.said == L2.text  # the line itself, not the model's copy
+    assert praise.why == "ほしい is right for things you want."  # same romaji cleanup as in fixes
+
+
+def test_praise_is_dropped_for_a_line_the_learner_never_said():
+    for said in ("きつねうどんください", L1.context, ""):
+        assert apply_rules({**_raw([]), "praise": _praise(said)}, LINES, "N5").praise is None
+
+
+def test_praise_is_dropped_when_the_line_has_a_fix_even_a_hidden_one():
+    shown = {**_raw([_fix("wrong", L1.text, "ラーメンを一つください")]), "praise": _praise(L1.text)}
+    assert apply_rules(shown, LINES, "N5").praise is None
+    # beginners never see "awkward" fixes, but the line is still not one to praise
+    hidden = {**_raw([_fix("awkward", L1.text, "ラーメンを一つください")]), "praise": _praise(L1.text)}
+    out = apply_rules(hidden, LINES, "N5")
+    assert out.fixes == [] and out.praise is None
+    # a fix beyond the limit counts too
+    lines = _five_lines()
+    late = {**_raw(_five_fixes(lines)), "praise": _praise(lines[4].text)}
+    assert apply_rules(late, lines, "N5").praise is None
+    # a fix on another line does not matter
+    other = {**_raw([_fix("wrong", L1.text, "ラーメンを一つください")]), "praise": _praise(L2.text)}
+    assert apply_rules(other, LINES, "N5").praise.said == L2.text
+
+
+def test_a_bad_or_missing_praise_never_breaks_the_review():
+    fixes = [_fix("wrong", L1.text, "ラーメンを一つください")]
+    for bad in (None, "great", 3, [], {}, {"said": None, "why": None}, _praise(L2.text, "  "),
+                {"said": L2.text}, {"said": L2.text, "why": None}, {"said": ["x"], "why": 1}):
+        out = apply_rules({**_raw(fixes), "praise": bad}, LINES, "N5")
+        assert out.praise is None and len(out.fixes) == 1, bad
+    assert apply_rules(_raw(fixes), LINES, "N5").praise is None
+
+
+def test_phrases_the_learner_already_said_are_dropped():
+    phrases = [{"text": "わたしはみずがほしいです。", "english": "I want water."}, {"text": "おかいけいをおねがいします。", "english": "The bill, please."}]
+    assert [p.english for p in apply_rules(_raw([], phrases), LINES, "N5").phrases] == ["The bill, please."]
+
+
+def test_phrases_with_a_blank_are_dropped():
+    # The play button speaks the phrase, so it must be complete.
+    phrases = [{"text": t, "english": "x"} for t in ("〜さんはなにをしますか。", "～はどこですか。", "○○をください。", "トイレはどこですか。")]
+    assert [p.text.text for p in apply_rules(_raw([], phrases), LINES, "N5").phrases] == ["トイレはどこですか。"]
+
+
+def test_review_prompt_asks_for_praise_and_phrases_from_this_conversation():
+    for scenario in ("ramen shop", ""):
+        p = build_review_prompt("N5", scenario, 3)
+        assert '"praise"' in p
+        assert "could have used" in p and "in this conversation" in p
+
+
 def test_review_schema_shape():
     props = REVIEW_SCHEMA["properties"]
-    assert set(props) == {"fixes", "phrases"}
+    assert list(props) == ["fixes", "praise", "phrases"]  # praise after fixes: the mistakes are known by then
+    assert set(props["praise"]["properties"]) == {"said", "why"}
     fix_props = props["fixes"]["items"]["properties"]
     assert set(fix_props) == {"kind", "said", "better", "why"}
     assert fix_props["kind"]["enum"] == ["wrong", "awkward", "misheard"]

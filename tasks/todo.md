@@ -3,10 +3,11 @@
 ## Where we are
 Updated: 2026-12-29. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** the app is called Kotatsu Talk and has a new default avatar (committed, not pushed: the browser check hasn't run yet). Next job: the review redesign, spec `docs/specs/2026-12-29-review-redesign-design.md`, mockups `docs/mockups/2026-12-29-review/`. The chat screen stays as it is (developer's choice).
-- **Waiting on you:** read the spec; set up a cloud key (the developer wants Cloud instead of the local model on this PC). Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
-- **Next:** build the review redesign through the loop, in two jobs: the page, then praise and phrases. After that: gestures that fit her words (Plan 6 Task 2).
-- **Open jobs:** none.
+- **Now:** the review redesign is built in the worktree `review-page` (page, praise, phrases that fit the conversation), not pushed. Spec: `docs/specs/2026-12-29-review-redesign-design.md`.
+- **Waiting on you:** look at the finished review screen and say if it may be pushed. Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
+- **Next:** maybe the Cloud reply time (about 4.5 s for a spoken turn, the goal is 3 s). After that: gestures that fit her words (Plan 6 Task 2).
+- **Not measured:** the new review prompt on the local model (it is turned off on this PC). On Cloud: `experiments/review_check.py --cloud`.
+- **Open jobs:** `review-page`.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.

@@ -61,3 +61,4 @@ flowchart TB
 - 0003: [how agents worked before the workflow](decisions/0003-how-agents-worked-before-the-workflow.md)
 - 0004: [reply timing is a report, not pass/fail](decisions/0004-timing-report-only.md)
 - 0005: [Claude, Mistral, Gemini loop without PRs](decisions/0005-claude-mistral-gemini-loop.md)
+- 0006: [start on Cloud when a key is set up](decisions/0006-start-on-cloud-with-a-key.md)

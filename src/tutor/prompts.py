@@ -112,10 +112,8 @@ def build_review_prompt(level: Level, scenario: str, max_fixes: int) -> str:
     scenario = scenario.strip()
     if scenario:
         situation = f"The conversation happened in this situation: {scenario}"
-        phrases = f'3 short useful phrases for this situation ("{scenario}"), each with its English meaning'
     else:
         situation = "This was a free conversation with no set situation."
-        phrases = "3 short everyday phrases, each with its English meaning"
 
     return f"""You are reviewing a Japanese conversation between you and a learner.
 
@@ -134,6 +132,7 @@ Rules:
 - "better" is natural Japanese at level {level}, with no romaji.
 - "why" is always written in English: one or two short plain sentences for a learner at level {level}. When it names a Japanese word or particle, write it in kana (に, は). Never write romaji, not even in brackets after a word.
 - Use kind "wrong" for a grammar, particle, conjugation or word-choice mistake, "awkward" when the line is understandable but not what a Japanese speaker would say, and "misheard" when the line contains a word that is not a real Japanese word but sounds close to one: that is a speech-recognition slip, so use "misheard", never "wrong", for it.
-- Also give {phrases}.
+- "praise" is one thing the learner did well. Pick the learner line with the best Japanese in it, never a line with a mistake or one you gave a fix. "said" is copied exactly from that line. "why" names what is good about the Japanese in that line (a particle, a verb form, a word that fits), in one short plain English sentence, with Japanese words in kana and no romaji. Don't just say "good job". If every line has a mistake, leave "said" and "why" empty.
+- "phrases" is 3 short phrases the learner could have used in this conversation. Each one fits a moment in the transcript: another answer to something the tutor said, a question back, or a natural next thing to say. They are the learner's words, never the tutor's side (as a customer: what a customer says, not what the shop staff say), at level {level}, not already in the transcript, with no romaji. Write complete everyday phrases, never with a blank like 〜 to fill in. "english" is the plain English meaning.
 
-Return JSON only, in this shape: {{"fixes": [{{"kind", "said", "better", "why"}}], "phrases": [{{"text", "english"}}]}}."""
+Return JSON only, in this shape: {{"fixes": [{{"kind", "said", "better", "why"}}], "praise": {{"said", "why"}}, "phrases": [{{"text", "english"}}]}}."""

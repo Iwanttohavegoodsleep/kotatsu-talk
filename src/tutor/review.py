@@ -9,7 +9,7 @@ from typing import TypeVar
 from tutor.cleanup import strip_romaji_asides
 from tutor.furigana import to_segments
 from tutor.prompts import Level
-from tutor.schemas import Fix, Phrase, ReviewMessage, ReviewResponse, TutorReply
+from tutor.schemas import Fix, Phrase, Praise, ReviewMessage, ReviewResponse, TutorReply
 
 T = TypeVar("T")
 
@@ -42,6 +42,7 @@ BEGINNER_LEVELS = ("N5", "N4")
 
 _HAS_JAPANESE = re.compile(r"[぀-ヿ一-鿿]")  # hiragana, katakana, kanji
 _HAS_LOWERCASE_LATIN = re.compile(r"[a-zａ-ｚ]")  # romaji or English; capitals are fine
+_BLANK = re.compile(r"[〜～○〇]")  # a gap for the learner to fill in
 _MATCH_STRIP = re.compile(r"[。、！？!?.,…　\s]")  # spaces and punctuation ignored when matching
 
 
@@ -98,6 +99,12 @@ REVIEW_SCHEMA: dict = {
                 "required": ["kind", "said", "better", "why"],
             },
         },
+        # After the fixes, so the model already knows which lines have a mistake.
+        "praise": {
+            "type": "object",
+            "properties": {"said": {"type": "string"}, "why": {"type": "string"}},
+            "required": ["said", "why"],
+        },
         "phrases": {
             "type": "array",
             "items": {
@@ -110,7 +117,7 @@ REVIEW_SCHEMA: dict = {
             },
         },
     },
-    "required": ["fixes", "phrases"],
+    "required": ["fixes", "praise", "phrases"],
 }
 
 
@@ -267,6 +274,25 @@ def _clean_japanese(text: str) -> str:
     return strip_romaji_asides(text).strip()
 
 
+def _pick_praise(raw: dict, lines: list[Line]) -> Praise | None:
+    """One of the learner's own lines with a reason, or None. A line the model also gave a fix
+    is never praised, not even when the learner doesn't see that fix."""
+    item = raw.get("praise")
+    if not isinstance(item, dict):
+        return None
+    said, why = item.get("said"), item.get("why")
+    if not isinstance(said, str) or not isinstance(why, str) or not why.strip():
+        return None
+    line = match_line(said, lines)
+    if line is None:
+        return None
+    for fix in raw.get("fixes") or []:
+        if isinstance(fix, dict) and match_line(str(fix.get("said", "")), lines) is line:
+            return None
+    why = _clean_why(why.strip(), line.text + _reading(line.text))
+    return Praise(said=line.text, why=why) if why else None
+
+
 def apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse:
     limit = fix_limit(level)
     fixes: list[Fix] = []
@@ -314,8 +340,12 @@ def apply_rules(raw: dict, lines: list[Line], level: Level) -> ReviewResponse:
         english = str(item.get("english", "")).strip()
         if not text or not english or _HAS_LOWERCASE_LATIN.search(text):
             continue
+        if _BLANK.search(text):
+            continue  # "〜さんは…": the play button would read a blank
+        if match_line(text, lines):
+            continue  # the learner already said this
         phrases.append(
             Phrase(text=TutorReply(text=text, segments=to_segments(text)), english=english)
         )
 
-    return ReviewResponse(fixes=fixes, phrases=phrases)
+    return ReviewResponse(fixes=fixes, praise=_pick_praise(raw, lines), phrases=phrases)

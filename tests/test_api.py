@@ -255,6 +255,7 @@ def _review_raw():
             {"kind": "wrong", "said": "ラーメンを一つください です", "better": "ラーメンを一つください", "why": "ください is already polite."},
             {"kind": "wrong", "said": "きつねうどんください", "better": "ラーメンをください", "why": "invented line"},
         ],
+        "praise": {"said": "みずもおねがいします。", "why": "も fits here."},
         "phrases": [
             {"text": "いらっしゃいませ", "english": "Welcome"},
             {"text": "ごちゅうもんは？", "english": "What will you have?"},
@@ -267,6 +268,8 @@ def test_review_returns_rules_applied():
     msgs = [
         {"role": "assistant", "content": "いらっしゃいませ。ごちゅうもんは？"},
         {"role": "user", "content": "ラーメンを一つください です", "spoken": True},
+        {"role": "assistant", "content": "おのみものは？"},
+        {"role": "user", "content": "みずもおねがいします", "spoken": True},
     ]
     r = make(fake).post("/api/review", json={"level": "N5", "scenario": "ラーメン屋", "messages": msgs})
     assert r.status_code == 200
@@ -278,6 +281,7 @@ def test_review_returns_rules_applied():
     assert fix["better"]["text"] == "ラーメンを一つください"
     assert isinstance(fix["better"]["segments"], list) and fix["better"]["segments"]
     assert len(body["phrases"]) == 2
+    assert body["praise"] == {"said": "みずもおねがいします", "why": "も fits here."}
     assert fake.calls == []  # review never goes through chat()
     assert len(fake.json_calls) == 1
     system, messages, schema, timeout_s = fake.json_calls[0]
@@ -296,7 +300,7 @@ def test_review_no_reviewable_lines_skips_model():
     ]
     r = make(fake).post("/api/review", json={"level": "N5", "messages": msgs})
     assert r.status_code == 200
-    assert r.json() == {"fixes": [], "phrases": []}
+    assert r.json() == {"fixes": [], "praise": None, "phrases": []}
     assert fake.json_calls == [] and fake.calls == []
 
 

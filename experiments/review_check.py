@@ -1,6 +1,6 @@
 """Scored review check (Plan 3 Task 3): how often the end-of-conversation review is right.
 
-Talks to the real Ollama, so it is an experiment, not part of pytest. It runs the same
+Talks to the real Ollama (or, with --cloud, to the cloud model from the TUTOR_CLOUD_* variables), so it is an experiment, not part of pytest. It runs the same
 steps as POST /api/review (select_lines, format_transcript, build_review_prompt,
 chat_json, apply_rules) on fixed made-up N5 conversations whose learner lines are tagged:
   correct   a fine line: any wrong/awkward fix on it is a FALSE CORRECTION
@@ -12,7 +12,9 @@ Three sets: the tuning set was used to tune the prompt; the second set was looke
 choosing the beginner rule (N5-N4 get grammar fixes only), so it isn't independent; the
 held-out set was written after that rule was fixed and never used for any decision.
 
-Usage: uv run python experiments/review_check.py [--label NAME] [--reps N] [MODEL]
+Praise is counted too: praise for a planted or misheard line is wrong. Phrases are listed to read.
+
+Usage: uv run python experiments/review_check.py [--cloud] [--label NAME] [--reps N] [MODEL]
 Writes experiments/results/<YYYY-MM-DD-HHMM>-review-check[-NAME].md and prints the table.
 """
 
@@ -25,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 from tutor.config import load_settings
-from tutor.llm import LLMError, OllamaClient
+from tutor.llm import LLMError, OllamaClient, OpenAIClient
 from tutor.prompts import build_review_prompt
 from tutor.review import (
     ENGLISH_LOOKALIKES,
@@ -162,7 +164,7 @@ async def review_once(llm, timeout_s, scenario, lines):
 
 def new_stats():
     return {"n": {C: 0, P: 0, M: 0}, "false": 0, "found": 0, "wrong_fix": 0, "mis_ok": 0, "clean_ok": 0, "clean_runs": 0,
-            "romaji": 0, "not_en": 0, "long": 0, "errors": 0, "fixes": 0, "times": []}
+            "praised": 0, "praise_bad": 0, "romaji": 0, "not_en": 0, "long": 0, "errors": 0, "fixes": 0, "times": []}
 
 
 def table_rows(st):
@@ -176,6 +178,8 @@ def table_rows(st):
         ("Planted lines given a wrong fix", f"{st['wrong_fix']}/{n[P]}", "", ""),
         ("Misheard line handled (misheard or left alone)", f"{st['mis_ok']}/{n[M]}", "", ""),
         ("No-mistake conversations with zero fixes", f"{st['clean_ok']}/{st['clean_runs']}", "", ""),
+        ("Conversations with praise", f"{st['praised']}/{len(t)}", "", ""),
+        ("Praise for a line with a mistake", f"{st['praise_bad']}/{st['praised']}", "0", ""),
         ("Reasons with romaji (after cleanup)", f"{st['romaji']}/{st['fixes']}", "0", ""),
         ("Reasons not in English", f"{st['not_en']}/{st['fixes']}", "0", ""),
         ("Reasons over 200 characters", str(st["long"]), "0", ""),
@@ -188,9 +192,12 @@ def as_table(rows):
     return "| Check | Result | Target | |\n|---|---|---|---|\n" + "\n".join(f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows)
 
 
-async def main(model: str, label: str, reps: int) -> None:
+async def main(model: str, label: str, reps: int, cloud: bool) -> None:
     s = load_settings()
-    llm = OllamaClient(s.ollama_url, model, s.timeout_s)
+    if cloud:
+        llm = OpenAIClient(s.cloud_base_url, s.cloud_api_key, model, s.timeout_s)
+    else:
+        llm = OllamaClient(s.ollama_url, model, s.timeout_s)
     sets = [("Tuning set", CASES), ("Second set (looked at when choosing the beginner rule)", SECOND),
             ("Held-out set (written after the rule; never used for a decision)", HELD_OUT)]
     tags = {text: who for _, cases in sets for _, _, lines in cases for who, text in lines if who != T}
@@ -233,6 +240,14 @@ async def main(model: str, label: str, reps: int) -> None:
                                P: ("found" if right_fix(f) else "WRONG FIX") if tag == P else "",
                                M: "ok" if f.kind == "misheard" else "misheard as mistake"}.get(tag, "?")
                     detail.append(f"| {rep} | {name} | {f.kind}: {f.said} → {f.better.text} — {f.why} | {tag} | {verdict}{' · romaji: ' + ', '.join(rw) if rw else ''} |")
+                praise = getattr(out, "praise", None)
+                if praise:
+                    tag = tags.get(praise.said, "?")
+                    st["praised"] += 1
+                    st["praise_bad"] += tag != C
+                    rw = romaji_words(praise.why)
+                    detail.append(f"| {rep} | {name} | PRAISE: {praise.said} — {praise.why} | {tag} | {'ok' if tag == C else 'BAD PRAISE'}{' · romaji: ' + ', '.join(rw) if rw else ''} |")
+                detail.append(f"| {rep} | {name} | PHRASES: {' / '.join(p.text.text + ' (' + p.english + ')' for p in out.phrases)} | | |")
                 if not out.fixes:
                     detail.append(f"| {rep} | {name} | (no fixes) | | |")
                 print(f"rep {rep} · {name}: {len(out.fixes)} fixes, {secs:.1f} s", flush=True)
@@ -249,12 +264,17 @@ async def main(model: str, label: str, reps: int) -> None:
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    label, reps = "", 3
+    label, reps, cloud = "", 3, False
     while args[:1] and args[0].startswith("--"):
         if args[0] == "--label" and len(args) >= 2:
             label, args = args[1], args[2:]
+        elif args[0] == "--cloud":
+            cloud, args = True, args[1:]
         elif args[0] == "--reps" and len(args) >= 2:
             reps, args = int(args[1]), args[2:]
         else:
-            sys.exit("Usage: uv run python experiments/review_check.py [--label NAME] [--reps N] [MODEL]")
-    asyncio.run(main(args[0] if args else load_settings().model, label, reps))
+            sys.exit("Usage: uv run python experiments/review_check.py [--cloud] [--label NAME] [--reps N] [MODEL]")
+    settings = load_settings()
+    if cloud and not (settings.cloud_api_key and settings.cloud_model):
+        sys.exit("--cloud needs TUTOR_CLOUD_API_KEY and TUTOR_CLOUD_MODEL")
+    asyncio.run(main(args[0] if args else (settings.cloud_model if cloud else settings.model), label, reps, cloud))

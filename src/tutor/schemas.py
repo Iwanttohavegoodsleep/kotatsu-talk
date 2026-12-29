@@ -50,8 +50,14 @@ class Phrase(BaseModel):
     english: str
 
 
+class Praise(BaseModel):
+    said: str
+    why: str
+
+
 class ReviewResponse(BaseModel):
     fixes: list[Fix]
+    praise: Praise | None = None
     phrases: list[Phrase]
 
 
