@@ -141,6 +141,23 @@ def b64(data: bytes) -> str:
 
 # Fake microphone: getUserMedia returns a stream playing window.__clip (base64 WAV), or silence.
 # Also track the last played <audio> (did the tutor's voice stop?) and how many mics are live.
+# Records the head's largest turn from one drawn frame to the next, scaled to 30 fps.
+HEAD_STEP_START = """() => {
+  let last = window.__avatar.pose().head, at = performance.now(), worst = 0, on = true;
+  const tick = () => {
+    if (!on) return;
+    const head = window.__avatar.pose().head, now = performance.now();
+    if (head.some((v, i) => v !== last[i])) {
+      const frames = Math.max(1, (now - at) / 33.3);
+      worst = Math.max(worst, ...head.map((v, i) => Math.abs(v - last[i]) / frames));
+      last = head; at = now;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  window.__headStep = { stop: () => { on = false; return worst; } };
+}"""
+
 INIT = """
 window.__micMode = 'ok';
 window.__clip = null;
@@ -944,6 +961,21 @@ with sync_playwright() as p:
     lean = statistics.median(lean_deltas)
     check("holding Talk: the avatar leans in (spine forward)", lean > 0.03,
           f"spine x deltas {[round(d, 3) for d in lean_deltas]}, median {lean:.3f}")
+
+    # She eases into and out of listening: no jump in a single frame (it was 0.14 rad).
+    # The second press comes 0.2 s into a gesture, while that is still fading in.
+    head_steps = {}
+    for label, before_press in (("idle", ""), ("early in a gesture", "wave")):
+        wait_ready(); audio_idle(); page.wait_for_timeout(1500)
+        page.evaluate("window.__clip = null"); page.hover("#talk-btn")
+        if before_press:
+            page.evaluate("() => { window.__avatar.reactWave(); }"); page.wait_for_timeout(200)
+        page.evaluate(HEAD_STEP_START); page.mouse.down(); page.wait_for_timeout(1000)
+        page.mouse.up(); page.wait_for_timeout(1000)
+        head_steps[label] = page.evaluate("window.__headStep.stop()")
+        page.wait_for_timeout(1500)
+    check("holding and releasing Talk: the head never jumps (largest step per frame < 0.06 rad)",
+          all(0 < v < 0.06 for v in head_steps.values()), str({k: round(v, 3) for k, v in head_steps.items()}))
 
     # Talking over the tutor closes the mouth within 300 ms (Review Focus 1)
     wait_ready(); audio_idle(); page.fill("#message-input", "きょうはなにをしますか。"); page.keyboard.press("Enter")

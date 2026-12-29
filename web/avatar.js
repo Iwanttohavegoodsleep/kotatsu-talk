@@ -21,7 +21,7 @@ import {
   findExpression,
   FACE,
 } from "./mouth.js";
-import { bodyPose, poseOffsets, BONES } from "./motion.js";
+import { bodyPose, poseOffsets, springTo, BONES } from "./motion.js";
 import {
   ALL_MIXAMO,
   MIXAMO_IDLE,
@@ -92,6 +92,7 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
   let bones = {}; // BONES name → normalized bone node, for the bones this model has
   let mirror = 1; // -1 for VRM 0.x: rotateVRM0 turns it 180°, which mirrors x and z
   let listening = false;
+  let listenPose = { value: 0, velocity: 0 }; // how far she leans in to listen, 0..1, eased
   let poseMood = "neutral"; // the mood whose pose is showing (kept while it fades out)
   let poseMoodLevel = 0; // 0..1, eased
   const weights = {};
@@ -439,10 +440,29 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
     hipsRest = null;
   }
 
-  // Fades the base back in once no reaction is playing. fadeIn/fadeOut always
-  // schedule from 1/0, so they are guarded by the current weight to avoid snaps.
+  // Fades a clip out from the weight it has now. three.js always starts a fade-out
+  // at full weight, which made the body jump when a clip was cut while fading in.
+  function fadeOutFromNow(action, secs) {
+    const from = action.getEffectiveWeight();
+    action.stopFading();
+    action.weight = from;
+    action.fadeOut(secs);
+  }
+
+  // Fades the base back in once no reaction is playing.
   function fadeBaseIn() {
-    if (!baseAction || reactionAction || baseAction.getEffectiveWeight() > 0.999) return;
+    if (!baseAction || reactionAction) return;
+    const from = baseAction.getEffectiveWeight();
+    if (from > 0.999) return;
+    if (from > 0.001) {
+      // Still partly showing (a reaction was cut early): rise from here, without
+      // restarting the clip. three.js has no public call that fades in from a
+      // weight other than 0, so this uses the one behind fadeIn (three is vendored).
+      baseAction.stopFading();
+      baseAction.weight = 1;
+      baseAction._scheduleFading(BASE_FADE_S, from, 1);
+      return;
+    }
     // startBase() parked the base with setEffectiveWeight(0), which zeroes the
     // base weight that fading multiplies — restore it before fading back in.
     baseAction.weight = 1;
@@ -450,7 +470,7 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
   }
 
   function fadeBaseOut(secs) {
-    if (baseAction && baseAction.getEffectiveWeight() > 0.001) baseAction.fadeOut(secs);
+    if (baseAction && baseAction.getEffectiveWeight() > 0.001) fadeOutFromNow(baseAction, secs);
   }
 
   // Starts the looping base layer of the given kind, crossfaded from the old one.
@@ -490,7 +510,7 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
       reactionName = null;
       reactionMood = null;
       reactionEndAt = 0;
-      action.fadeOut(REACTION_FADE_S);
+      fadeOutFromNow(action, REACTION_FADE_S);
       fadeBaseIn();
     } else if (action === baseAction && baseKind === "idle") {
       startBase("idle"); // an idle loop ended: rotate to another idle
@@ -504,10 +524,11 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
     if (!clipsOn || !mixer || !name) return;
     const clip = getClip(name);
     if (!clip) return;
-    if (reactionAction) reactionAction.fadeOut(REACTION_FADE_S);
+    if (reactionAction) fadeOutFromNow(reactionAction, REACTION_FADE_S);
     fadeBaseOut(REACTION_FADE_S);
     const action = mixer.clipAction(clip);
     action.reset();
+    action.weight = 1; // reset() keeps the lower weight an early cut left behind
     // The Mixamo clap is 1.2 s: loop it about 3 times. Long reactions play at
     // most MAX_REACTION_S, then fade back.
     const repeats = isMixamo(name) && name === "clap" ? CLAP_REPEAT : 1;
@@ -534,7 +555,7 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
 
   function endReaction() {
     if (!reactionAction) return;
-    reactionAction.fadeOut(REACTION_FADE_S);
+    fadeOutFromNow(reactionAction, REACTION_FADE_S);
     reactionAction = null;
     reactionName = null;
     reactionMood = null;
@@ -575,7 +596,7 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
     for (const m of ["angry", "sad"]) {
       suppress[m] = poseSuppressedByClip(m, reactionMood, mixamoLoaded());
     }
-    const off = poseOffsets({ mood: poseMood, moodWeight: poseMoodLevel, listening, suppress });
+    const off = poseOffsets({ mood: poseMood, moodWeight: poseMoodLevel, listening: listenPose.value, suppress });
     for (const [name, node] of Object.entries(bones)) {
       const [x, y, z] = off[name];
       node.rotation.x += x * mirror;
@@ -604,7 +625,7 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
   // Moves every bone the model has toward bodyPose (dtMs 0 = jump there at once).
   function applyPose(seconds, dtMs, speaking = false) {
     const mouth = ["aa", "ih", "ou", "ee", "oh"].reduce((sum, k) => sum + (weights[k] ?? 0), 0);
-    const pose = bodyPose(seconds, { speaking, mouth, mood: poseMood, moodWeight: poseMoodLevel, listening });
+    const pose = bodyPose(seconds, { speaking, mouth, mood: poseMood, moodWeight: poseMoodLevel, listening: listenPose.value });
     for (const [name, node] of Object.entries(bones)) {
       const [x, y, z] = pose[name];
       const r = node.rotation;
@@ -732,6 +753,7 @@ export function createAvatar(canvas, { player, fps = 30, clips = "all" } = {}) {
     // The body pose follows the mood shown on the face, and fades with it.
     if (mood !== "neutral") poseMood = mood;
     poseMoodLevel = ease(poseMoodLevel, mood === "neutral" ? 0 : 1, dtMs, MOOD_TAU_MS);
+    listenPose = springTo(listenPose, listening ? 1 : 0, dtS); // eased, so she never snaps into the lean
     if (clipsOn && mixer) updateClips(dtS, speaking);
     else applyPose(now / 1000, dtMs, speaking);
     vrm.update(dtS);

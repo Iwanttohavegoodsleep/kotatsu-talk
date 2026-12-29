@@ -36,10 +36,23 @@ function glance(t) {
   return (hash(k + 0.5) < 0.5 ? -1 : 1) * GLANCE_TURN * shape;
 }
 
+// One step of a spring without bounce: moves toward target, starting and stopping
+// gently (about 95% there after 0.6 s). dtS in seconds; exact for any step length.
+const SPRING_SPEED = 8; // 1/s
+export function springTo({ value, velocity }, target, dtS) {
+  const offset = value - target;
+  const push = velocity + SPRING_SPEED * offset;
+  const decay = Math.exp(-SPRING_SPEED * dtS);
+  return {
+    value: target + (offset + push * dtS) * decay,
+    velocity: (velocity - SPRING_SPEED * push * dtS) * decay,
+  };
+}
+
 export function bodyPose(t, state) {
   const speak = state.speaking ? 1 : 0;
   const mouth = clamp01(state.mouth);
-  const listen = state.listening ? 1 : 0;
+  const listen = clamp01(state.listening); // 0..1: avatar.js eases it
   const w = clamp01(state.moodWeight);
   const mood = (name) => (state.mood === name ? w : 0);
   const happy = mood("happy");
@@ -92,7 +105,7 @@ export function bodyPose(t, state) {
 // state.suppress = { angry: bool, sad: bool }: when true, that mood's pose terms
 // are zeroed (its Mixamo clip already shows the mood; no double pose on top).
 export function poseOffsets(state) {
-  const listen = state.listening ? 1 : 0;
+  const listen = clamp01(state.listening); // 0..1: avatar.js eases it
   const w = clamp01(state.moodWeight);
   const suppress = state.suppress || {};
   const mood = (name) => (state.mood === name && !suppress[name] ? w : 0);

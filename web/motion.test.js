@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bodyPose, poseOffsets, BONES } from "./motion.js";
+import { bodyPose, poseOffsets, BONES, springTo } from "./motion.js";
 
 const IDLE = { speaking: false, mouth: 0, mood: "neutral", moodWeight: 0, listening: false };
 const STATES = [
@@ -116,4 +116,45 @@ test("poseOffsets: angry/sad are the only mood terms; happy and surprised stay z
   }
   const angry = poseOffsets({ mood: "angry", moodWeight: 1, listening: false });
   assert.ok(Object.values(angry).flat().some((a) => a !== 0), "angry has a pose");
+});
+
+test("springTo starts gently, never jumps or overshoots, and arrives within 0.8 s", () => {
+  const dt = 1 / 30;
+  let s = { value: 0, velocity: 0 };
+  let last = 0;
+  const steps = [];
+  for (let i = 0; i < 24; i++) {
+    s = springTo(s, 1, dt);
+    steps.push(s.value - last);
+    last = s.value;
+  }
+  assert.ok(steps[0] < 0.05, `first step ${steps[0]}`);
+  assert.ok(Math.max(...steps) < 0.12, `largest step ${Math.max(...steps)}`);
+  assert.ok(Math.min(...steps) >= 0);
+  assert.ok(s.value > 0.95 && s.value <= 1, `end ${s.value}`);
+});
+
+test("springTo turns around smoothly when Talk is let go halfway", () => {
+  const dt = 1 / 30;
+  let s = { value: 0, velocity: 0 };
+  for (let i = 0; i < 6; i++) s = springTo(s, 1, dt);
+  const before = s.value;
+  s = springTo(s, 0, dt);
+  assert.ok(Math.abs(s.value - before) < 0.12);
+  for (let i = 0; i < 40; i++) s = springTo(s, 0, dt);
+  assert.ok(Math.abs(s.value) < 0.01);
+});
+
+test("springTo stays put for a zero step and survives a long pause", () => {
+  assert.deepEqual(springTo({ value: 0.4, velocity: 1 }, 1, 0), { value: 0.4, velocity: 1 });
+  const s = springTo({ value: 0, velocity: 0 }, 1, 10);
+  assert.ok(Math.abs(s.value - 1) < 1e-6);
+});
+
+test("half-way listening gives half the lean in both pose layers", () => {
+  const off = (listening) => poseOffsets({ mood: "neutral", moodWeight: 0, listening });
+  assert.ok(Math.abs(off(0.5).spine[0] - off(1).spine[0] / 2) < 1e-9);
+  assert.ok(Math.abs(off(0.5).head[2] - off(1).head[2] / 2) < 1e-9);
+  const lean = (listening) => bodyPose(0, { ...IDLE, listening }).spine[0];
+  assert.ok(Math.abs(lean(0.5) - lean(0) - (lean(1) - lean(0)) / 2) < 1e-9);
 });
