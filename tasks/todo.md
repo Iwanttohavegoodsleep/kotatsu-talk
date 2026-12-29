@@ -1,12 +1,11 @@
 # To do
 
 ## Where we are
-Updated: 2026-12-24. Overwrite these lines, don't add history (skill `catchup`).
+Updated: 2026-12-29. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** Mixamo body clips and the living face are done and on `master` (merge `b2776e2`; spec `docs/specs/2026-12-24-mixamo-body-face-design.md`). The developer tried it and approved. The FBX files stay in `~/.local/share/japanese-tutor/mixamo/`: never commit them.
-- **Paused** by the developer on 2026-12-24. Start nothing until they say to resume.
-- **Waiting on you:** may the old GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
-- **Next (suggested order, not chosen yet):** 1. the default avatar's clothes flaw and the garbled file name; 2. load the local model when the page opens; 3. Plan 6 Task 2, gestures that fit her words (show a plan first).
+- **Now:** the app is called Kotatsu Talk and has a new default avatar (committed, not pushed: the browser check hasn't run yet). Next job: the review redesign, spec `docs/specs/2026-12-29-review-redesign-design.md`, mockups `docs/mockups/2026-12-29-review/`. The chat screen stays as it is (developer's choice).
+- **Waiting on you:** read the spec; set up a cloud key (the developer wants Cloud instead of the local model on this PC). Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
+- **Next:** build the review redesign through the loop, in two jobs: the page, then praise and phrases. After that: gestures that fit her words (Plan 6 Task 2).
 - **Open jobs:** none.
 
 ## Plan
@@ -29,10 +28,10 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 - [x] Setup screen looks plain: visual upgrade (PR #63)
 - [x] Setup screen: preview of the selected avatar (live on the stage, PR #63)
 - [x] Avatar animations: Mixamo clips and a living face (`3e8f6fb`)
-- [ ] Default avatar: grey patches at the collar and cuffs, white slits at the waist. From the file or from our drawing?
+- [x] Default avatar: grey patches at the collar and cuffs (solved by the new avatar)
 - [x] VOICEVOX not running = no voice: Start voice button on the setup screen (PR #59)
 - [ ] Optional: let the tutor pick the place ("Surprise me")
-- [ ] Bug: a Japanese own-model file name shows garbled text (wrong decoding)
+- [x] Bug: a Japanese own-model file name shows garbled text (`cbe3113`)
 - [x] Bug: End → Skip before the review loads → empty Review page that feels frozen
 - [x] Bug: the first reply after a cold start can fail with an error, because loading the model can take longer than the 60 s limit (seen 2026-12-23): the limit is now 180 s
 - [ ] Optional: load the local model when the page opens, so the first reply doesn't have to wait for it (usually ~20 s)
