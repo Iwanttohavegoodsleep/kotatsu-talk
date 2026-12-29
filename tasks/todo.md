@@ -3,8 +3,8 @@
 ## Where we are
 Updated: 2026-12-30. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** the review redesign is on `master` (approved by the developer). Now polishing its look: two mockups shown, A "Still in the room" (place picture on top) and B "Teacher's notebook" (red pen, 花丸). Not built.
-- **Waiting on you:** pick A or B. Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
+- **Now:** the review redesign is on `master` (approved by the developer). Now polishing the look of all three screens. The developer picked the "Teacher's notebook" for the review. Mockups shown for the starting page (A tidied, B room fills the window) and the chat (A same layout, B room fills the window). Not built.
+- **Waiting on you:** Start A or B, Chat A or B. Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
 - **Next:** maybe the Cloud reply time (about 4.5 s for a spoken turn, the goal is 3 s). After that: gestures that fit her words (Plan 6 Task 2).
 - **Not measured:** the new review prompt on the local model (it is turned off on this PC). On Cloud: `experiments/review_check.py --cloud`.
 - **Open jobs:** none.
