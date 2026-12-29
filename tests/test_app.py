@@ -60,7 +60,7 @@ def test_health_cloud_host_is_host_name_only(monkeypatch):
 def test_index_served():
     r = client.get("/")
     assert r.status_code == 200
-    assert "Japanese Tutor" in r.text
+    assert "Kotatsu Talk" in r.text
 
 
 def test_get_llm_without_header_is_ollama():

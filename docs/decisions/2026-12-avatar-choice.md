@@ -1,7 +1,7 @@
 # Decision: avatar libraries, default avatar and test avatars
 
 Date: 2026-12-07
-Status: **Decided (Plan 4 Task 1).** Default avatar changed 2026-12-23, see the last section; the lines about the old default below are history. Libraries: three.js **0.187.0** + @pixiv/three-vrm **3.6.1**, vendored. Default avatar: **pixiv VRM1_Constraint_Twist_Sample** (VRM 1.0). Credit text (`DEFAULT_AVATAR_CREDIT`): `Avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed)`
+Status: **Decided (Plan 4 Task 1).** Default avatar changed 2026-12-23 and 2026-12-29, see the last two sections; the lines about the old default below are history. Libraries: three.js **0.187.0** + @pixiv/three-vrm **3.6.1**, vendored. Default avatar: **pixiv VRM1_Constraint_Twist_Sample** (VRM 1.0). Credit text (`DEFAULT_AVATAR_CREDIT`): `Avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed)`
 
 The design's rule (developer, 2026-12-07): any `.vrm` the learner brings must work, so effort goes into 3 different test avatars; the default is simply one of them that may be redistributed.
 
@@ -85,3 +85,11 @@ Rejected: option 2 (switch default off), because it works against the avatar's p
 The developer picked a VRoid Studio 1.2.0 model as the default "for now": VRM 0.x, 19.8 MB, all moods including surprised. Its embedded meta allows everyone to use, modify and redistribute it, commercially too, and needs no credit (sexual expression is disallowed); the author and title fields are empty. Credit text: `Avatar: made with VRoid Studio (redistribution allowed)`.
 
 The pixiv model stays in the test set (fetched into the cache like the others), because it is the only VRM 1.0 file. The set is now 4 avatars.
+
+## New default avatar (2026-12-29)
+
+The developer picked "schoolgirly" by mug: VRM 0.x, 17.1 MB, all moods including surprised. It replaces the 2026-12-23 model, whose clothes showed grey patches. Source: the license fields inside the file (`otherPermissionUrl`, VRoid Hub license version 1).
+
+- Allowed: use by everyone, commercial use, redistribution.
+- **Credit is required.** Credit text: `Avatar: schoolgirly by mug (VRoid Hub license)`. Don't remove it from the page.
+- **Changing the file is not allowed.** `web/avatars/default.vrm` is the original file, byte for byte. Never repair, shrink or re-export it.

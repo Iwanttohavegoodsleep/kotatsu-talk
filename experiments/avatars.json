@@ -1,12 +1,12 @@
 [
   {
-    "name": "default: VRoid Studio girl",
+    "name": "default: schoolgirly by mug",
     "url": "",
     "file": "web/avatars/default.vrm",
     "vrm_version": "0.x",
-    "license": "embedded meta: allowedUserName Everyone, redistribution=allow, credit=unnecessary, modification=allow, commercial allow, sexual expression disallow (VRoid Hub license URL in otherLicenseUrl); author and title empty",
-    "size_mb": 19.8,
-    "notes": "(d) the developer's pick (2026-12-23), VRoid Studio 1.2.0, all expressions including Surprised. The heaviest of the set. Committed: the app's default avatar."
+    "license": "embedded meta: allowedUserName Everyone, redistribution=allow, credit=necessary, modification=disallow, commercial allow (VRoid Hub license URL in otherLicenseUrl); title schoolgirly, author mug",
+    "size_mb": 17.1,
+    "notes": "(d) the developer's pick (2026-12-29), all expressions including Surprised. The heaviest of the set. Committed unmodified: the app's default avatar."
   },
   {
     "name": "pixiv VRM1_Constraint_Twist_Sample",

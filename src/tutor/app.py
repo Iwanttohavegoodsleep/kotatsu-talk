@@ -61,7 +61,7 @@ async def lifespan(_app: FastAPI):
         await run_in_threadpool(_services.stop_started)
 
 
-app = FastAPI(title="Japanese Tutor", lifespan=lifespan)
+app = FastAPI(title="Kotatsu Talk", lifespan=lifespan)
 
 
 class LLMClient(Protocol):

@@ -23,9 +23,9 @@ test("checkVrmFile: over 100 MB → too big", () => {
     "That file is too big (over 100 MB). Pick a smaller .vrm.");
 });
 
-test("the default avatar's credit names its tool and license", () => {
+test("the default avatar's credit names its title, author and license", () => {
   assert.equal(DEFAULT_AVATAR_CREDIT,
-    "Avatar: made with VRoid Studio (redistribution allowed)");
+    "Avatar: schoolgirly by mug (VRoid Hub license)");
 });
 
 test("readableName repairs a Japanese name that was unzipped with the wrong alphabet", () => {

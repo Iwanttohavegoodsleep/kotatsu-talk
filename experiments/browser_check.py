@@ -2050,12 +2050,12 @@ with sync_playwright() as p:
     # goto), so wait for its text first; the assertion itself is unchanged.
     try:
         pick.wait_for_function(
-            "() => document.getElementById('avatar-credit').textContent.includes('made with VRoid Studio')",
+            "() => document.getElementById('avatar-credit').textContent.includes('schoolgirly by mug')",
             timeout=10000)
     except PlaywrightTimeout:
         pass
     check("default avatar credit shown next to the voice credit",
-          "made with VRoid Studio" in pick.inner_text("footer"))
+          "schoolgirly by mug" in pick.inner_text("footer"))
 
     def pick_file(files):
         pick.set_input_files("#avatar-file", files)
@@ -2129,16 +2129,17 @@ with sync_playwright() as p:
     pick.reload()
     try:
         pick.wait_for_function(
-            "() => document.getElementById('avatar-credit').textContent.includes('made with VRoid Studio')",
+            "() => document.getElementById('avatar-credit').textContent.includes('schoolgirly by mug')",
             timeout=10000)
     except PlaywrightTimeout:
         pass
     check("a broken .vrm → fallback message, and the default is back (also after a reload)",
           shown and pick.input_value("#avatar-select") == "default" and pick.inner_text("#avatar-name") == ""
-          and "VRoid Studio" in pick.inner_text("#avatar-credit"))
+          and "schoolgirly by mug" in pick.inner_text("#avatar-credit"))
 
     # A VRM with no expressions at all (Review Focus 3): shows, nothing throws, the chat works
-    bare = without_expressions(AVATARS[0][1].read_bytes())
+    # Made from the pixiv model: the default avatar's licence does not allow changing its file.
+    bare = without_expressions(AVATARS[1][1].read_bytes())
     errors0 = len(pick_errors)
     pick_file({"name": "no-expressions.vrm", "mimeType": "application/octet-stream", "buffer": bare})
     pick_name_is("no-expressions.vrm")
@@ -2175,7 +2176,7 @@ with sync_playwright() as p:
     off_credit = pick.inner_text("#avatar-credit")
     pick.select_option("#avatar-toggle", "on")
     check("default avatar credit hidden with Avatar off, back with it on",
-          off_credit == "" and "VRoid Studio" in pick.inner_text("#avatar-credit"), repr(off_credit))
+          off_credit == "" and "schoolgirly by mug" in pick.inner_text("#avatar-credit"), repr(off_credit))
     pc.close()
 
     # PR #31 review: Start pressed while a picked .vrm is still loading (first conversation of a
