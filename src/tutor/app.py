@@ -309,8 +309,22 @@ async def transcribe(request: Request, rec: Recognizer = Depends(get_recognizer)
     return TranscribeResponse(text=clean_transcript(text))
 
 
+class WebFiles(StaticFiles):
+    """The page's files, with "ask before using your saved copy" on each of them.
+
+    Without this header a browser guesses how long a file stays good, and keeps
+    running old code for hours after an update, even after a reload. Unchanged
+    files still answer with a tiny 304, so big ones are not sent again.
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 # Mounted last so it doesn't shadow the /api routes.
-app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+app.mount("/", WebFiles(directory=WEB_DIR, html=True), name="web")
 
 
 def main() -> None:

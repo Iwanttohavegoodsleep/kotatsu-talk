@@ -5,9 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kotatsu Talk</title>
   <link rel="icon" href="data:,"> <!-- no icon: keeps the browser from requesting /favicon.ico (a 404 console error) -->
-  <link rel="stylesheet" href="style.css">
+  <!-- ?v=2: skips copies that browsers saved before the server sent Cache-Control
+       (2026-12-29). The server now makes browsers check, so it never needs raising. -->
+  <link rel="stylesheet" href="style.css?v=2">
   <script type="importmap">
   { "imports": {
+    "/avatar.js": "/avatar.js?v=2",
+    "/motion.js": "/motion.js?v=2",
     "three": "/vendor/three/build/three.module.js",
     "three/addons/": "/vendor/three/examples/jsm/",
     "@pixiv/three-vrm": "/vendor/three-vrm/three-vrm.module.min.js",
@@ -182,6 +186,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=2"></script>
 </body>
 </html>

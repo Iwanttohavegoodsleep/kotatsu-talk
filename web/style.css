@@ -100,31 +100,36 @@ footer,
 }
 
 #app {
+  --app-pad: 16px;
   height: 100vh;
-  padding: 16px;
+  padding: var(--app-pad);
 }
 
 /* ---------- Setup and review screens: one centered column ---------- */
 
+#setup-view > :not(#setup-stage) {
+  flex: none;
+}
+
+/* The view fills the whole window and its padding centers the column, so the
+   scroll bar sits at the window's edge and never on top of the content. */
 #setup-view,
 #review-view {
-  height: 100%;
-  margin: 0 auto;
+  --column: 520px;
+  height: 100vh;
+  margin: calc(-1 * var(--app-pad));
+  padding: var(--app-pad) max(var(--app-pad), calc((100% + 2 * var(--app-pad) - var(--column)) / 2));
   display: flex;
   flex-direction: column;
   gap: 14px;
   overflow-y: auto;
+  scrollbar-color: var(--line) transparent;
 }
 
 /* Setup is the wide stage screen; review stays a narrow column. */
 #setup-view {
-  width: min(1220px, 100%);
+  --column: 1220px;
   gap: 20px;
-  padding-bottom: 8px;
-}
-
-#review-view {
-  width: min(520px, 100%);
 }
 
 #review-view h2 {
@@ -308,10 +313,11 @@ body.light .service-dot[data-state="problem"] {
 
 /* ---------- Setup stage: the place picture with the live avatar in it ---------- */
 
+/* The picture gives way when the window is low, so the page fits without scrolling. */
 #setup-stage {
   position: relative;
-  height: 440px;
-  flex: none;
+  flex: 0 1 440px;
+  min-height: 200px;
   border-radius: 22px;
   overflow: hidden;
   background: var(--soft);
@@ -595,8 +601,29 @@ body.light .service-dot[data-state="problem"] {
   cursor: default;
 }
 
+/* Low windows (most laptops): tighter spacing, so "Start talking" is in view. */
+@media (min-width: 761px) and (max-height: 900px) {
+  #setup-view {
+    gap: 12px;
+  }
+
+  .place-tile img {
+    aspect-ratio: 16 / 7;
+  }
+
+  .place-more-tile {
+    min-height: 0;
+  }
+
+  .setup-card {
+    padding: 14px 18px;
+    gap: 8px;
+  }
+}
+
 @media (max-width: 760px) {
   #setup-stage {
+    flex: none;
     height: 380px;
   }
 
@@ -1317,7 +1344,7 @@ body.light .message.error {
 
 @media (max-width: 760px) {
   #app {
-    padding: 10px;
+    --app-pad: 10px;
   }
 
   #chat-view {

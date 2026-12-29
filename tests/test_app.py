@@ -169,3 +169,14 @@ def test_no_response_leaks_key_or_full_url(monkeypatch):
     )
     assert r.status_code == 400
     assert TEST_KEY not in r.text and "llm.example.com/v1" not in r.text
+
+
+def test_page_files_are_checked_for_updates():
+    # Without this a browser keeps running old code for hours after an update.
+    for path in ("/", "/app.js", "/style.css", "/avatar.js"):
+        r = client.get(path)
+        assert r.status_code == 200
+        assert r.headers["cache-control"] == "no-cache", path
+        again = client.get(path, headers={"If-None-Match": r.headers["etag"]})
+        assert again.status_code == 304, path  # unchanged: not sent again
+        assert again.headers["cache-control"] == "no-cache", path
