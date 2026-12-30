@@ -8,36 +8,11 @@ The app was called Japanese Tutor until 2026-12-29. The command, folder, GitHub 
 
 ## Workflow
 
-No PRs: finished work is committed and pushed straight to `master`. Claude is the orchestrator and the only one who commits. This is the developer's standing OK to commit and push here, so it overrides "ask before committing" in their global CLAUDE.md. Deleting still needs asking, except a finished job's own worktree and branch.
+pstack handles planning, building and review: `/pstack:poteto-mode` for real tasks. These rules are for this project and win over pstack:
 
-**Claude picks the route** and says which in one line:
-- **Does it itself** when that is cheap: the cause or the edit is clear, in a few files, and one or two test runs settle it. If it grows, stop and hand it to the loop with what was learned.
-- **Uses the loop** for a new feature, many files, long or repetitive work, or lots of trial and error.
-
-**The loop** (Orca workers; each job gets its own worktree):
-1. Claude writes a short task in `tasks/briefs/<task>.md` (not committed): goal, limits, "done when", and that the worker is the builder or the evaluator.
-2. **Mistral builds** in a new worktree and runs Verify.
-3. **Gemini evaluates** in the same worktree: runs it for real and replies `PASS`, or `FAIL` with a numbered fix list.
-4. On FAIL, Claude passes the list on unchanged, Mistral fixes, Gemini checks again. Workers can't wake each other, so Claude relays, without asking the developer in between.
-5. On PASS, Claude reads the diff and reruns Verify. Not good: back to 2. Good: commit in the worktree, merge into `master`, push, remove the worktree.
-
-```bash
-# $ORCA_CLI_COMMAND is the orca command in an Orca chat. After a start, end the turn: Orca wakes you.
-$ORCA_CLI_COMMAND orchestration worker-start --environment local --spec-file tasks/briefs/<task>.md --worktree new-child --name <task> --base-branch master --agent mistral-vibe
-$ORCA_CLI_COMMAND orchestration worker-start --environment local --spec-file tasks/briefs/<task>-eval.md --worktree path:<worktree> --agent antigravity --model gemini-4-hydrogen
-$ORCA_CLI_COMMAND orchestration send --to dispatch:<id> --subject '<title>' --body-file <file>   # next round, same worker
-$ORCA_CLI_COMMAND worktree rm --worktree path:<worktree> --delete-branch                         # after the merge, never --force
-# the app from a worktree, on its own port:
-uv run uvicorn tutor.app:app --host 127.0.0.1 --port 8001
-uv run python experiments/browser_check.py http://127.0.0.1:8001/
-```
-
-**Rules**
-- Builder: change only what the task covers. Never commit or push. Report real test output.
-- Evaluator: never edit project files. Say what you ran and what you saw.
-- Evaluator: don't only test the normal case. Also try odd input, something cut off halfway, a service that fails, and buttons pressed too early: our past bugs were all of this kind.
-- Builder and evaluator never work in a worktree at the same moment. Two jobs at once only if they touch different files, and only one browser or model check at a time (one GPU).
-- The same problem fails 3 times: Claude finds the cause and rewrites the task. If that fails too, ask the developer.
+- No PRs, so skip pstack's PR step: finished work is committed and pushed straight to `master`. This is the developer's standing OK to commit and push here, so it overrides "ask before committing" in their global CLAUDE.md. Deleting still needs asking, except a finished job's own worktree and branch.
+- Only one browser or model check at a time (one GPU).
+- Don't only test the normal case. Also try odd input, something cut off halfway, a service that fails, and buttons pressed too early: our past bugs were all of this kind.
 - Changed how something looks or sounds: show the developer (screenshot or the running app) before pushing.
 - After a push, check that GitHub's `test` run passed. If it failed, fix that first.
 - After every finished step, update "Where we are" in `tasks/todo.md` (skill `catchup`), so a `/clear` is always safe.
@@ -74,6 +49,7 @@ uv run pytest -v && node --test web/*.test.js
 
 ## Hard rules
 - Local by default: voice (speech-to-text, text-to-speech) never leaves the computer. A cloud LLM is allowed only as an opt-in: setting up their own key is the learner's OK, and the app then starts on Cloud (decision 0006). The key reaches the app as an env var only, never in the page, logs or tests; `start-cloud.sh` keeps it in `~/.config/japanese-tutor/cloud.env`, never read that file out. The conversation text then goes to their provider and the page says so. Spec: `docs/specs/2026-12-08-cloud-llm-design.md`.
+- The developer's cloud key costs real money. Never run tests, browser checks or measurements on it without asking first, with a rough number of calls. Use the free stand-in instead: `experiments/serve_fake.sh 8002` (from the worktree), and direct API calls need the header `X-Tutor-Provider: cloud`, or they load the local model (2026-12-30: about 1,200 calls, mostly tests, went to the real key and it hit its monthly spending cap).
 - The server binds to `127.0.0.1` only, never `0.0.0.0`.
 - No romaji anywhere in tutor output or the UI, except the app's own name. UI text is English; tutor replies are Japanese at the chosen JLPT level (N5–N1).
 - Never put model output or user text into the page as HTML without escaping it.
