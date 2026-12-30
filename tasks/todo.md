@@ -3,11 +3,11 @@
 ## Where we are
 Updated: 2026-12-30. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** the review redesign is on `master` (approved by the developer). Now polishing the look of all three screens. The developer picked the "Teacher's notebook" for the review. Mockups shown for the starting page (A tidied, B room fills the window) and the chat (A same layout, B room fills the window). Not built.
-- **Waiting on you:** Start A or B, Chat A or B. Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
+- **Now:** the notebook look for all three screens. Spec `docs/specs/2026-12-30-notebook-look-design.md`, mockups `docs/mockups/2026-12-30-notebook/` (picked by the developer: Start B, Chat B, notebook without the red flower). Three jobs through the loop: 1 review, 2 starting page, 3 chat. Show each before pushing.
+- **Waiting on you:** nothing for the look. Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
 - **Next:** maybe the Cloud reply time (about 4.5 s for a spoken turn, the goal is 3 s). After that: gestures that fit her words (Plan 6 Task 2).
 - **Not measured:** the new review prompt on the local model (it is turned off on this PC). On Cloud: `experiments/review_check.py --cloud`.
-- **Open jobs:** none.
+- **Open jobs:** `notebook-review` (job 1, Mistral builds).
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
