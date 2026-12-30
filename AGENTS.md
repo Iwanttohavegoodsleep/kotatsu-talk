@@ -49,7 +49,7 @@ uv run pytest -v && node --test web/*.test.js
 
 ## Hard rules
 - Local by default: voice (speech-to-text, text-to-speech) never leaves the computer. A cloud LLM is allowed only as an opt-in: setting up their own key is the learner's OK, and the app then starts on Cloud (decision 0006). The key reaches the app as an env var only, never in the page, logs or tests; `start-cloud.sh` keeps it in `~/.config/japanese-tutor/cloud.env`, never read that file out. The conversation text then goes to their provider and the page says so. Spec: `docs/specs/2026-12-08-cloud-llm-design.md`.
-- The developer's cloud key costs real money. Never run tests, browser checks or measurements on it without asking first, with a rough number of calls. Use a local stand-in for the cloud instead (2026-12-30: about 1,200 calls, mostly tests, went to the real key and it hit its monthly spending cap).
+- The developer's cloud key costs real money. Never run tests, browser checks or measurements on it without asking first, with a rough number of calls. Use the free stand-in instead: `experiments/serve_fake.sh 8002` (from the worktree), and direct API calls need the header `X-Tutor-Provider: cloud`, or they load the local model (2026-12-30: about 1,200 calls, mostly tests, went to the real key and it hit its monthly spending cap).
 - The server binds to `127.0.0.1` only, never `0.0.0.0`.
 - No romaji anywhere in tutor output or the UI, except the app's own name. UI text is English; tutor replies are Japanese at the chosen JLPT level (N5–N1).
 - Never put model output or user text into the page as HTML without escaping it.

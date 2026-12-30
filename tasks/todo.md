@@ -3,11 +3,12 @@
 ## Where we are
 Updated: 2026-12-30. Overwrite these lines, don't add history (skill `catchup`).
 
-- **Now:** the notebook look for all three screens. Spec `docs/specs/2026-12-30-notebook-look-design.md`, mockups `docs/mockups/2026-12-30-notebook/` (picked by the developer: Start B, Chat B, notebook without the red flower). Three jobs: 1 review, 2 starting page, 3 chat. Show each before pushing.
-- **Waiting on you:** the Gemini key's monthly spending cap is reached (2026-12-30), so Cloud answers with an error: raise it at https://aistudio.google.com/spend or wait for the new month. Page tests now use a stand-in on this PC, never the real cloud. Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
-- **Next:** maybe the Cloud reply time (about 4.5 s for a spoken turn, the goal is 3 s). After that: gestures that fit her words (Plan 6 Task 2).
-- **Not measured:** the new review prompt on the local model (it is turned off on this PC). On Cloud: `experiments/review_check.py --cloud`.
-- **Open jobs:** `notebook-review` (job 1): one commit in `~/orca/workspaces/japanese-tutor/notebook-review`, not merged. Left: run Verify, show the developer, merge.
+- **Now:** the notebook look for all three screens. Spec `docs/specs/2026-12-30-notebook-look-design.md`, mockups `docs/mockups/2026-12-30-notebook/` (picked: Start B, Chat B, notebook without the red flower). Job 1, the review, is finished and committed as `3d771ef` on branch `Iwanttohavegoodsleep/notebook-review`, NOT merged or pushed: browser check 301/301, pytest 281, node 201. Claude finished it after the developer had Mistral stopped; Gemini did not evaluate it.
+- **Waiting on you:** does the notebook review look right? (screenshots `r4-*.png` in the worktree's `experiments/results/notebook-review/`). The Gemini key is paused by its spending cap until the 1st, or until you raise it at https://aistudio.google.com/spend. May the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Delete the PR bot in the Orca app on the VPS, if it is still there.
+- **Next:** after a yes: merge, push, check GitHub's `test` run, remove the worktree. Then job 2 starting page (Start B), job 3 chat (Chat B), each shown before pushing. Mistral ran the full browser check 9 times (about 10 min each): briefs should ask for one, at the end.
+- **Later:** limit Gemini's thinking (cheaper, maybe faster than the ~5 s replies; about 20 real calls, offered to the developer, not approved). The app's 429 message says "wait a moment", which is wrong for a spending cap. Gestures that fit her words (Plan 6 Task 2).
+- **Not measured:** the new review prompt on the local model (the developer wants it off).
+- **Open jobs:** none running. Worktree `/home/thorfinn/orca/workspaces/japanese-tutor/notebook-review` waits for the yes. Test servers are stopped.
 
 ## Plan
 No active plan. Last one: Plan 7, cloud LLM option, finished (`tasks/plan.md`). Plan 6 (avatar gestures) is parked: `docs/plans/2026-12-08-plan-6-gestures.md`.
