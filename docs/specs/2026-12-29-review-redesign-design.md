@@ -3,7 +3,7 @@
 Date: 2026-12-29
 Status: approved by the developer (2026-12-29) and built.
 Changes `docs/specs/2026-12-06-review-design.md`. Everything not named here stays as written there.
-Mockups (match these): `docs/mockups/2026-12-29-review/`
+Mockups (match these): `docs/mockups/2026-12-29-review/` (deleted 2026-12-30, still in the git history)
 
 ## Why
 

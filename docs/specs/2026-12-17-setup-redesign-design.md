@@ -4,7 +4,7 @@
 
 The setup screen is a long column of dropdowns with no picture: the learner can't see who they will talk to or where. The developer picked option B from the mockup canvas (2026-12-17): a wide stage on top showing the selected place with the selected avatar in it, places picked as pictures, and short cards below.
 
-Visual target: `docs/mockups/2026-12-17-setup-redesign-b.png` (+ `.html`). Match its layout; exact pixels don't matter.
+Visual target: `docs/mockups/2026-12-17-setup-redesign-b.png` (+ `.html`) (deleted 2026-12-30, still in the git history). Match its layout; exact pixels don't matter.
 
 ## Scope
 

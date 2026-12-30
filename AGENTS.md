@@ -30,7 +30,7 @@ uv run pytest -v && node --test web/*.test.js
 
 ## Where things are
 - Spec (the authority): `docs/specs/2026-12-05-japanese-tutor-design.md`. New specs and spec deltas: `docs/specs/<date>-<name>-design.md` (template: `docs/specs/_template.md`).
-- Status, to-do list and notes: `tasks/todo.md`. Plan: `tasks/plan.md` (Plan 7, finished; no active plan). Plan 6 is parked in `docs/plans/`. Finished plans: `docs/plans/<date>-plan-<N>-<name>.md`.
+- Status, to-do list and notes: `tasks/todo.md`. Plan: `tasks/plan.md` (Plan 7, finished; no active plan). Plan 6 is parked in `docs/plans/`. Plans 1 to 5 are only in the git history. Setup and all settings: `docs/setup.md`; README pictures: `docs/screenshots/`.
 - Decisions: `docs/decisions/` (older records are named `2026-12-<topic>.md`, new ones `NNNN-<topic>.md`). `docs/blueprint.md`: parts and data flow. `docs/logbook.md`: decisions over time. `docs/mistakes.md`: old mistakes, history only (new lessons go under "Lessons" below).
 - Code: `src/tutor/` (`app.py` server, `prompts.py` tutor prompt, `llm.py` LLM client (Ollama or cloud), `config.py` settings, `furigana.py`). Tests: `tests/`. Page: `web/`. `experiments/`: the browser and model checks from Verify, plus throwaway experiments.
 - Project skills: `.claude/skills/` (`catchup` after a `/clear`, `mockup` before any visual change, `frontend-design` for the look, `web-design-guidelines` to review `web/` before committing; sources in `SOURCES.md`). Workers without skill support read the `SKILL.md` files directly. This file wins over any skill.

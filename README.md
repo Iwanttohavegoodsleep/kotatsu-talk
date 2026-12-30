@@ -1,35 +1,50 @@
 # Kotatsu Talk
 
-A local, spoken Japanese conversation tutor. You pick a JLPT level, type a
-scenario (or leave it empty for free chat), and hold a conversation with an
-in-character Japanese tutor running on your own computer. Tutor replies show
-furigana over the kanji and a "Show English" toggle. By default everything runs
-locally and nothing you say leaves your machine. You can optionally switch the
-tutor's brain to a cloud LLM with your own API key (see "Cloud LLM (optional)").
+Kotatsu Talk is a Japanese speaking partner that runs on your own computer. You pick a place and a JLPT level, hold a button and talk. She answers out loud, in character, in Japanese at your level.
 
-## Requirements
+A [kotatsu](https://en.wikipedia.org/wiki/Kotatsu) is the heated table families sit around in winter.
+
+![The chat: the tutor plays a neighbour and explains the way to the station](docs/screenshots/chat.jpg)
+
+## How a conversation goes
+
+Pick one of 18 places and a level from N5 to N1. You can also type what's happening, like "Asking the way to the station", or leave it empty and just chat.
+
+![The starting page, with places, levels and speech speed](docs/screenshots/start.jpg)
+
+Then hold the button (or the space bar) and speak. If you're somewhere quiet, type instead. Her answer has furigana over the kanji. You can replay it, or press **English** when you're lost.
+
+When you press **End**, your mistakes come back one at a time. First you only see that something is off, and you get to say it again. Then you see the correction.
+
+![A correction: を crossed out in red with が written above it](docs/screenshots/fix.jpg)
+
+After that you get the whole review: something you said well, your fixes, and a few phrases that would have fit.
+
+![The finished review, laid out like a notebook](docs/screenshots/review.jpg)
+
+The review is written by a language model, so it can miss a mistake or correct something that was fine.
+
+## What you need
 
 - Linux
-- [Ollama](https://ollama.com) installed and running (`ollama serve`)
-- [VOICEVOX ENGINE](https://github.com/VOICEVOX/voicevox_engine/releases) (CPU build, see below)
-- [uv](https://docs.astral.sh/uv/) (manages the pinned Python 3.12)
-- Node 22 (only to run the JavaScript tests)
+- A graphics card with 8 GB of memory. It was built on an RTX 3050, where she usually starts talking about 2 seconds after you let go of the button. Without a card like that, use [a cloud model](#using-a-cloud-model-instead).
+- [uv](https://docs.astral.sh/uv/), which installs the right Python for you
+- [Ollama](https://ollama.com), which runs the language model
+- VOICEVOX, which is her voice (next section)
 
-## Setup
+## Install
 
 ```bash
-ollama pull qwen3.5:9b   # the default tutor model (6.6 GB)
+git clone https://github.com/Iwanttohavegoodsleep/japanese-tutor.git
+cd japanese-tutor
 uv sync
-
-# VOICEVOX ENGINE (the voice), CPU build: download the linux-cpu-x64 .7z.001
-# file from the GitHub releases page linked above, unpack it somewhere
-# permanent outside the project (e.g. ~/opt/voicevox_engine; not /tmp, which
-# is wiped on reboot), then run:
-#   ./run --host 127.0.0.1 --port 50021
-# Keep it running while you use the app.
-
-uv run japanese-tutor-models   # the speech-to-text model (~700 MB download, ~150 MB kept; once, into ~/.cache/japanese-tutor/)
+ollama pull qwen3.5:9b         # the language model, 6.6 GB
+uv run japanese-tutor-models   # speech recognition, about 700 MB to download
 ```
+
+### VOICEVOX
+
+Download the `linux-cpu-x64` file (`.7z.001`) from the [VOICEVOX ENGINE releases](https://github.com/VOICEVOX/voicevox_engine/releases) and unpack it so the file called `run` ends up in `~/opt/voicevox_engine`. The app looks for it there. If you put it somewhere else, set `TUTOR_VOICEVOX_DIR` to that folder.
 
 ## Run
 
@@ -37,78 +52,42 @@ uv run japanese-tutor-models   # the speech-to-text model (~700 MB download, ~15
 uv run japanese-tutor
 ```
 
-Then open http://127.0.0.1:8000 (the server binds to localhost only). The setup screen checks VOICEVOX and Ollama and offers **Start voice** / **Start local model** buttons when one is off but installed; a service the app starts itself stops again when the app exits, and one that was already running is left alone.
+Open http://127.0.0.1:8000. If the voice or the language model isn't running yet, the starting page has a button that starts it. The first answer can take around 20 seconds while the model loads.
 
-The tutor model stays loaded on the GPU (~6.4 GB) while Ollama runs, so replies stay fast after a pause. To free the GPU when you're done (e.g. before a game): `ollama stop qwen3.5:9b`.
-
-The tutor is shown as an avatar that moves its mouth while speaking and shows a mood with each reply. On a slower computer, set **Avatar: Off** on the setup screen: nothing is drawn or loaded then.
-
-**Optional: Mixamo body clips.** The avatar's body animations come from Mixamo (FBX files the developer downloaded, kept outside git because Adobe's licence forbids passing the raw files on). Put them in `~/.local/share/japanese-tutor/mixamo/` (or set `TUTOR_MIXAMO_DIR`) and the app serves them at `/mixamo/<name>.fbx` (with a list of what exists at `/mixamo/`). Without that folder, the CC0 clips in `web/motions/` are used instead, exactly as before. One missing Mixamo clip falls back to the CC0 clip for that role only; nothing breaks and no error is shown.
-
-To use your own avatar, choose **Avatar model → Load .vrm…** on the setup screen and pick a `.vrm` file (VRoid Studio and most VTuber tools export it; up to 100 MB). It stays in this browser only and is used every time until you pick **Default** again. A plain `.glb` won't work: it needs to be a `.vrm`.
-
-The page check (`uv run python experiments/browser_check.py`) also needs the test avatars once: `uv run python experiments/fetch_test_avatars.py`.
-
-## Cloud LLM (optional)
-
-The setup screen has a **Local / Cloud** choice. Without a cloud key, the app uses Local (Ollama on your PC). Once you set up a key, it starts on Cloud. Cloud sends the tutor's thinking to an LLM provider you pick, with your own API key, which helps on a computer without a strong GPU.
-
-**What is sent:** in Cloud mode, the *text* of the conversation (your transcribed words, the tutor prompt, your level and scenario) goes to your provider. **Your voice never leaves the computer**: speech-to-text and the tutor's voice stay local. While Cloud is on, the page shows which host gets the text. Nothing is sent to a provider unless you set up a key. With a key, every page load starts on Cloud; choose **Local** to keep the text on your computer.
-
-**The easy way (Google Gemini):** run `./start-cloud.sh`. It asks for your key once, saves it outside the project and starts the app.
-
-**By hand:** set three environment variables before starting the app. Any provider with an OpenAI-style chat API works. Example with a free Google Gemini key (create one in [Google AI Studio](https://aistudio.google.com/apikey)):
+## Using a cloud model instead
 
 ```bash
-export TUTOR_CLOUD_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai/"
-export TUTOR_CLOUD_API_KEY="your-key-here"
-export TUTOR_CLOUD_MODEL="gemini-3.6-flash"   # check the current model names in AI Studio
-uv run japanese-tutor
+./start-cloud.sh
 ```
 
-Other providers, same three variables:
+It asks for a Google Gemini API key the first time, saves it outside the project and starts the app. Keys can cost money, so set a spending limit with your provider. OpenAI, OpenRouter and others work too: see [setup details](docs/setup.md#using-a-cloud-model).
 
-| Provider | `TUTOR_CLOUD_BASE_URL` | `TUTOR_CLOUD_MODEL` (example) | Key from |
-|---|---|---|---|
-| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-3.6-flash` | [AI Studio](https://aistudio.google.com/apikey) (free tier) |
-| OpenAI (ChatGPT models) | `https://api.openai.com/v1` (the default) | a chat model listed on [OpenAI's models page](https://platform.openai.com/docs/models) | [platform.openai.com](https://platform.openai.com/api-keys) (paid API; a ChatGPT Plus subscription gives no API key) |
-| OpenRouter (many models, one key) | `https://openrouter.ai/api/v1` | the model's id on [openrouter.ai/models](https://openrouter.ai/models), e.g. `provider/model-name` | [openrouter.ai/keys](https://openrouter.ai/keys) |
+## Privacy
 
-Then pick **Cloud** on the setup screen. The key stays in that environment variable: it is never sent to the page, written to disk or logged. Don't commit it or paste it into the page.
+Your voice never leaves your computer. Neither does the text, unless you choose a cloud model. Then the text of the conversation goes to that provider, and the page says so while you talk.
 
-Good to know:
-- **Speed is best effort.** The ~3 s reply target is for Local; a cloud reply depends on the provider and your internet.
-- **Free tiers have limits and terms.** Free keys can hit rate limits, and some providers (Gemini's free tier included) may use what you send to improve their models. Read your provider's terms.
-- If Cloud isn't set up, the Cloud choice says so; Local keeps working either way.
+## Your own avatar
 
-## Tests
+Click **Change tutor** on the starting page and load a `.vrm` file of up to 100 MB. [VRoid Studio](https://vroid.com/en/studio) is free and exports them. The file stays in your browser. If the avatar is too heavy for your computer, you can turn it off in the same place.
+
+## Working on the code
+
+The server is Python with FastAPI (`src/tutor/`). The page is plain JavaScript with no build step (`web/`). The [blueprint](docs/blueprint.md) shows how the parts connect, and `docs/decisions/` explains why things are the way they are.
 
 ```bash
-uv run pytest          # Python API tests (no Ollama needed)
-node --test web/*.test.js   # JavaScript ruby-rendering tests
+uv run pytest
+node --test web/*.test.js   # needs Node 22
 ```
 
-## Configuration (environment variables)
+There is also a check that drives the real page in a browser with a fake microphone. It needs the app, Ollama and VOICEVOX running. To test without a language model, start the app with `experiments/serve_fake.sh`, which gives canned answers, and pass its address to the check.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `TUTOR_OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama is listening |
-| `TUTOR_MODEL` | `qwen3.5:9b` | The tutor model (`ollama pull <name>` first) |
-| `TUTOR_LLM_TIMEOUT` | `180` | Seconds to wait for a tutor reply (the first one also waits for the model to load) |
-| `TUTOR_REVIEW_TIMEOUT` | `120` | Seconds to wait for the end-of-conversation review |
-| `TUTOR_MOOD_TIMEOUT` | `5` | Seconds to wait for the avatar mood call (a failed mood call just shows a neutral face) |
-| `TUTOR_ROLE_TIMEOUT` | `5` | Seconds to wait for the role-name call (a failed role call just shows "Tutor") |
-| `TUTOR_VOICEVOX_URL` | `http://127.0.0.1:50021` | Where the VOICEVOX engine is listening |
-| `TUTOR_VOICEVOX_DIR` | `~/opt/voicevox_engine` | Where VOICEVOX ENGINE lives (the folder with the `run` file); the setup screen's Start voice button launches it from here |
-| `TUTOR_VOICE` | `2` | VOICEVOX speaker ID (default: 四国めたん ノーマル) |
-| `TUTOR_VOICE_TIMEOUT` | `30` | Seconds to wait for the voice engine |
-| `TUTOR_CLOUD_BASE_URL` | `https://api.openai.com/v1` | Cloud mode only: your provider's OpenAI-style API address |
-| `TUTOR_CLOUD_API_KEY` | (none) | Cloud mode only: your API key. Unset = Cloud is unavailable |
-| `TUTOR_CLOUD_MODEL` | (none) | Cloud mode only: the model name at your provider (required with a key) |
-| `TUTOR_ASR_MODEL_DIR` | `~/.cache/japanese-tutor/sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01` | Where the speech-to-text model lives (filled by `uv run japanese-tutor-models`) |
-| `TUTOR_MIXAMO_DIR` | `~/.local/share/japanese-tutor/mixamo` | Optional: folder with the developer's Mixamo FBX clips (never committed). Missing = the CC0 clips in `web/motions/` are used |
+```bash
+uv run playwright install chromium-headless-shell   # once
+uv run python experiments/fetch_test_avatars.py     # once
+uv run python experiments/browser_check.py          # add http://127.0.0.1:8002/ when using serve_fake.sh
+```
 
-Other voices are listed by `curl http://127.0.0.1:50021/speakers` (each style has an `id`); use your `TUTOR_VOICEVOX_URL` instead of `http://127.0.0.1:50021` if you changed it. Check that character's terms and credit before switching.
+All settings are listed in [setup details](docs/setup.md#environment-variables).
 
 ## Credits
 

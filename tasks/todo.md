@@ -5,6 +5,7 @@ Updated: 2026-12-30. Overwrite these lines, don't add history (skill `catchup`).
 
 - **Now:** the notebook look is finished and live on all three screens (spec `docs/specs/2026-12-30-notebook-look-design.md`), with the new default avatar "Student" by HH. In the chat she stands on the left and the talk is on the right; upright phones get a paper table. Browser check 317/317 on the free stand-in, pytest 281, node 201. No second AI has reviewed it.
 - **Waiting on you:** the Gemini key is paused by its spending cap until the 1st, or until you raise it at https://aistudio.google.com/spend. Delete the PR bot in the Orca app on the VPS, if it is still there.
+- **README:** rewritten 2026-12-30 with four screenshots (the app on the stand-in, with a conversation written for it). The long setup tables are in `docs/setup.md`.
 - **Next:** nothing is planned; pick from Later.
 - **Later:** limit Gemini's thinking (cheaper, maybe faster than the ~5 s replies; about 20 real calls, offered to the developer, not approved). Gestures that fit her words (Plan 6 Task 2).
 - **Not measured** (the developer wants the local model off): the new review prompt on the local model, and whether the bigger avatar area slows its replies (`experiments/avatar_timing.py`).
@@ -39,7 +40,7 @@ Tick a box when it is pushed to `master`. Put rulings, deviations and nits under
 - [ ] Optional: load the local model when the page opens, so the first reply doesn't have to wait for it (usually ~20 s)
 
 ## Notes
-- Old plans and ledgers: `docs/plans/`, `.superpowers/sdd/` (local only, not committed).
+- Plans 1 to 5 and the old mockups and test logs were deleted 2026-12-30: look in the git history. Ledgers: `.superpowers/sdd/` (local only, not committed).
 - PR #45 (keep the model loaded): merged.
 - Nits logged, not chased: PR #41 playEntry catch drops the glow on AbortError; `web/icons.js:2` comment mentions the removed renderRevealRuby. PR #42: fade 40px and padding 48px are separate literals.
 - PR #49 was merged before its last fix (temperature 0.2, fence stripping) was pushed; carried over in PR #50.
