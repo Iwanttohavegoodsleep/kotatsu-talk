@@ -3,7 +3,7 @@
 // Nothing leaves the computer.
 
 export const DEFAULT_AVATAR_CREDIT =
-  "Avatar: schoolgirly by mug (VRoid Hub license)";
+  "Avatar: Student by HH (VRoid Hub license)";
 
 const MAX_BYTES = 100 * 1024 * 1024;
 const DB_NAME = "japanese-tutor";

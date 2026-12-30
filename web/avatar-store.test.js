@@ -25,7 +25,7 @@ test("checkVrmFile: over 100 MB → too big", () => {
 
 test("the default avatar's credit names its title, author and license", () => {
   assert.equal(DEFAULT_AVATAR_CREDIT,
-    "Avatar: schoolgirly by mug (VRoid Hub license)");
+    "Avatar: Student by HH (VRoid Hub license)");
 });
 
 test("readableName repairs a Japanese name that was unzipped with the wrong alphabet", () => {

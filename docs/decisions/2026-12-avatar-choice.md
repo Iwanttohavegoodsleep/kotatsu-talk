@@ -1,7 +1,7 @@
 # Decision: avatar libraries, default avatar and test avatars
 
 Date: 2026-12-07
-Status: **Decided (Plan 4 Task 1).** Default avatar changed 2026-12-23 and 2026-12-29, see the last two sections; the lines about the old default below are history. Libraries: three.js **0.187.0** + @pixiv/three-vrm **3.6.1**, vendored. Default avatar: **pixiv VRM1_Constraint_Twist_Sample** (VRM 1.0). Credit text (`DEFAULT_AVATAR_CREDIT`): `Avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed)`
+Status: **Decided (Plan 4 Task 1).** Default avatar changed 2026-12-23, 2026-12-29 and 2026-12-30, see the last three sections; the lines about the old default below are history. Libraries: three.js **0.187.0** + @pixiv/three-vrm **3.6.1**, vendored. Default avatar: **pixiv VRM1_Constraint_Twist_Sample** (VRM 1.0). Credit text (`DEFAULT_AVATAR_CREDIT`): `Avatar: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0, redistribution allowed)`
 
 The design's rule (developer, 2026-12-07): any `.vrm` the learner brings must work, so effort goes into 3 different test avatars; the default is simply one of them that may be redistributed.
 
@@ -93,3 +93,11 @@ The developer picked "schoolgirly" by mug: VRM 0.x, 17.1 MB, all moods including
 - Allowed: use by everyone, commercial use, redistribution.
 - **Credit is required.** Credit text: `Avatar: schoolgirly by mug (VRoid Hub license)`. Don't remove it from the page.
 - **Changing the file is not allowed.** `web/avatars/default.vrm` is the original file, byte for byte. Never repair, shrink or re-export it.
+
+## New default avatar (2026-12-30)
+
+The developer picked "Student" by HH: VRM 0.x, 16.8 MB, all moods including surprised. It replaces "schoolgirly" by mug, so the credit and no-changes rules above no longer apply to the shipped file. Source: the license fields inside the file (`otherPermissionUrl`, VRoid Hub license version 1).
+
+- Allowed: use by everyone, commercial use, redistribution, changing the file.
+- Credit is not required. The page still shows it: `Avatar: Student by HH (VRoid Hub license)`.
+- `web/avatars/default.vrm` is the original file, byte for byte.
