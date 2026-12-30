@@ -8,36 +8,11 @@ The app was called Japanese Tutor until 2026-12-29. The command, folder, GitHub 
 
 ## Workflow
 
-No PRs: finished work is committed and pushed straight to `master`. Claude is the orchestrator and the only one who commits. This is the developer's standing OK to commit and push here, so it overrides "ask before committing" in their global CLAUDE.md. Deleting still needs asking, except a finished job's own worktree and branch.
+pstack handles planning, building and review: `/pstack:poteto-mode` for real tasks. These rules are for this project and win over pstack:
 
-**Claude picks the route** and says which in one line:
-- **Does it itself** when that is cheap: the cause or the edit is clear, in a few files, and one or two test runs settle it. If it grows, stop and hand it to the loop with what was learned.
-- **Uses the loop** for a new feature, many files, long or repetitive work, or lots of trial and error.
-
-**The loop** (Orca workers; each job gets its own worktree):
-1. Claude writes a short task in `tasks/briefs/<task>.md` (not committed): goal, limits, "done when", and that the worker is the builder or the evaluator.
-2. **Mistral builds** in a new worktree and runs Verify.
-3. **Gemini evaluates** in the same worktree: runs it for real and replies `PASS`, or `FAIL` with a numbered fix list.
-4. On FAIL, Claude passes the list on unchanged, Mistral fixes, Gemini checks again. Workers can't wake each other, so Claude relays, without asking the developer in between.
-5. On PASS, Claude reads the diff and reruns Verify. Not good: back to 2. Good: commit in the worktree, merge into `master`, push, remove the worktree.
-
-```bash
-# $ORCA_CLI_COMMAND is the orca command in an Orca chat. After a start, end the turn: Orca wakes you.
-$ORCA_CLI_COMMAND orchestration worker-start --environment local --spec-file tasks/briefs/<task>.md --worktree new-child --name <task> --base-branch master --agent mistral-vibe
-$ORCA_CLI_COMMAND orchestration worker-start --environment local --spec-file tasks/briefs/<task>-eval.md --worktree path:<worktree> --agent antigravity --model gemini-4-hydrogen
-$ORCA_CLI_COMMAND orchestration send --to dispatch:<id> --subject '<title>' --body-file <file>   # next round, same worker
-$ORCA_CLI_COMMAND worktree rm --worktree path:<worktree> --delete-branch                         # after the merge, never --force
-# the app from a worktree, on its own port:
-uv run uvicorn tutor.app:app --host 127.0.0.1 --port 8001
-uv run python experiments/browser_check.py http://127.0.0.1:8001/
-```
-
-**Rules**
-- Builder: change only what the task covers. Never commit or push. Report real test output.
-- Evaluator: never edit project files. Say what you ran and what you saw.
-- Evaluator: don't only test the normal case. Also try odd input, something cut off halfway, a service that fails, and buttons pressed too early: our past bugs were all of this kind.
-- Builder and evaluator never work in a worktree at the same moment. Two jobs at once only if they touch different files, and only one browser or model check at a time (one GPU).
-- The same problem fails 3 times: Claude finds the cause and rewrites the task. If that fails too, ask the developer.
+- No PRs, so skip pstack's PR step: finished work is committed and pushed straight to `master`. This is the developer's standing OK to commit and push here, so it overrides "ask before committing" in their global CLAUDE.md. Deleting still needs asking, except a finished job's own worktree and branch.
+- Only one browser or model check at a time (one GPU).
+- Don't only test the normal case. Also try odd input, something cut off halfway, a service that fails, and buttons pressed too early: our past bugs were all of this kind.
 - Changed how something looks or sounds: show the developer (screenshot or the running app) before pushing.
 - After a push, check that GitHub's `test` run passed. If it failed, fix that first.
 - After every finished step, update "Where we are" in `tasks/todo.md` (skill `catchup`), so a `/clear` is always safe.
