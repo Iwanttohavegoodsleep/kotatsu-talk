@@ -115,3 +115,63 @@ export function markSegments(segments, range) {
   }
   return out;
 }
+
+// --- The red pen: what to draw for one fix ---------------------------------
+// Takes the learner's sentence (said), the better sentence (better) and the
+// better sentence's furigana segments, and returns what the page draws:
+//
+//   { kind: "replace", pieces, replacement }
+//     The wrong part of said is struck through (pieces with mark: true) and
+//     the right part is written above it in red (replacement).
+//   { kind: "delete", pieces }
+//     The extra part of said is struck through; nothing is written above.
+//   { kind: "insert", pieces, at, text }
+//     Nothing in said is wrong; text is written above the gap at code-point
+//     offset `at` in said. pieces are all unmarked.
+//   { kind: "two-lines" }
+//     Red pen does not work here: said is shown small and grey,
+//     the better sentence under it. This happens when more than half of a
+//     sentence changed, when the changed part of better needs furigana (a
+//     ruby piece), or when there is nothing to mark at all.
+//
+// The page renders "replace"/"delete"/"insert" with <del> for the struck part
+// and <ins> for the red text above, and gives screen readers the full better
+// sentence once (a visually-hidden element).
+export function redPen(said, better, segments) {
+  const parts = changedParts(said, better);
+  // Nothing to mark (identical, empty, or more than half changed): two lines.
+  if (!parts) return { kind: "two-lines" };
+
+  // The changed part of better must not need furigana: a red word above the
+  // line cannot carry a reading without touching its neighbours.
+  if (parts.better) {
+    const marked = markSegments(segments, parts.better);
+    if (marked.some((s) => s.mark && s.reading != null)) return { kind: "two-lines" };
+  }
+
+  // Pure insertion: nothing wrong in said, a part was added in better.
+  if (!parts.said && parts.better) {
+    const [start, end] = parts.better;
+    const betterPts = Array.from(better);
+    return {
+      kind: "insert",
+      pieces: markPieces(said, null),
+      at: start,
+      text: betterPts.slice(start, end).join(""),
+    };
+  }
+
+  // Pure deletion: an extra part in said, nothing added in better.
+  if (parts.said && !parts.better) {
+    return { kind: "delete", pieces: markPieces(said, parts.said) };
+  }
+
+  // Replacement: the wrong part of said is struck, the right part stands above.
+  const [bStart, bEnd] = parts.better;
+  const betterPts = Array.from(better);
+  return {
+    kind: "replace",
+    pieces: markPieces(said, parts.said),
+    replacement: betterPts.slice(bStart, bEnd).join(""),
+  };
+}

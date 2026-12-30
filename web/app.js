@@ -1,4 +1,4 @@
-import { renderRuby, renderMarkedRuby } from "./ruby.js";
+import { renderRuby } from "./ruby.js";
 import { pickVerb, formatElapsed, formatDetail } from "./thinking.js";
 import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText, playbackErrorMessage } from "./speech.js";
 import { createPlayer } from "./player.js";
@@ -12,7 +12,7 @@ import {
   isStale,
   commitTurn,
 } from "./chat-state.js";
-import { hasReviewable, reviewRequest, changedParts, markPieces, markSegments, praiseParts } from "./review-logic.js";
+import { hasReviewable, reviewRequest, changedParts, markPieces, praiseParts, redPen } from "./review-logic.js";
 import { parseMouth, acceptMood } from "./mouth.js";
 import { checkVrmFile, saveAvatar, loadSavedAvatar, clearAvatar, DEFAULT_AVATAR_CREDIT, readableName } from "./avatar-store.js";
 import { THEME_KEY, loadTheme, nextTheme } from "./theme.js";
@@ -93,17 +93,16 @@ const chatTitle = document.getElementById("chat-title");
 const statusMood = document.getElementById("status-mood");
 const waveBars = [...document.querySelectorAll("#wave i")];
 const reviewView = document.getElementById("review-view");
+const reviewRoom = document.getElementById("review-room");
 const reviewProviderNotice = document.getElementById("review-provider-notice");
-const reviewHeading = document.getElementById("review-heading");
-const reviewSub = document.getElementById("review-sub");
+const reviewTabs = document.getElementById("review-tabs");
+const tabReview = document.getElementById("tab-review");
+const tabConversation = document.getElementById("tab-conversation");
 const reviewStatus = document.getElementById("review-status");
-const skipReviewBtn = document.getElementById("skip-review-btn");
-const reviewBody = document.getElementById("review-body");
-const reviewConv = document.getElementById("review-conv");
-const reviewConvLines = document.getElementById("review-conv-lines");
-const reviewEnd = document.getElementById("review-end");
-const againBtn = document.getElementById("again-btn");
-const newBtn = document.getElementById("new-btn");
+const reviewBook = document.getElementById("review-book");
+const reviewLeft = document.getElementById("review-left");
+const reviewRight = document.getElementById("review-right");
+const reviewDesk = document.getElementById("review-desk");
 const serviceVoiceLine = document.getElementById("service-voice");
 const serviceLocalLine = document.getElementById("service-local");
 const startVoiceBtn = document.getElementById("start-voice-btn");
@@ -1327,6 +1326,10 @@ function scrollDown() {
 // answer) -> the finished page. Failed and skipped are end states too.
 // reviewSeq is bumped when a review starts and when the learner leaves, so a
 // late answer is dropped (the same idea as isStale).
+//
+// The screen is the open notebook (spec 2026-12-30): the place picture behind
+// (blurred, dimmed), two paper pages in a blue cover, buttons under the book.
+// The finished page has tabs "Review" and "Conversation".
 
 // True when the focused element is inside one of these (about to be hidden or
 // removed), so focus must move somewhere sensible instead of dropping to body.
@@ -1336,104 +1339,387 @@ function focusInAny(...els) {
   return !!active && active !== document.body && els.some((el) => el && (el === active || el.contains(active)));
 }
 
-// Sets the heading, the level/place line and which chrome (Skip, the end
-// buttons, the conversation fold-out) each state shows.
-function setReviewChrome(step) {
-  reviewView.classList.toggle("finished", step === "done");
-  const headings = {
-    waiting: "Looking back at your conversation…",
-    fix: "Review",
-    done: "Your review",
-    failed: "Review",
-    skipped: "Review",
-  };
-  reviewHeading.textContent = headings[step];
-  reviewSub.textContent = `${levelSelect.value}, ${currentPlace().label}`; // textContent only
-  skipReviewBtn.hidden = step !== "waiting";
-  reviewEnd.hidden = step === "waiting" || step === "fix";
-  reviewConv.hidden = step === "fix";
+// --- The room behind --------------------------------------------------------
+// The place picture where the conversation happened, blurred and dimmed. If
+// the picture is missing, the plain background stays and everything readable.
+function setReviewRoom() {
+  const place = currentPlace();
+  const src = pickImage(place, new Date().getHours());
+  reviewRoom.style.backgroundImage = `url("${src}")`;
 }
 
-// The conversation fold-out, from the history the page already has.
-function renderConversation() {
-  reviewConvLines.replaceChildren();
-  for (const m of reviewHistory) {
-    const row = document.createElement("div");
-    row.className = "conv-line";
-    const who = document.createElement("span");
-    who.className = "conv-who";
-    who.textContent = m.role === "user" ? "You" : "Tutor";
-    const text = document.createElement("div");
-    text.className = "conv-text";
-    text.lang = "ja";
-    if (m.role === "user") {
-      text.textContent = m.content; // learner text: never HTML
-    } else {
-      text.innerHTML = renderRuby([{ text: m.content, reading: null }]); // model text, escaped
+// --- Tabs (finished page only) ----------------------------------------------
+// "Review" shows the review content; "Conversation" shows the conversation
+// over both pages. Arrow keys move between tabs (role="tablist").
+let reviewTab = "review"; // "review" or "conversation"
+
+function setReviewTab(tab, focus = false) {
+  reviewTab = tab;
+  const isReview = tab === "review";
+  tabReview.setAttribute("aria-selected", String(isReview));
+  tabConversation.setAttribute("aria-selected", String(!isReview));
+  tabReview.tabIndex = isReview ? 0 : -1;
+  tabConversation.tabIndex = isReview ? -1 : 0;
+  if (focus) (isReview ? tabReview : tabConversation).focus();
+  if (reviewData) renderFinishedBody();
+}
+
+tabReview.addEventListener("click", () => setReviewTab("review"));
+tabConversation.addEventListener("click", () => setReviewTab("conversation"));
+
+reviewTabs.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  setReviewTab(reviewTab === "review" ? "conversation" : "review", true);
+});
+
+// --- Building blocks for the pages ------------------------------------------
+
+// A label on paper (blue, like a heading).
+function pageLabel(text) {
+  const el = document.createElement("div");
+  el.className = "fix-label";
+  el.textContent = text;
+  return el;
+}
+
+// Empties both pages and takes away the layout of the state before.
+function clearPages() {
+  reviewLeft.replaceChildren();
+  reviewRight.replaceChildren();
+  reviewLeft.classList.remove("try-left", "answer-right");
+  reviewRight.classList.remove("try-right", "answer-right");
+}
+
+// A heading on paper (h2, blue).
+function pageH2(text) {
+  const el = document.createElement("h2");
+  el.textContent = text;
+  return el;
+}
+
+// A spacer that takes up one rule height.
+function pageGap(rules = 1) {
+  const el = document.createElement("div");
+  el.style.minHeight = `calc(var(--rule-h) * ${rules})`;
+  return el;
+}
+
+// The progress bars: "Fix 1 of 2".
+function stepsEl(index) {
+  const total = reviewData.fixes.length;
+  const wrap = document.createElement("div");
+  wrap.className = "steps";
+  for (let i = 0; i < total; i += 1) {
+    const bar = document.createElement("i");
+    if (i < index) bar.className = "dn";
+    else if (i === index) bar.className = "on";
+    wrap.append(bar);
+  }
+  const label = document.createElement("span");
+  label.textContent = `Fix ${index + 1} of ${total}`;
+  wrap.append(label);
+  return wrap;
+}
+
+// A play button that speaks Japanese text.
+function playButton(text, label) {
+  const play = document.createElement("button");
+  play.type = "button";
+  play.className = "play-btn";
+  play.innerHTML = icons.PLAY; // trusted icon constant
+  play.setAttribute("aria-label", label);
+  play.addEventListener("click", () => playText(text));
+  return play;
+}
+
+// --- The red pen ------------------------------------------------------------
+// Renders the redPen() result into an element. Uses <del> for the struck part
+// and <ins> for the red text above. Screen readers get the full better
+// sentence once (visually hidden). Learner text goes in with textContent;
+// model Japanese only through the escaping functions in ruby.js.
+
+// The SVG wavy strike line (trusted constant, like the icons).
+const STRIKE_SVG =
+  '<svg class="strike" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
+  '<path vector-effect="non-scaling-stroke" d="M2 57C30 47 62 56 98 45" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>' +
+  "</svg>";
+
+// Renders one fix's said sentence with the red pen. Returns the element.
+// fix: { said, better: { text, segments }, kind }
+function renderRedPen(fix) {
+  const pen = redPen(fix.said, fix.better.text, fix.better.segments);
+  const line = document.createElement("div");
+  line.className = "fix-said";
+  line.lang = "ja";
+
+  if (pen.kind === "two-lines") {
+    // Said small and grey (NOT struck through — struck lines are unreadable),
+    // the better sentence under it.
+    line.classList.add("pen-two-lines");
+    const said = document.createElement("span");
+    said.className = "said-small";
+    said.textContent = fix.said; // learner text: textContent only
+    const better = document.createElement("span");
+    better.className = "better-line";
+    better.innerHTML = renderRuby(fix.better.segments); // model Japanese, escaped
+    line.append(said, better);
+    // Screen readers get the full better sentence once.
+    const sr = document.createElement("span");
+    sr.className = "visually-hidden";
+    sr.textContent = fix.better.text;
+    line.append(sr);
+    return line;
+  }
+
+  if (pen.kind === "insert") {
+    // Nothing struck; the missing part is written above the gap.
+    const pts = Array.from(fix.said);
+    const before = pts.slice(0, pen.at).join("");
+    const after = pts.slice(pen.at).join("");
+    if (before) line.append(document.createTextNode(before));
+    const gap = document.createElement("span");
+    gap.className = "pen-gap";
+    const ins = document.createElement("ins");
+    ins.textContent = pen.text; // model text, but plain (no furigana in red pen)
+    gap.append("\u200b", ins); // zero-width text: the gap stands on the sentence's line
+    line.append(gap);
+    if (after) line.append(document.createTextNode(after));
+    const sr = document.createElement("span");
+    sr.className = "visually-hidden";
+    sr.textContent = fix.better.text;
+    line.append(sr);
+    return line;
+  }
+
+  // "replace" or "delete": walk the pieces, wrapping marked ones in <del>.
+  for (const piece of pen.pieces) {
+    if (!piece.mark) {
+      line.append(document.createTextNode(piece.text));
+      continue;
     }
-    row.append(who, text);
-    reviewConvLines.append(row);
+    const mark = document.createElement("span");
+    mark.className = "pen-mark";
+    const del = document.createElement("del");
+    del.textContent = piece.text; // learner text: textContent only
+    mark.append(del);
+    mark.insertAdjacentHTML("beforeend", STRIKE_SVG); // trusted constant
+    if (pen.kind === "replace" && pen.replacement) {
+      const ins = document.createElement("ins");
+      ins.textContent = pen.replacement; // model text, plain (no furigana in red pen)
+      mark.append(ins);
+      // Widen the struck part only when the red text is really wider (more
+      // code points at a larger font size): gives the red word room so it
+      // never touches its neighbours. A deletion has no gap around it.
+      if (Array.from(pen.replacement).length > Array.from(piece.text).length) {
+        mark.classList.add("wide");
+      }
+    }
+    line.append(mark);
+  }
+  const sr = document.createElement("span");
+  sr.className = "visually-hidden";
+  sr.textContent = fix.better.text;
+  line.append(sr);
+  return line;
+}
+
+// Renders the "try" sentence: the learner's sentence with the wrong part
+// underlined with a wavy red line (not struck through yet). Learner text via
+// textContent only.
+function renderTrySentence(fix) {
+  const line = document.createElement("div");
+  line.className = "fix-said";
+  line.lang = "ja";
+  const parts = changedParts(fix.said, fix.better.text);
+  const pieces = markPieces(fix.said, parts ? parts.said : null);
+  for (const piece of pieces) {
+    if (piece.mark) {
+      const span = document.createElement("span");
+      span.className = "wavy";
+      span.textContent = piece.text;
+      line.append(span);
+    } else {
+      line.append(document.createTextNode(piece.text));
+    }
+  }
+  return line;
+}
+
+// --- Conversation on the pages ----------------------------------------------
+// The conversation runs over the book's pages, readable top to bottom on the
+// left page first. Splits the history across the two pages. Appends to what
+// is already on the pages (a heading and message may sit above on the left).
+function renderConversationOnPages() {
+  const half = Math.ceil(reviewHistory.length / 2);
+  const left = reviewHistory.slice(0, half);
+  const right = reviewHistory.slice(half);
+  for (const m of left) reviewLeft.append(conversationRow(m));
+  for (const m of right) reviewRight.append(conversationRow(m));
+}
+
+function conversationRow(m) {
+  const row = document.createElement("div");
+  row.className = "conv-line";
+  const who = document.createElement("span");
+  who.className = "conv-who";
+  who.textContent = m.role === "user" ? "You" : "Tutor";
+  const text = document.createElement("div");
+  text.className = "conv-text";
+  text.lang = "ja";
+  if (m.role === "user") {
+    text.textContent = m.content; // learner text: never HTML
+  } else {
+    text.innerHTML = renderRuby([{ text: m.content, reading: null }]); // model text, escaped
+  }
+  row.append(who, text);
+  return row;
+}
+
+// --- Desk buttons (under the book) ------------------------------------------
+
+function clearDesk() {
+  reviewDesk.replaceChildren();
+}
+
+function deskButton(text, className, onClick) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = className;
+  btn.textContent = text;
+  btn.addEventListener("click", onClick);
+  reviewDesk.append(btn);
+  return btn;
+}
+
+// "Skip to your review": leaves the fix steps early. It stops any recording
+// and any sound, drops a late transcription, and opens the finished page
+// with all fixes listed, including the ones not tried.
+function skipToReviewButton() {
+  return deskButton("Skip to your review", "sec-btn skip-to-review-btn", () => {
+    reviewSeq += 1; // a late transcription is dropped
+    playSeq += 1; // a ▶ still loading must not play
+    player.stop();
+    cancelReviewRecording(tryTalkBtn); // stops the mic; endReviewTalk drops its late answer
+    tryTalkBtn = null;
+    tryFix = null;
+    tryEl = null;
+    showFinished();
+  });
+}
+
+// The end buttons: New conversation and Try this scenario again.
+function endButtons() {
+  clearDesk();
+  deskButton("New conversation", "main-btn new-btn", () => {
+    leaveReview();
+    reviewView.hidden = true;
+    setupView.hidden = false;
+  });
+  deskButton("Try this scenario again", "sec-btn again-btn", () => {
+    leaveReview();
+    startConversation(state); // fresh conversation, same level and scenario
+    clearMessages(); // the role name is kept ("Try this scenario again" reuses it)
+    startScene();
+    reviewView.hidden = true;
+    setupView.hidden = true;
+    chatView.hidden = false;
+    messageInput.focus();
+    requestReply(null);
+  });
+}
+
+// --- State: chrome ----------------------------------------------------------
+// Sets which chrome (tabs, status, desk) each state shows, and the room.
+function setReviewChrome(step) {
+  setReviewRoom();
+  const showTabs = step === "done";
+  reviewTabs.hidden = !showTabs;
+  if (showTabs) {
+    reviewTab = "review";
+    tabReview.setAttribute("aria-selected", "true");
+    tabConversation.setAttribute("aria-selected", "false");
+    tabReview.tabIndex = 0;
+    tabConversation.tabIndex = -1;
   }
 }
 
+// --- State: waiting ---------------------------------------------------------
+// The heading and the waiting message sit on the left page (like "Your
+// review" on the finished page), then the conversation over both pages.
 function showWaiting() {
   setReviewChrome("waiting");
-  reviewStatus.textContent = "This can take a moment. You can read the conversation while you wait.";
-  reviewBody.replaceChildren();
-  renderConversation();
-  reviewConv.open = true; // open while waiting, so the learner can read along
-  reviewHeading.focus();
+  reviewStatus.textContent = "";
+  clearPages();
+  const h1 = document.createElement("h1");
+  h1.id = "review-heading";
+  h1.className = "long-heading";
+  h1.tabIndex = -1;
+  h1.textContent = "Looking back at your conversation…";
+  reviewLeft.append(h1);
+  const msg = document.createElement("div");
+  msg.className = "l mu";
+  msg.textContent = "This can take a moment. You can read the conversation while you wait.";
+  reviewLeft.append(msg);
+  reviewLeft.append(pageGap(1));
+  renderConversationOnPages();
+  clearDesk();
+  deskButton("Skip review", "sec-btn skip-review-btn", () => {
+    leaveReview();
+    showSkipped();
+  });
+  h1.focus();
 }
 
+// --- State: failed ----------------------------------------------------------
 function showFailed(message) {
-  const focusLost = focusInAny(skipReviewBtn, reviewBody);
+  const focusLost = focusInAny(reviewLeft, reviewRight, reviewDesk);
   setReviewChrome("failed");
-  reviewStatus.textContent = message; // the server's plain English message
-  reviewBody.replaceChildren();
+  reviewStatus.textContent = "";
   tryTalkBtn = null;
   tryFix = null;
   tryEl = null;
-  renderConversation();
-  reviewConv.open = false;
-  if (focusLost) reviewStatus.focus();
+  clearPages();
+  const h1 = document.createElement("h1");
+  h1.id = "review-heading";
+  h1.tabIndex = -1;
+  h1.textContent = "Review";
+  reviewLeft.append(h1);
+  const msg = document.createElement("div");
+  msg.className = "l mu";
+  msg.textContent = message; // the server's plain English message
+  reviewLeft.append(msg);
+  reviewLeft.append(pageGap(1));
+  renderConversationOnPages();
+  endButtons();
+  if (focusLost) h1.focus();
 }
 
+// --- State: skipped ---------------------------------------------------------
 function showSkipped() {
-  const focusLost = focusInAny(skipReviewBtn, reviewBody);
+  const focusLost = focusInAny(reviewLeft, reviewRight, reviewDesk);
   setReviewChrome("skipped");
-  reviewStatus.textContent = "Review skipped. Try this scenario again or start a new conversation.";
-  reviewBody.replaceChildren();
+  reviewStatus.textContent = "";
   tryTalkBtn = null;
   tryFix = null;
   tryEl = null;
-  renderConversation();
-  reviewConv.open = false;
-  if (focusLost) reviewStatus.focus();
+  clearPages();
+  const h1 = document.createElement("h1");
+  h1.id = "review-heading";
+  h1.tabIndex = -1;
+  h1.textContent = "Review";
+  reviewLeft.append(h1);
+  const msg = document.createElement("div");
+  msg.className = "l mu";
+  msg.textContent = "Review skipped. Try this scenario again or start a new conversation.";
+  reviewLeft.append(msg);
+  reviewLeft.append(pageGap(1));
+  renderConversationOnPages();
+  endButtons();
+  if (focusLost) h1.focus();
 }
 
-skipReviewBtn.addEventListener("click", () => {
-  leaveReview();
-  showSkipped();
-});
-
-againBtn.addEventListener("click", () => {
-  leaveReview();
-  startConversation(state); // fresh conversation, same level and scenario
-  clearMessages(); // the role name is kept ("Try this scenario again" reuses it)
-  startScene();
-  reviewView.hidden = true;
-  setupView.hidden = true;
-  chatView.hidden = false;
-  messageInput.focus();
-  requestReply(null);
-});
-
-newBtn.addEventListener("click", () => {
-  leaveReview();
-  reviewView.hidden = true;
-  setupView.hidden = false;
-});
-
+// --- Leaving the review -----------------------------------------------------
 // Leaving the review (Skip, Try this scenario again, New conversation): abort
 // the /api/review fetch, stop audio and any try recording, and bump reviewSeq
 // so a late answer is dropped (the same idea as isStale).
@@ -1449,6 +1735,7 @@ function leaveReview() {
   tryEl = null;
 }
 
+// --- Starting the review ----------------------------------------------------
 async function startReview(history) {
   reviewSeq += 1;
   const seq = reviewSeq;
@@ -1486,127 +1773,66 @@ async function startReview(history) {
   }
 }
 
-function stepsEl(index) {
-  const total = reviewData.fixes.length;
-  const wrap = document.createElement("div");
-  wrap.className = "steps";
-  for (let i = 0; i < total; i += 1) {
-    const bar = document.createElement("i");
-    if (i < index) bar.className = "dn";
-    else if (i === index) bar.className = "on";
-    wrap.append(bar);
-  }
-  const label = document.createElement("span");
-  label.textContent = `Fix ${index + 1} of ${total}`;
-  wrap.append(label);
-  return wrap;
-}
-
-function fixLabel(text) {
-  const label = document.createElement("div");
-  label.className = "fix-label";
-  label.textContent = text;
-  return label;
-}
-
-// Fills an element with marked pieces using text nodes and textContent only:
-// learner text is never parsed as HTML.
-function fillMarked(el, pieces) {
-  for (const piece of pieces) {
-    if (piece.mark) {
-      const mark = document.createElement("mark");
-      mark.textContent = piece.text;
-      el.append(mark);
-    } else {
-      el.append(document.createTextNode(piece.text));
-    }
-  }
-}
-
-// The changed part of this fix, for marking said (plain text) and better (ruby).
-function fixParts(fix) {
-  return changedParts(fix.said, fix.better.text);
-}
-
-// "Skip to your review": leaves the fix steps early. It stops any recording
-// and any sound, drops a late transcription, and opens the finished page
-// with all fixes listed, including the ones not tried. Shown on the try
-// steps and on the answer steps, but not on the last answer step (its main
-// button already says "See your review").
-function skipToReviewButton() {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "sec-btn skip-to-review-btn";
-  btn.textContent = "Skip to your review";
-  btn.addEventListener("click", () => {
-    reviewSeq += 1; // a late transcription is dropped
-    playSeq += 1; // a ▶ still loading must not play
-    player.stop();
-    cancelReviewRecording(tryTalkBtn); // stops the mic; endReviewTalk drops its late answer
-    tryTalkBtn = null;
-    tryFix = null;
-    tryEl = null;
-    showFinished();
-  });
-  return btn;
-}
-
-// A label sits close to its own text; the groups themselves stay 30 px apart
-// (mockup fix-dark.html), so a label clearly belongs to its text.
-function fixGroup(...children) {
-  const group = document.createElement("div");
-  group.className = "fix-group";
-  group.append(...children);
-  return group;
-}
-
-// One fix at a time. A misheard fix has no try step: there is nothing to
-// practise, so its answer shows at once.
+// --- State: one fix at a time ------------------------------------------------
+// A misheard fix has no try step: there is nothing to practise, so its answer
+// shows at once.
 function showFix(index, focusTalk = false) {
   reviewFixIndex = index;
   const fix = reviewData.fixes[index];
-  // Focus moves only when the element that had it disappears: the waiting
-  // fold-out and Skip review are hidden now, the old step content is replaced.
-  const focusLost = focusInAny(reviewConv, skipReviewBtn, reviewBody);
+  const focusLost = focusInAny(reviewLeft, reviewRight, reviewDesk);
   setReviewChrome("fix");
   reviewStatus.textContent = "";
-  reviewBody.replaceChildren();
   tryTalkBtn = null;
   tryFix = null;
   tryEl = null;
-
-  const el = document.createElement("div");
-  el.className = "fix";
-  el.tabIndex = -1; // focus moves here when the try buttons are replaced
-  el.dataset.step = fix.kind === "misheard" ? "answer" : "try";
-  el.append(stepsEl(index));
-
-  const said = document.createElement("div");
-  said.className = "fix-said";
-  said.lang = "ja";
-  const parts = fixParts(fix);
-  fillMarked(said, markPieces(fix.said, parts ? parts.said : null));
+  clearPages();
+  clearDesk();
 
   if (fix.kind === "misheard") {
+    // No try step: the answer shows at once. Left page: what was said (never
+    // red, never struck) and the misheard note. Right page: the better
+    // sentence with furigana and play, and the main button.
+    reviewLeft.append(stepsEl(index));
+    reviewLeft.append(pageGap(1));
     const kind = document.createElement("div");
     kind.className = "fix-kind";
     kind.textContent = "Misheard?";
+    reviewLeft.append(kind);
+    const said = document.createElement("div");
+    said.className = "fix-said";
+    said.lang = "ja";
+    said.textContent = fix.said; // learner text: textContent only, never red
+    reviewLeft.append(said);
     const note = document.createElement("div");
     note.className = "fix-misheard";
     note.textContent = "I may have misheard this. Did you mean …?";
-    el.append(fixGroup(kind, fixLabel("You said"), said, note));
-    reviewBody.append(el);
-    revealFix(el, fix, null);
+    reviewLeft.append(note);
+
+    renderAnswerRightPage(fix, null);
+    if (focusLost) reviewLeft.focus();
     return;
   }
 
+  // Try step: left page has the sentence with the wavy line (64 px rules,
+  // 46 px sentence); right page has NO ruled lines, the talk button group
+  // centred in its height.
+  reviewLeft.classList.add("try-left");
+  reviewRight.classList.add("try-right");
+  const leftWrap = document.createElement("div");
+  leftWrap.className = "fix-page";
+  leftWrap.tabIndex = -1; // focus moves here when the try buttons are replaced
+  leftWrap.append(stepsEl(index));
+  leftWrap.append(pageLabel("You said"));
+  leftWrap.append(renderTrySentence(fix));
   const hint = document.createElement("div");
   hint.className = "fix-hint";
   hint.textContent = "Something is off here. Try saying it a better way.";
-  el.append(fixGroup(fixLabel("You said"), said, hint));
+  leftWrap.append(hint);
+  reviewLeft.append(leftWrap);
 
-  const row = document.createElement("div");
-  row.className = "row try-row";
+  // Right page: the talk button (132 px), labels, Show me.
+  const center = document.createElement("div");
+  center.className = "try-center";
   const talk = document.createElement("button");
   talk.type = "button";
   talk.className = "review-talk-btn";
@@ -1619,222 +1845,233 @@ function showFix(index, focusTalk = false) {
   talk.addEventListener("pointerup", () => endReviewTalk());
   talk.addEventListener("pointerleave", () => endReviewTalk());
   talk.addEventListener("pointercancel", () => endReviewTalk());
-  const label = document.createElement("div");
-  label.className = "try-label";
-  const labelMain = document.createElement("b");
+  const labelMain = document.createElement("div");
+  labelMain.className = "try-label-main";
   labelMain.textContent = "Hold to talk";
-  const labelSub = document.createElement("span");
+  const labelSub = document.createElement("div");
+  labelSub.className = "try-label-sub mu";
   labelSub.textContent = "or hold Space";
-  label.append(labelMain, labelSub);
-  talk._labelMain = labelMain;
-  talk._labelSub = labelSub;
   const show = document.createElement("button");
   show.type = "button";
   show.className = "show-btn";
   show.textContent = "Show me";
-  show.addEventListener("click", () => revealFix(el, fix, null)); // skip the try
-  row.append(talk, label, show);
-  el.append(row);
-  el.append(skipToReviewButton());
+  show.addEventListener("click", () => revealFix(fix, null)); // skip the try
+  talk._labelMain = labelMain;
+  talk._labelSub = labelSub;
+  center.append(talk, labelMain, labelSub, show);
+  reviewRight.append(center);
 
-  reviewBody.append(el);
   tryTalkBtn = talk;
   tryFix = fix;
-  tryEl = el;
+  tryEl = leftWrap;
+  skipToReviewButton();
+
   if (focusTalk) talk.focus(); // the Next button was replaced: focus the new try
-  else if (focusLost) reviewHeading.focus();
+  else if (focusLost) leftWrap.focus();
 }
 
-// Creates or updates the "I heard" line of a fix, in its own labelled group.
-function setHeard(el, text, japanese = true) {
-  let heard = el.querySelector(".fix-heard");
-  if (!heard) {
-    heard = document.createElement("div");
+// Renders the right page of the answer step: what was heard (if tried), the
+// better sentence with furigana and play, and the main button.
+function renderAnswerRightPage(fix, heardText) {
+  clearDesk();
+  reviewRight.replaceChildren();
+  reviewRight.classList.remove("try-right");
+  reviewRight.classList.add("answer-right");
+  const center = document.createElement("div");
+  center.className = "try-center";
+  if (heardText !== null) {
+    center.append(pageLabel("I heard:"));
+    const heard = document.createElement("div");
     heard.className = "fix-heard";
-    el.append(fixGroup(fixLabel("I heard:"), heard));
+    heard.lang = "ja";
+    heard.textContent = heardText; // textContent: heard text is never HTML
+    center.append(heard);
+    center.append(pageGap(1));
   }
-  heard.lang = japanese ? "ja" : "en";
-  heard.textContent = text; // textContent: heard text is never HTML
-}
-
-// Reveals the answer: what was heard (if they tried), the better version with
-// its play button, the reason, and the one main button. The try buttons go
-// away and focus moves to the answer.
-function revealFix(el, fix, heardText) {
-  cancelReviewRecording(tryTalkBtn); // Show me mid-hold: stop the mic, drop the try
-  tryTalkBtn = null;
-  tryFix = null;
-  tryEl = null;
-  el.dataset.step = "answer";
-  el.querySelector(".try-row")?.remove();
-  el.querySelector(".fix-hint")?.remove();
-  el.querySelector(".skip-to-review-btn")?.remove();
-  if (heardText !== null) setHeard(el, heardText);
-
-  const better = document.createElement("div");
-  better.className = "fix-better";
-  better.lang = "ja";
-  const parts = fixParts(fix);
-  // model Japanese only through renderMarkedRuby (escapes like renderRuby)
-  better.innerHTML = renderMarkedRuby(markSegments(fix.better.segments, parts ? parts.better : null));
-  const play = document.createElement("button");
-  play.type = "button";
-  play.className = "play-btn";
-  play.innerHTML = icons.PLAY; // trusted icon constant
-  play.setAttribute("aria-label", "Play the better version");
-  play.addEventListener("click", () => playText(fix.better.text));
+  center.append(pageLabel("Better"));
   const betterRow = document.createElement("div");
   betterRow.className = "row";
-  betterRow.append(better, play);
-  el.append(fixGroup(fixLabel("Better"), betterRow));
-
-  const why = document.createElement("div");
-  why.className = "fix-why";
-  why.textContent = fix.why; // textContent: model English is never HTML
-  el.append(fixGroup(fixLabel("Why"), why));
+  const better = document.createElement("div");
+  better.className = "fix-better sp";
+  better.lang = "ja";
+  better.innerHTML = renderRuby(fix.better.segments); // model Japanese, escaped
+  betterRow.append(better, playButton(fix.better.text, "Play the better version"));
+  center.append(betterRow);
 
   const last = reviewFixIndex + 1 >= reviewData.fixes.length;
   const next = document.createElement("button");
   next.type = "button";
   next.className = "next-btn main-btn";
   next.textContent = last ? "See your review" : "Next fix";
+  next.style.marginTop = "calc(var(--rule-h) * 1)";
   next.addEventListener("click", () => {
     if (last) showFinished();
     else showFix(reviewFixIndex + 1, true);
   });
-  el.append(next);
+  center.append(next);
+  reviewRight.append(center);
 
   // Not on the last answer step: its main button already says "See your review".
-  if (!last) el.append(skipToReviewButton());
-
-  el.focus(); // the try buttons are gone: focus moves to the answer
+  if (!last) skipToReviewButton();
 }
 
-// One fix in the finished list: said, better, why and a play button. A
-// misheard fix is labelled as misheard, never as a mistake.
-function finishedFixRow(fix) {
-  const row = document.createElement("div");
-  row.className = "li";
-  const main = document.createElement("div");
-  main.className = "li-main";
-  if (fix.kind === "misheard") {
-    const kind = document.createElement("div");
-    kind.className = "fix-kind";
-    kind.textContent = "Misheard?";
-    main.append(kind);
-  }
-  const said = document.createElement("div");
-  said.className = "fix-said li-said";
-  said.lang = "ja";
-  const parts = fixParts(fix);
-  fillMarked(said, markPieces(fix.said, parts ? parts.said : null));
-  const better = document.createElement("div");
-  better.className = "fix-better li-better";
-  better.lang = "ja";
-  better.innerHTML = renderMarkedRuby(markSegments(fix.better.segments, parts ? parts.better : null));
-  const why = document.createElement("div");
-  why.className = "fix-why li-why";
-  why.textContent = fix.why; // textContent: model English is never HTML
-  main.append(said, better, why);
-  const play = document.createElement("button");
-  play.type = "button";
-  play.className = "play-btn";
-  play.innerHTML = icons.PLAY; // trusted icon constant
-  play.setAttribute("aria-label", "Play the better version");
-  play.addEventListener("click", () => playText(fix.better.text));
-  row.append(main, play);
-  return row;
-}
-
-function phraseRow(phrase) {
-  const row = document.createElement("div");
-  row.className = "li phrase";
-  const main = document.createElement("div");
-  main.className = "li-main";
-  const jp = document.createElement("div");
-  jp.className = "phrase-text";
-  jp.lang = "ja";
-  jp.innerHTML = renderRuby(phrase.text.segments); // model Japanese, escaped
-  const en = document.createElement("div");
-  en.className = "phrase-english";
-  en.textContent = phrase.english; // textContent: never HTML
-  main.append(jp, en);
-  const play = document.createElement("button");
-  play.type = "button";
-  play.className = "play-btn";
-  play.innerHTML = icons.PLAY; // trusted icon constant
-  play.setAttribute("aria-label", "Play the phrase");
-  play.addEventListener("click", () => playText(phrase.text.text));
-  row.append(main, play);
-  return row;
-}
-
-// The finished page: praise (when the server sent it), every fix, the
-// phrases, the closed conversation and the two end buttons.
-function showFinished() {
-  // Focus moves only when the element that had it disappears (the step content
-  // or Skip review); a focus that stays visible, like the fold-out summary,
-  // is left alone.
-  const focusLost = focusInAny(reviewBody, skipReviewBtn);
-  setReviewChrome("done");
-  reviewStatus.textContent = "";
+// Reveals the answer: what was heard (if they tried), the better version with
+// its play button, the reason, and the one main button. The try buttons go
+// away and focus moves to the answer. The sentence stays in the same place
+// and size on the left page, now with the red pen.
+function revealFix(fix, heardText) {
+  cancelReviewRecording(tryTalkBtn); // Show me mid-hold: stop the mic, drop the try
   tryTalkBtn = null;
   tryFix = null;
   tryEl = null;
-  reviewBody.replaceChildren();
+
+  // Left page: keep the try-left class (same rule pitch, same sentence
+  // position), swap the wavy sentence for the red-pen sentence + why.
+  reviewLeft.replaceChildren();
+  const leftWrap = document.createElement("div");
+  leftWrap.className = "fix-page";
+  leftWrap.tabIndex = -1;
+  leftWrap.append(stepsEl(reviewFixIndex));
+  leftWrap.append(pageLabel("You said"));
+  leftWrap.append(renderRedPen(fix));
+  const why = document.createElement("div");
+  why.className = "fix-why";
+  why.textContent = fix.why; // textContent: model English is never HTML
+  leftWrap.append(why);
+  reviewLeft.append(leftWrap);
+
+  renderAnswerRightPage(fix, heardText);
+  leftWrap.focus(); // the try buttons are gone: focus moves to the answer
+}
+
+// --- State: finished --------------------------------------------------------
+// The finished page: tabs "Review" and "Conversation". The Review tab shows
+// praise (when present), every fix with the red pen, and the phrases on a
+// yellow note. The Conversation tab shows the conversation over both pages.
+function renderFinishedBody() {
+  clearPages();
+  clearDesk();
+  reviewStatus.textContent = "";
+
+  if (reviewTab === "conversation") {
+    renderConversationOnPages();
+    endButtons();
+    return;
+  }
+
+  // Review tab.
   const body = reviewData || {};
   const fixes = body.fixes || [];
+
+  // Left page: heading, level/place, praise, fixes.
+  const h1 = document.createElement("h1");
+  h1.id = "review-heading";
+  h1.tabIndex = -1;
+  h1.textContent = "Your review";
+  reviewLeft.append(h1);
+  const sub = document.createElement("div");
+  sub.className = "l mu";
+  sub.id = "review-sub";
+  sub.textContent = `${levelSelect.value}, ${currentPlace().label}`; // textContent only
+  reviewLeft.append(sub);
+  reviewLeft.append(pageGap(1));
 
   // Praise: shown when present, and no gap left when it is missing or blank.
   const praise = praiseParts(body.praise);
   if (praise) {
-    const praiseEl = document.createElement("div");
-    praiseEl.className = "praise";
-    praiseEl.append(fixLabel("What you did well"));
+    reviewLeft.append(pageH2("What you did well"));
     const said = document.createElement("div");
     said.className = "praise-said";
     said.lang = "ja";
     said.innerHTML = renderRuby([{ text: praise.said, reading: null }]); // model text, escaped
+    reviewLeft.append(said);
     const why = document.createElement("div");
     why.className = "praise-why";
     why.textContent = praise.why; // textContent: model English is never HTML
-    praiseEl.append(said, why);
-    reviewBody.append(praiseEl);
+    reviewLeft.append(why);
+    reviewLeft.append(pageGap(1));
   }
 
-  const cols = document.createElement("div");
-  cols.className = "cols";
-
-  const fixesSec = document.createElement("section");
-  fixesSec.className = "review-section";
-  const fixesHeading = document.createElement("h2");
-  fixesHeading.textContent = "Your fixes";
-  fixesSec.append(fixesHeading);
+  reviewLeft.append(pageH2("Your fixes"));
   if (fixes.length === 0) {
     const p = document.createElement("p");
     p.className = "no-fixes";
     p.textContent = "Nothing to fix this time.";
-    fixesSec.append(p);
+    reviewLeft.append(p);
   } else {
-    for (const fix of fixes) fixesSec.append(finishedFixRow(fix));
+    for (const fix of fixes) {
+      const row = document.createElement("div");
+      row.className = "li";
+      const main = document.createElement("div");
+      main.className = "li-main";
+      if (fix.kind === "misheard") {
+        const kind = document.createElement("div");
+        kind.className = "fix-kind";
+        kind.textContent = "Misheard?";
+        main.append(kind);
+        // Misheard: never red, never struck. Plain said + better under it.
+        const said = document.createElement("div");
+        said.className = "li-said";
+        said.lang = "ja";
+        said.textContent = fix.said; // learner text: textContent only
+        const better = document.createElement("div");
+        better.className = "fix-better";
+        better.lang = "ja";
+        better.style.fontSize = "22px";
+        better.innerHTML = renderRuby(fix.better.segments); // model Japanese, escaped
+        main.append(said, better);
+      } else {
+        main.append(renderRedPen(fix));
+      }
+      const why = document.createElement("div");
+      why.className = "li-why";
+      why.textContent = fix.why; // textContent: model English is never HTML
+      main.append(why);
+      row.append(main, playButton(fix.better.text, "Play the better version"));
+      reviewLeft.append(row);
+    }
   }
-  cols.append(fixesSec);
 
+  // Right page: the yellow note with phrases (when present).
   const phrases = body.phrases || [];
   if (phrases.length > 0) {
-    const phSec = document.createElement("section");
-    phSec.className = "review-section phrases";
-    const phHeading = document.createElement("h2");
-    phHeading.textContent = "Phrases you could have used";
-    phSec.append(phHeading);
-    for (const phrase of phrases) phSec.append(phraseRow(phrase));
-    cols.append(phSec);
+    const note = document.createElement("div");
+    note.className = "note";
+    const h2 = document.createElement("h2");
+    h2.textContent = "Phrases you could have used";
+    note.append(h2);
+    for (const phrase of phrases) {
+      const row = document.createElement("div");
+      row.className = "phrase-row";
+      const main = document.createElement("div");
+      main.className = "sp";
+      main.style.flex = "1";
+      main.style.minWidth = "0";
+      const jp = document.createElement("div");
+      jp.className = "phrase-text";
+      jp.lang = "ja";
+      jp.innerHTML = renderRuby(phrase.text.segments); // model Japanese, escaped
+      const en = document.createElement("div");
+      en.className = "phrase-english";
+      en.textContent = phrase.english; // textContent: never HTML
+      main.append(jp, en);
+      row.append(main, playButton(phrase.text.text, "Play the phrase"));
+      note.append(row);
+    }
+    reviewRight.append(note);
   }
 
-  reviewBody.append(cols);
-  renderConversation();
-  reviewConv.open = false; // closed until opened
-  if (focusLost) reviewHeading.focus();
+  endButtons();
+}
+
+function showFinished() {
+  const focusLost = focusInAny(reviewLeft, reviewRight, reviewDesk);
+  setReviewChrome("done");
+  tryTalkBtn = null;
+  tryFix = null;
+  tryEl = null;
+  renderFinishedBody();
+  if (focusLost) document.getElementById("review-heading").focus();
 }
 
 // ▶ speaks Japanese at the chosen speech speed, like a tutor reply.
@@ -1917,7 +2154,6 @@ async function endReviewTalk() {
   const btn = tryTalkBtn;
   if (!btn || !reviewRecording) return;
   const fix = tryFix;
-  const el = tryEl;
   const seq = reviewSeq; // leaving the review (Skip, Again, New) bumps it
   const releasedAt = performance.now();
   if (!(await settleReviewRecording(btn))) return;
@@ -1942,8 +2178,14 @@ async function endReviewTalk() {
   }
   if (seq !== reviewSeq || tryTalkBtn !== btn) return; // left the review mid-try
   if (!text) {
-    setHeard(el, "I didn't catch that. Hold the button and try again.", false);
-    return; // the try step stays available
+    // The try step stays available; say so on the right page.
+    reviewRight.querySelector(".fix-heard")?.remove(); // a second miss replaces the first
+    const heard = document.createElement("div");
+    heard.className = "fix-heard";
+    heard.setAttribute("role", "status");
+    heard.textContent = "I didn't catch that. Hold the button and try again.";
+    reviewRight.prepend(heard);
+    return;
   }
-  revealFix(el, fix, text);
+  revealFix(fix, text);
 }

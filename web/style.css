@@ -2,6 +2,28 @@
   box-sizing: border-box;
 }
 
+/* Notebook fonts (spec 2026-12-30): Zen Maru Gothic for the interface, Klee
+   One for Japanese on paper. Bundled in web/fonts/, never from the internet.
+   Used only inside #review-view in this job. */
+@font-face {
+  font-family: "Maru";
+  src: url("fonts/ZenMaruGothic-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Maru";
+  src: url("fonts/ZenMaruGothic-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Klee";
+  src: url("fonts/KleeOne-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
 /* The hidden attribute must always win over display rules below. */
 [hidden] {
   display: none !important;
@@ -52,6 +74,18 @@ body.dark {
   --on-accent: #0b1220;
   --good: #7bc47f;
   --bad: #e5484d;
+  /* Notebook (spec 2026-12-30): paper, ink, red pen, blue cover, yellow note.
+     Dark theme = evening: dimmer paper. Rules are subtle so they never
+     interfere with reading. */
+  --paper: #e6ebf3;
+  --rule: #c3cfdf;
+  --ink: #1d2638;
+  --ink-muted: #56627a;
+  --pen: #d3303a;
+  --cover: #2c588a;
+  --note: #f6e08a;
+  --note-ink: #2b2712;
+  --book-blue: #1f6fd1;
 }
 
 body.light {
@@ -66,6 +100,16 @@ body.light {
   --on-accent: #ffffff;
   --good: #3f9a4a;
   --bad: #c0353a;
+  /* Notebook, day: white paper. */
+  --paper: #fcfdff;
+  --rule: #d3e2f0;
+  --ink: #1d2638;
+  --ink-muted: #56627a;
+  --pen: #d3303a;
+  --cover: #2c588a;
+  --note: #ffeb99;
+  --note-ink: #2b2712;
+  --book-blue: #1f6fd1;
 }
 
 /* Small UI text is monospace; the Japanese uses the system sans. */
@@ -1208,497 +1252,855 @@ body.light .message.error {
   }
 }
 
-/* ---------- Review screen: a text page (mockups 2026-12-29) ---------- */
+/* ---------- Review screen: the notebook (spec 2026-12-30) ---------- */
 
-#review-page {
-  max-width: 720px;
+/* The review fills the window: the place picture behind (blurred, dimmed),
+   the open notebook on top, buttons under the book. The page scrolls when
+   the book grows long. Flex column: tabs, book (grows), desk. */
+#review-view {
+  position: relative;
+  height: 100vh;
+  margin: calc(-1 * var(--app-pad));
+  padding: 0;
+  overflow-y: auto;
+  scrollbar-color: var(--line) transparent;
+  font-family: "Maru", system-ui, sans-serif;
+  font-weight: 500;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The room behind: the place picture, blurred and dimmed. When the picture
+   is missing, #review-room stays empty and the plain background shows. */
+#review-room {
+  position: fixed; /* stays put while a long notebook scrolls */
+  inset: -20px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(5px) brightness(0.55);
+  pointer-events: none;
+}
+body.light #review-room {
+  filter: blur(5px) brightness(0.95);
+}
+
+/* Everything sits above the room picture. The notice and the status toast
+   are positioned themselves (absolute), so they are left out here. */
+#review-view > :not(#review-room):not(#review-provider-notice):not(#review-status) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Wrapper divs and headings take focus programmatically (tabindex="-1") so
+   screen readers read the new page. They are not keyboard controls, so the
+   focus ring is not drawn on them. */
+#review-view [tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* The Cloud notice: small, in the interface font, readable on the picture.
+   Stays visible on every review state. */
+#review-provider-notice {
+  position: absolute;
+  top: 10px;
+  left: 92px; /* the book's left edge: the tabs are on the right */
+  z-index: 2;
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 99px;
+  background: rgba(10, 13, 18, 0.72);
+  color: #d5dce6;
+  font-family: "Maru", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The notebook: a blue cover holding two paper pages. One size in every
+   state: 688 px high at 1440x900, 78 px from the top (tabs overlap its top
+   edge). On lower windows it takes the height that is left so the buttons
+   stay in view. Only longer content makes it taller, and then the page
+   scrolls. */
+#review-book {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
   margin: 0 auto;
+  width: calc(100% - 184px);
+  max-width: 1256px;
+  min-height: 688px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  background: var(--cover);
+  border-radius: 16px;
+  padding: 9px 11px 11px;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.47), inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+}
+@media (max-height: 850px) {
+  #review-book {
+    min-height: calc(100vh - 230px);
+  }
 }
 
-/* The finished review is wider: fixes and phrases sit side by side. */
-#review-view.finished #review-page {
-  max-width: 1040px;
+/* The two pages side by side, filling the book's height, with page-edge
+   shadows under them. */
+#review-leaf {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.28fr 1fr;
+  border-radius: 7px;
+  box-shadow: 3px 3px 0 #c9d2df, -3px 3px 0 #c9d2df, 5px 6px 0 #aab6c7, -5px 6px 0 #aab6c7;
+  min-height: 0;
 }
 
-#review-heading {
-  font-size: 34px;
-  line-height: 1.2;
-  margin: 0;
+/* One paper page. Ruled lines are tied to --rule-h: every text block on the
+   page uses line-height: var(--rule-h), so each line of text sits between two
+   rules and a rule never runs through text, even when a sentence wraps or
+   carries furigana. background-origin: content-box makes the first rule align
+   with the first line of text (after the page's padding). */
+#review-view .pg {
+  --rule-h: 40px;
+  background: linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 100% var(--rule-h), var(--paper);
+  background-origin: content-box;
+  padding: 26px 32px 30px 48px;
+  position: relative;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: var(--rule-h);
+  min-width: 0;
+}
+#review-view .pg:first-child {
+  border-radius: 7px 0 0 7px;
+}
+#review-view .pg:last-child {
+  border-radius: 0 7px 7px 0;
+  padding-left: 44px;
 }
 
-#review-sub {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
+/* Try state: the left page has a wider rule pitch (64 px, mockup) and the
+   sentence is 46 px starting about a third down. The right page has NO ruled
+   lines — the talk button group is centred in its height. */
+#review-view .pg.try-left {
+  --rule-h: 64px;
+  background: linear-gradient(var(--rule) 1px, transparent 1px) 0 8px / 100% var(--rule-h), var(--paper);
+  /* Padding-box origin like the mockup: the rules sit at 8 + 64k from the
+     page's top edge, and the mockup's rhythm puts every glyph band between
+     two rules (content-box origin would shift them 26 px down). */
+  background-origin: padding-box;
 }
-
-#review-status {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
-}
-
-#review-status:empty {
-  display: none;
-}
-
-#review-body {
+#review-view .pg.try-right {
+  background: var(--paper);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-bottom: 26px;
 }
-
-/* The wrong part: a red wavy underline. The changed part of the better
-   version: green and bold, so colour is not the only sign. */
-#review-view mark {
-  background: none;
-  color: inherit;
-  text-decoration: underline wavy var(--bad) 2px;
-  text-underline-offset: 6px;
-}
-
-#review-view em {
-  font-style: normal;
-  color: var(--good);
-  font-weight: 700;
-}
-
-#review-view em rt {
-  color: var(--muted);
-  font-weight: 400;
-}
-
-/* One fix at a time: the progress bars, then the step's groups. The mockup
-   puts 30 px between groups and keeps each label close to its own text; with
-   the page gap the level line sits 44 px above the bars. */
-.fix {
+/* Answer state: right page centred like the try right page, no ruled lines. */
+#review-view .pg.answer-right {
+  background: var(--paper);
   display: flex;
   flex-direction: column;
-  gap: 30px;
-  margin-top: 30px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-bottom: 26px;
 }
 
-.fix-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+/* The spine shadow: a soft gradient on the inner edge of each page. */
+#review-view .pg:first-child::after,
+#review-view .pg:last-child::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 56px;
+  pointer-events: none;
+}
+#review-view .pg:first-child::after {
+  right: 0;
+  background: linear-gradient(90deg, transparent, rgba(29, 38, 56, 0.05) 45%, rgba(29, 38, 56, 0.25));
+}
+#review-view .pg:last-child::after {
+  left: 0;
+  background: linear-gradient(270deg, transparent, rgba(29, 38, 56, 0.05) 45%, rgba(29, 38, 56, 0.25));
 }
 
-.steps {
+/* Tabs "Review" and "Conversation": sit on the book's top edge on the right,
+   like index tabs on a notebook. The negative bottom margin makes them
+   overlap the book's top edge by 12 px (mockup: tabs top:40px h:50px, book
+   top:78px). The active tab blends with the paper. */
+#review-tabs {
+  position: relative;
+  z-index: 2;
+  flex: none;
   display: flex;
   gap: 6px;
-  align-items: center;
-  color: var(--muted);
-  font-size: 14px;
+  width: calc(100% - 184px);
+  max-width: 1256px;
+  margin: 40px auto 0;
+  margin-bottom: -12px;
+  padding: 0 38px 0 0;
+  justify-content: flex-end;
+}
+#review-tabs [role="tab"] {
+  height: 50px;
+  /* The lowest 12 px are behind the book's edge: centre the text above it. */
+  padding: 0 24px 12px;
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  background: #8fb4dc;
+  color: #11243c;
+  font-family: "Maru", system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#review-tabs [role="tab"][aria-selected="true"] {
+  background: var(--paper);
 }
 
-.steps i {
-  width: 34px;
-  height: 6px;
-  border-radius: 9px;
-  background: var(--line);
+/* Headings on paper: Klee One for Japanese, Maru for English. */
+#review-view .pg h1 {
+  font-family: "Klee", sans-serif;
+  font-size: 36px;
+  line-height: var(--rule-h);
+  margin: 0;
+  color: var(--ink);
+}
+/* Long headings (waiting) are smaller so they fit on one line. */
+#review-view .pg h1.long-heading {
+  font-size: 28px;
+}
+#review-view .pg h2 {
+  font-size: 18px;
+  line-height: var(--rule-h);
+  height: var(--rule-h);
+  margin: 0;
+  color: var(--book-blue);
+  font-weight: 700;
+}
+#review-view .pg .mu {
+  color: var(--ink-muted);
 }
 
-.steps i.on {
-  background: var(--accent);
+/* A line of text on paper: exactly one rule tall. */
+#review-view .pg .l {
+  min-height: var(--rule-h);
+  line-height: var(--rule-h);
 }
 
-.steps i.dn {
-  background: var(--good);
-}
-
-.steps span {
-  margin-left: 8px;
-}
-
-.fix-label {
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.fix-kind {
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.fix-said,
-.fix-heard,
-.fix-better,
-.fix-why,
-.phrase-text,
-.phrase-english,
-.praise-said,
-.praise-why,
-.conv-text {
-  line-height: 1.7;
+/* Japanese sentences on paper: Klee One, sized to sit on the rules. */
+#review-view .pg .s {
+  font-family: "Klee", sans-serif;
+  line-height: var(--rule-h);
+  position: relative;
   overflow-wrap: anywhere;
 }
 
-/* The try step: the sentence large, with the wrong part underlined. */
-.fix[data-step="try"] .fix-said {
-  font-size: 32px;
-  line-height: 1.8;
-  font-weight: 500;
+/* --- The red pen ---------------------------------------------------------
+   The learner's sentence is written once. The wrong part is struck through
+   (<del> with an SVG wavy line) and the right part stands above it in red
+   (<ins>, 1.12em — a little larger than the sentence, mockup). A deletion has
+   no gap around it. For a replacement the struck part is widened only when
+   the red text is really wider (class .wide, set by JS after measuring). */
+#review-view .pen-mark {
+  position: relative;
+  display: inline-block;
+}
+#review-view .pen-mark.wide {
+  padding: 0 0.35em;
+}
+#review-view .pen-mark del {
+  text-decoration: none;
+  color: inherit;
+}
+#review-view .pen-mark .strike {
+  position: absolute;
+  left: -6%;
+  top: 0;
+  width: 112%;
+  height: 100%;
+  color: var(--pen);
+  pointer-events: none;
+}
+#review-view .pen-mark ins {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%) rotate(-4deg);
+  text-decoration: none;
+  color: var(--pen);
+  font-size: 1.12em;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
-/* The answer: what was said small and muted, the better version large. */
-.fix[data-step="answer"] .fix-said {
-  font-size: 21px;
-  color: var(--muted);
+/* An insertion gap: a small space in the sentence where the missing part
+   belongs, with the red text above it. */
+#review-view .pen-gap {
+  position: relative;
+  display: inline-block;
+  width: 0.6em;
+}
+#review-view .pen-gap ins {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%) rotate(-4deg);
+  text-decoration: none;
+  color: var(--pen);
+  font-size: 1.12em;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
-.fix-hint {
-  color: var(--muted);
-  font-size: 15px;
+/* Two lines (red pen does not work): the learner's sentence small and grey
+   (NOT struck through — struck lines are unreadable), the better sentence
+   under it. */
+#review-view .pen-two-lines .said-small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 0.7em;
+  line-height: var(--rule-h);
+}
+#review-view .pen-two-lines .better-line {
+  display: block;
+  color: var(--ink);
 }
 
-.fix-better {
-  font-size: 32px;
-  line-height: 1.8;
-  font-weight: 500;
+/* The wavy underline on the try step (not the red pen): the wrong part is
+   underlined with a wavy red line, nothing is struck through yet. */
+#review-view .wavy {
+  text-decoration: underline wavy var(--pen) 3px;
+  text-underline-offset: 9px;
 }
 
-.fix-why {
-  font-size: 18px;
+/* --- The yellow note (phrases) ------------------------------------------- */
+#review-view .note {
+  position: relative;
+  margin: 36px 0 0;
+  background: linear-gradient(transparent 88%, rgba(0, 0, 0, 0.05)), var(--note);
+  color: var(--note-ink);
+  transform: rotate(0.7deg);
+  padding: 18px 24px 20px;
+  box-shadow: 0 12px 18px -8px rgba(0, 0, 0, 0.4);
+  border-radius: 2px 2px 26px 2px;
 }
-
-.fix-misheard {
-  color: var(--muted);
-  font-size: 15px;
+#review-view .note h2 {
+  color: var(--note-ink);
+  height: auto;
+  line-height: 1.4;
+  margin-bottom: 8px;
 }
-
-.row {
+#review-view .note .phrase-row {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+  padding: 11px 0;
+}
+#review-view .note .phrase-row + .phrase-row {
+  border-top: 1.5px dashed rgba(0, 0, 0, 0.13);
+}
+#review-view .note .phrase-text {
+  font-family: "Klee", sans-serif;
+  font-size: 24px;
+  line-height: 1.75;
+  color: var(--note-ink);
+  overflow-wrap: anywhere;
+}
+#review-view .note .phrase-english {
+  font-size: 15px;
+  color: #5a5122;
+  line-height: 1.5;
+}
+#review-view .note .play-btn {
+  background: rgba(0, 0, 0, 0.1);
+  color: var(--note-ink);
 }
 
-.try-row {
-  gap: 26px;
+/* Furigana on paper: small readings above the kanji. */
+#review-view .pg rt {
+  font-size: 0.45em;
+  color: var(--ink-muted);
 }
 
-.try-label {
-  font-size: 14px;
-  color: var(--muted);
-  line-height: 1.45;
-}
-
-.try-label b {
-  display: block;
-  color: var(--fg);
-  font-size: 16px;
-}
-
-/* Round buttons: the talk button and the play buttons. */
-.review-talk-btn {
-  width: 84px;
-  height: 84px;
+/* --- Buttons -------------------------------------------------------------- */
+/* Round play buttons on paper. */
+#review-view .play-btn {
+  width: 40px;
+  height: 40px;
   flex: none;
   border-radius: 50%;
   border: 0;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: rgba(15, 42, 74, 0.09);
+  color: var(--ink);
   display: grid;
   place-items: center;
   cursor: pointer;
-  box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+#review-view .play-btn:hover {
+  background: rgba(15, 42, 74, 0.18);
+}
+#review-view .play-btn .ic {
+  /* The triangle fills two thirds of its box: 24 px gives a 16 px triangle. */
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  stroke: none;
+  margin-left: 2px;
 }
 
-.review-talk-btn.recording {
-  background: var(--bad);
+/* The talk button on the try step: 132 px round, blue. */
+#review-view .review-talk-btn {
+  width: 132px;
+  height: 132px;
+  flex: none;
+  border-radius: 50%;
+  border: 0;
+  background: var(--book-blue);
   color: #fff;
-}
-
-.review-talk-btn .ic {
-  width: 34px;
-  height: 34px;
-}
-
-.play-btn {
-  width: 44px;
-  height: 44px;
-  flex: none;
-  border-radius: 50%;
-  border: 0;
-  background: var(--soft);
-  color: var(--fg);
   display: grid;
   place-items: center;
   cursor: pointer;
+  box-shadow: 0 0 0 9px rgba(31, 111, 209, 0.28);
+}
+#review-view .review-talk-btn.recording {
+  background: var(--pen);
+  box-shadow: 0 0 0 9px rgba(211, 48, 58, 0.28);
+}
+#review-view .review-talk-btn .ic {
+  width: 48px;
+  height: 48px;
 }
 
-.play-btn:hover,
-.sec-btn:hover {
-  background: var(--line);
+/* Buttons under the book (the desk): same place in every state, below the
+   book with a fixed gap (mockup: desk at bottom:36px). */
+#review-desk {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  width: calc(100% - 184px);
+  max-width: 1256px;
+  margin: 36px auto 36px;
+  flex-wrap: wrap;
 }
-
-/* One main blue button per step; the others are grey. */
-.main-btn,
-.sec-btn {
+#review-desk .main-btn,
+#review-desk .sec-btn {
   height: 52px;
   padding: 0 26px;
   border: 0;
   border-radius: 99px;
-  font: 700 16px system-ui, sans-serif;
+  font-family: "Maru", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.33);
+  white-space: nowrap;
+}
+#review-desk .main-btn {
+  background: var(--book-blue);
+  color: #fff;
+}
+#review-desk .sec-btn {
+  background: rgba(10, 13, 18, 0.72);
+  color: #e6ebf2;
 }
 
-.main-btn {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.sec-btn {
-  background: var(--soft);
-  color: var(--fg);
-  font-weight: 600;
-}
-
-.next-btn {
-  align-self: flex-start;
-}
-
-/* The quiet way out of the fix steps, below the main controls. */
-.skip-to-review-btn {
-  align-self: flex-start;
-  height: 40px;
-  padding: 0 18px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.show-btn {
+/* Buttons on paper (inside the book). */
+#review-view .pg .main-btn,
+#review-view .pg .sec-btn,
+#review-view .pg .show-btn {
   height: 52px;
-  padding: 0 22px;
+  padding: 0 26px;
   border: 0;
   border-radius: 99px;
-  background: var(--soft);
-  color: var(--fg);
-  font: 600 16px system-ui, sans-serif;
+  font-family: "Maru", system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
+}
+#review-view .pg .main-btn {
+  background: var(--book-blue);
+  color: #fff;
+}
+#review-view .pg .sec-btn,
+#review-view .pg .show-btn {
+  background: rgba(15, 42, 74, 0.09);
+  color: var(--ink);
+}
+#review-view .pg .sec-btn:hover,
+#review-view .pg .show-btn:hover {
+  background: rgba(15, 42, 74, 0.18);
 }
 
-.show-btn:hover {
-  background: var(--line);
-}
-
-/* The finished review: praise, then fixes and phrases side by side. */
-.praise {
-  border-left: 5px solid var(--good);
-  padding: 4px 0 4px 18px;
-  margin: 16px 0 20px;
+/* The try step's right page content: talk button, labels and Show me. The
+   page itself (try-right) centres this group in its height. */
+#review-view .try-center {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+#review-view .try-center .try-label-main {
+  font-size: 21px;
+  font-weight: 700;
+  margin-top: 22px;
+  color: var(--ink);
+}
+#review-view .try-center .try-label-sub {
+  color: var(--ink-muted);
+  margin-top: -10px;
+}
+#review-view .try-center .show-btn {
+  margin-top: 26px;
 }
 
-.praise-said {
-  font-size: 26px;
-  line-height: 1.6;
+/* Progress bars (Fix 1 of 2) on paper. */
+#review-view .steps {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: var(--rule-h);
+  min-height: var(--rule-h);
+}
+#review-view .steps i {
+  width: 40px;
+  height: 8px;
+  border-radius: 9px;
+  background: rgba(15, 42, 74, 0.15);
+}
+#review-view .steps i.on {
+  background: var(--book-blue);
+}
+#review-view .steps i.dn {
+  background: var(--book-blue);
+  opacity: 0.4;
+}
+#review-view .steps span {
+  margin-left: 8px;
 }
 
-.praise-why {
-  color: var(--muted);
-  font-size: 15px;
+/* Fix content on paper. */
+#review-view .fix-label {
+  font-size: 14px;
+  color: var(--book-blue);
+  font-weight: 700;
+  line-height: var(--rule-h);
+  min-height: var(--rule-h);
+}
+#review-view .fix-kind {
+  font-size: 14px;
+  color: var(--ink-muted);
+  line-height: var(--rule-h);
+}
+#review-view .fix-said,
+#review-view .fix-heard,
+#review-view .fix-better,
+#review-view .fix-why,
+#review-view .fix-hint,
+#review-view .fix-misheard {
+  overflow-wrap: anywhere;
+}
+#review-view .fix-said {
+  font-family: "Klee", sans-serif;
+  font-size: 28px;
+  line-height: calc(var(--rule-h) * 2);
+  min-height: calc(var(--rule-h) * 2);
+  color: var(--ink);
+  line-break: strict;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+/* Try state sentence: 46 px on the 64 px rules, 128 px tall (2 rules). */
+#review-view .pg.try-left .fix-said {
+  font-size: 46px;
+  line-height: 128px;
+  min-height: 128px;
+  /* Mockup: the sentence box is shifted 37 px down so the 46 px glyphs sit
+     between two rules instead of on the middle one. */
+  position: relative;
+  top: 37px;
 }
 
-.cols {
-  display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: 64px;
-  align-items: start;
+/* Trying/answer left page: the mockup's rhythm — compact rows (not one rule
+   tall each), the label 88 px under the steps, the hint or reason 20 px
+   under the sentence. */
+#review-view .pg.try-left .steps {
+  font-size: 16px;
+  line-height: 38px;
+  min-height: 40px;
+}
+#review-view .pg.try-left .fix-label {
+  margin-top: 88px;
+  font-size: 18px;
+  line-height: 40px;
+  min-height: 40px;
+}
+#review-view .pg.try-left .fix-hint,
+#review-view .pg.try-left .fix-why {
+  margin-top: 12px;
+  font-size: 18px;
+  /* One rule per line, like every other block on paper: a wrapped reason
+     keeps each line inside its own rule cell instead of drifting. */
+  line-height: var(--rule-h);
 }
 
-.review-section {
+/* The red word floats higher on the 64 px rules so the rule passes between
+     it and the sentence (the mockup's look), not through the red ink. */
+#review-view .pg.try-left ins {
+  bottom: 62px;
+}
+#review-view .fix-better {
+  font-family: "Klee", sans-serif;
+  font-size: 28px;
+  line-height: calc(var(--rule-h) * 2);
+  min-height: calc(var(--rule-h) * 2);
+  color: var(--ink);
+  line-break: strict;
+  overflow-wrap: break-word;
+}
+#review-view .fix-why,
+#review-view .fix-hint,
+#review-view .fix-misheard {
+  font-size: 16px;
+  line-height: var(--rule-h);
+  color: var(--ink-muted);
+}
+#review-view .fix-heard {
+  font-family: "Klee", sans-serif;
+  font-size: 22px;
+  line-height: var(--rule-h);
+  color: var(--ink);
+}
+
+/* A row on paper: text on the left, a play button on the right. */
+#review-view .pg .row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#review-view .pg .row .sp {
+  flex: 1;
   min-width: 0;
 }
 
-.review-section h2 {
-  font-size: 20px;
-  margin: 0 0 8px;
-}
-
-.li {
+/* The finished review: fix rows on the left page. */
+#review-view .li {
   display: flex;
-  gap: 14px;
+  gap: 8px;
   align-items: flex-start;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 0;
 }
-
-.li:last-child {
-  border-bottom: 0;
-}
-
-.li > .li-main {
+#review-view .li > .li-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
-
-.li .play-btn {
-  margin-top: 14px;
+#review-view .li-said {
+  font-family: "Klee", sans-serif;
+  font-size: 28px;
+  line-height: calc(var(--rule-h) * 2);
+  min-height: calc(var(--rule-h) * 2);
+  color: var(--ink);
+  line-break: strict;
+  overflow-wrap: break-word;
 }
-
-.li-said {
+#review-view .li-why {
   font-size: 15px;
-  color: var(--muted);
+  line-height: var(--rule-h);
+  color: var(--ink-muted);
+}
+/* A sentence is two rules tall, so its middle would land on the rule between
+   them. Moved down 18 px it stands on the second rule, and the red word has
+   the first one. The play button lines up with it. */
+#review-view .pg:not(.answer-right, .try-left) .fix-said:not(.pen-two-lines),
+#review-view .pg:not(.try-left) .better-line,
+#review-view .pg:not(.answer-right) .fix-better,
+#review-view .li-said,
+#review-view .praise-said {
+  position: relative;
+  top: 18px;
+}
+#review-view .li .play-btn {
+  margin-top: 38px;
+}
+/* The better sentence is lower here: next to it, not next to what was said. */
+#review-view .li:has(.pen-two-lines) .play-btn {
+  margin-top: 78px;
+}
+#review-view .li:has(.li-said) .play-btn {
+  margin-top: 158px;
+}
+/* The practice page moves the whole sentence block; the small grey line in it
+   is one rule tall instead of two, so it goes half a rule back up. */
+#review-view .pg.try-left .said-small {
+  position: relative;
+  top: calc(var(--rule-h) * -0.5);
+}
+/* No ruled lines here, so a long sentence can sit closer together. */
+#review-view .pg.answer-right .fix-better {
+  line-height: 56px;
+  min-height: 56px;
 }
 
-.li-better {
+/* Praise on the left page: 33 px, two ruled lines (80 px) like the mockup. */
+#review-view .praise-said {
+  font-family: "Klee", sans-serif;
+  font-size: 33px;
+  line-height: calc(var(--rule-h) * 2);
+  min-height: calc(var(--rule-h) * 2);
+  color: var(--ink);
+  line-break: strict;
+  overflow-wrap: break-word;
+}
+#review-view .praise-why {
+  font-size: 16px;
+  line-height: var(--rule-h);
+  color: var(--ink-muted);
+}
+
+/* Conversation lines on the pages: 22 px text, each line sits on a ruled
+   line, "You"/"Tutor" share the baseline of their sentence. */
+#review-view .conv-line {
+  display: grid;
+  grid-template-columns: 64px 1fr;
   font-size: 22px;
-  line-height: 1.7;
-  margin-top: 10px; /* room for the furigana above the better line */
+  line-height: var(--rule-h);
+  min-height: var(--rule-h);
+  padding: 0;
+  align-items: baseline;
 }
-
-.li-why {
-  margin-top: 4px;
-  font-size: 15px;
-  color: var(--muted);
+#review-view .conv-who {
+  color: var(--ink-muted);
+  font-size: 14px;
+  /* line-height 1, not var(--rule-h): with grid baseline alignment a full
+     line-height on the small label stretches every row past the rule pitch
+     (44 px instead of 40), and the ruled lines drift through the text. The
+     label's own extents now fit inside the sentence's, so each row stays
+     exactly one rule tall and the baselines still coincide. */
+  line-height: 1;
 }
-
-.phrase .phrase-text {
+#review-view .conv-text {
+  font-family: "Klee", sans-serif;
   font-size: 22px;
-  line-height: 1.7;
+  color: var(--ink);
+  line-height: var(--rule-h);
+  line-break: strict;
+  overflow-wrap: break-word;
 }
 
-.phrase .phrase-english {
-  color: var(--muted);
-  font-size: 15px;
+/* When tabs are hidden (non-finished states), the book still sits 78 px from
+   the top, same place as when tabs are visible. */
+#review-tabs[hidden] ~ #review-book {
+  margin-top: 78px;
 }
 
-.no-fixes {
-  color: var(--muted);
+/* Status line: a transient toast for mic/play errors during fix steps. State
+   messages (waiting, failed, skipped) go on the page itself, not here. */
+#review-status {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
   margin: 0;
+  padding: 6px 16px;
+  border-radius: 99px;
+  background: rgba(10, 13, 18, 0.82);
+  color: #d5dce6;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  max-width: calc(100% - 48px);
 }
-
-/* Read the conversation again: closed until opened. */
-#review-conv {
-  margin-top: 16px;
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
-}
-
-#review-conv summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
-}
-
-#review-conv summary::-webkit-details-marker {
+#review-status:empty {
   display: none;
 }
 
-#review-conv summary::before {
-  content: "";
-  width: 16px;
-  height: 16px;
-  flex: none;
-  background: currentColor;
-  clip-path: polygon(30% 20%, 50% 50%, 30% 80%, 38% 88%, 66% 50%, 38% 12%);
-  transition: transform 0.15s;
+.no-fixes {
+  color: var(--ink-muted);
+  margin: 0;
+  line-height: var(--rule-h);
 }
 
-#review-conv[open] summary::before {
-  transform: rotate(90deg);
+/* The heading and level/place line sit on the paper (inside the book). */
+#review-heading {
+  font-family: "Klee", sans-serif;
+  font-size: 36px;
+  line-height: var(--rule-h);
+  margin: 0;
+  color: var(--ink);
+}
+#review-sub {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: var(--rule-h);
 }
 
-.conv-lines {
-  display: grid;
-  gap: 12px;
-  margin: 14px 0 0 26px;
+/* visually-hidden: for screen-reader-only text (the full better sentence). */
+#review-view .visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
-.conv-line {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-  font-size: 18px;
-}
-
-.conv-who {
-  color: var(--muted);
-  font-size: 14px;
-  padding-top: 3px;
-}
-
-#review-end {
-  display: flex;
-  gap: 12px;
-  margin-top: 34px;
-  flex-wrap: wrap;
-}
-
-#skip-review-btn {
-  align-self: flex-start;
-  margin-top: 20px;
-}
-
-/* Low windows (1280x800 laptops): the finished page tightens so both end
-   buttons stay in view with praise, fixes, phrases and the Cloud notice.
-   The fix steps keep the mockup spacing at every height. */
-@media (min-width: 761px) and (max-height: 900px) {
-  #review-view.finished {
-    padding-top: calc(var(--app-pad) + 12px);
-    padding-bottom: 24px;
-  }
-
-  #review-view.finished #review-heading {
-    font-size: 30px;
-  }
-
-  #review-view.finished #review-page {
-    gap: 10px;
-  }
-
-  #review-view.finished .praise {
-    margin: 10px 0 12px;
-  }
-
-  #review-view.finished .praise-said {
-    font-size: 22px;
-  }
-
-  #review-view.finished #review-body {
-    gap: 14px;
-  }
-
-  #review-view.finished .review-section h2 {
-    font-size: 18px;
-    margin-bottom: 6px;
-  }
-
-  #review-view.finished .li {
-    padding: 10px 0;
-  }
-
-  #review-view.finished .li-better {
-    margin-top: 6px;
-  }
-
-  #review-view.finished .li .play-btn {
-    margin-top: 10px;
-  }
-
-  #review-view.finished #review-conv {
-    margin-top: 10px;
-    padding-top: 12px;
-  }
-
-  #review-view.finished #review-end {
-    margin-top: 20px;
+/* Reduced motion: no entrance animations, no transitions on the book. */
+@media (prefers-reduced-motion: reduce) {
+  #review-view * {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
-/* ---------- Below 760 px the avatar window stacks on top ---------- */
+/* Low windows (1280x800 laptops): the book takes the height that is left so
+   the buttons stay in view. */
+@media (min-width: 761px) and (max-height: 899px) {
+  #review-book {
+    min-height: calc(100vh - 230px);
+  }
+  #review-tabs {
+    margin-top: 24px;
+  }
+  #review-tabs[hidden] ~ #review-book {
+    margin-top: 62px;
+  }
+  #review-desk {
+    margin-top: 12px;
+    margin-bottom: 12px;
+  }
+  /* Tighter page padding so a full finished page (praise, fixes, phrases)
+     keeps its end buttons in view on low windows. The ruled lines follow the
+     padding (background-origin: content-box), so they stay aligned; the
+     trying page keeps its own padding (its rules are padding-box anchored). */
+  #review-view .pg:not(.try-left) {
+    padding-top: 14px;
+    padding-bottom: 16px;
+  }
+}
+
+/* ---------- Below 760 px: one page under the other ---------- */
 
 @media (max-width: 760px) {
   #app {
@@ -1716,40 +2118,103 @@ body.light .message.error {
     flex: none;
   }
 
-  /* The review page at phone width: one column, smaller display text. */
-  #review-view {
-    padding-top: calc(var(--app-pad) + 12px);
+  /* The notebook at phone width: one page under the other, no spine shadow
+     in the middle, no sideways scrolling. */
+  #review-book {
+    width: calc(100% - 20px);
+    min-height: 0;
+    padding: 6px 8px 8px;
   }
-
-  #review-heading {
-    font-size: 26px;
+  #review-tabs[hidden] ~ #review-book {
+    margin-top: 14px;
   }
-
-  .cols {
+  /* The Cloud notice wraps at phone width instead of being cut off. */
+  #review-provider-notice {
+    position: relative; /* in the flow: it can never cover the tabs */
+    top: 0;
+    left: 0;
+    flex: none;
+    margin: 10px auto 0;
+    border-radius: 14px;
+    white-space: normal;
+    width: auto;
+    max-width: calc(100% - 24px);
+    text-align: center;
+  }
+  #review-leaf {
     grid-template-columns: 1fr;
-    gap: 30px;
+    box-shadow: 3px 3px 0 #c9d2df, 5px 6px 0 #aab6c7;
   }
-
-  .fix[data-step="try"] .fix-said,
-  .fix-better {
+  #review-view .pg:first-child {
+    border-radius: 7px 7px 0 0;
+  }
+  #review-view .pg:last-child {
+    border-radius: 0 0 7px 7px;
+    padding-left: 28px;
+  }
+  /* No spine shadow in the middle on phone. */
+  #review-view .pg:first-child::after,
+  #review-view .pg:last-child::after {
+    display: none;
+  }
+  #review-tabs {
+    width: calc(100% - 20px);
+    margin-top: 14px;
+    padding: 0 8px 0 0;
+  }
+  #review-desk {
+    width: calc(100% - 20px);
+    margin-top: 20px;
+    margin-bottom: 20px;
+  }
+  #review-view .pg {
+    padding: 20px 24px 24px 28px;
+  }
+  #review-view .pg h1,
+  #review-heading {
+    font-size: 28px;
+  }
+  #review-view .fix-said,
+  #review-view .fix-better,
+  #review-view .li-said {
+    font-size: 24px;
+  }
+  /* Practice page: 48 px rules (at 8 + 48k from the page's top), a sentence
+     line is two of them, so every wrapped line stands on a rule. */
+  #review-view .pg.try-left {
+    --rule-h: 48px;
+  }
+  #review-view .pg.try-left .fix-label {
+    margin-top: 50px;
+  }
+  #review-view .pg.try-left .fix-said {
+    font-size: 32px;
+    line-height: 96px;
+    min-height: 96px;
+    top: 26px;
+  }
+  #review-view .pg.try-left ins {
+    bottom: 46px;
+  }
+  #review-view .pg.try-left .fix-hint,
+  #review-view .pg.try-left .fix-why {
+    margin-top: 2px;
+  }
+  #review-view .praise-said {
     font-size: 26px;
   }
-
-  .try-row {
-    flex-wrap: wrap;
-  }
-
-  .praise-said {
-    font-size: 22px;
-  }
-
-  .li-better,
-  .phrase .phrase-text {
+  #review-view .note .phrase-text {
     font-size: 20px;
   }
-
-  .conv-line {
+  #review-view .conv-line {
     grid-template-columns: 52px 1fr;
-    font-size: 16px;
+    font-size: 18px;
+  }
+  #review-view .conv-text {
+    font-size: 18px;
+  }
+  #review-view .review-talk-btn {
+    width: 110px;
+    height: 110px;
   }
 }

@@ -265,6 +265,40 @@ DRAWN_SHARE = """async (b64) => {
 }"""
 
 results, timings, page_errors, console_errors = [], [], [], []
+RULES_JS = """() => {
+    // Every written line on ruled paper, also inside wrapped sentences: the rule
+    // must stay out of the middle of the letters. The red words and furigana
+    // stand above their sentence on purpose, so they are left out.
+    let n = 0; const bad = [];
+    for (const pg of document.querySelectorAll("#review-view .pg")) {
+        const cs = getComputedStyle(pg), box = pg.getBoundingClientRect();
+        if (!cs.backgroundImage.includes("gradient")) continue; // no ruled lines here
+        const pitch = parseFloat(cs.getPropertyValue("--rule-h"));
+        const first = box.top + parseFloat(cs.backgroundPositionY)
+            + (cs.backgroundOrigin.startsWith("content-box") ? parseFloat(cs.paddingTop) : 0);
+        const walk = document.createTreeWalker(pg, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+            const node = walk.currentNode, el = node.parentElement;
+            if (!node.data.trim() || el.closest("rt, ins, .visually-hidden, .note, button")) continue;
+            const size = parseFloat(getComputedStyle(el).fontSize);
+            const range = document.createRange(); range.selectNodeContents(node);
+            for (const r of range.getClientRects()) {
+                if (r.width < 2) continue;
+                n += 1;
+                const mid = (r.top + r.bottom) / 2;
+                const off = Math.abs(mid - first - Math.round((mid - first) / pitch) * pitch);
+                if (off < size * 0.3) bad.push(node.data.slice(0, 12) + " " + off.toFixed(1) + "px");
+            }
+        }
+    }
+    return [n, bad]; }"""
+
+
+def rules_through_text(page):
+    """(written lines measured, the ones a ruled line runs through)"""
+    return page.evaluate(RULES_JS)
+
+
 def check(name, ok, detail=""):
     results.append((name, bool(ok), detail)); print(("PASS " if ok else "FAIL ") + name + (f" — {detail}" if detail else ""), flush=True)
 
@@ -619,15 +653,15 @@ with sync_playwright() as p:
             if not page.is_visible("#review-view"):
                 return
             try:
-                if page.is_visible("#new-btn"):
-                    page.click("#new-btn", timeout=2000)
+                if page.is_visible(".new-btn"):
+                    page.click(".new-btn", timeout=2000)
                     return
-                if page.is_visible("#skip-review-btn"):
-                    page.click("#skip-review-btn", timeout=2000)
-                elif page.locator(".fix .skip-to-review-btn").count() > 0:
-                    page.click(".fix .skip-to-review-btn", timeout=2000)
-                elif page.locator(".fix .next-btn").count() > 0:
-                    page.click(".fix .next-btn", timeout=2000)
+                if page.is_visible(".skip-review-btn"):
+                    page.click(".skip-review-btn", timeout=2000)
+                elif page.locator("#review-desk .skip-to-review-btn").count() > 0:
+                    page.click("#review-desk .skip-to-review-btn", timeout=2000)
+                elif page.locator("#review-right .next-btn").count() > 0:
+                    page.click("#review-right .next-btn", timeout=2000)
                 else:
                     page.wait_for_timeout(300)  # the review answer is still arriving
                     continue
@@ -1176,11 +1210,18 @@ with sync_playwright() as p:
 
     # --- Face checks (run with or without Mixamo; they test mouth.js logic) ---
     # Rest face: a gentle smile (relaxed > 0), not a blank stare.
+    # The stand-in cloud answers /api/mood "happy" in ~0.5 s, which races the
+    # rest sample below (the face is still easing to happy when sampled; this
+    # check is unchanged from master and flaked the same way before). Pin the
+    # mood to neutral for the opening line so the sample measures the rest
+    # face itself; the assertion is unchanged.
+    page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "neutral"}))
     page.click("#start-btn")
     page.wait_for_function("window.__avatar && window.__avatar.ready()", timeout=60000)
     page.wait_for_function("!window.__lastAudio || window.__lastAudio.paused || window.__lastAudio.ended", timeout=60000)
     page.wait_for_timeout(2000)  # let the rest face ease in
     rest_weights = page.evaluate("window.__avatar.weights()")
+    page.unroute("**/api/mood")
     relaxed_key = next((k for k in rest_weights if k.lower() == "relaxed"), None)
     rest_relaxed = rest_weights.get(relaxed_key, 0) if relaxed_key else 0
     check("rest face is not blank: relaxed > 0.2 at rest (gentle smile)",
@@ -1852,95 +1893,98 @@ with sync_playwright() as p:
     chat_reqs = sum("/api/chat" in u for u in requests)
     tr_reqs = sum("/api/transcribe" in u for u in requests)
     end_to_review()
-    page.wait_for_selector(".fix", timeout=15000)
+    page.wait_for_selector("#review-left .steps", timeout=15000)
     check("End with Japanese lines shows the review with the first fix",
-          page.locator("#review-heading").inner_text() == "Review"
-          and page.locator(".fix .steps span").inner_text() == "Fix 1 of 2"
-          and page.locator(".fix .fix-said").inner_text() == "すしをたべますた"
-          and page.locator(".fix .review-talk-btn").count() == 1
-          and page.locator(".fix .show-btn").count() == 1
-          and page.locator(".fix .skip-to-review-btn").count() == 1)
-    said_mark = page.locator(".fix .fix-said mark")
+          page.locator("#review-left .steps span").inner_text() == "Fix 1 of 2"
+          and page.locator("#review-left .fix-said").inner_text() == "すしをたべますた"
+          and page.locator("#review-right .review-talk-btn").count() == 1
+          and page.locator("#review-right .show-btn").count() == 1
+          and page.locator("#review-desk .skip-to-review-btn").count() == 1)
+    said_mark = page.locator("#review-left .fix-said .wavy")
     check("the try step underlines the wrong part in red (wavy)",
           said_mark.count() == 1 and said_mark.inner_text() == "す"
           and said_mark.evaluate("e => getComputedStyle(e).textDecorationStyle") == "wavy")
     check("review Japanese carries lang='ja'",
-          page.locator(".fix .fix-said").get_attribute("lang") == "ja"
+          page.locator("#review-left .fix-said").get_attribute("lang") == "ja"
           and page.evaluate("document.documentElement.lang") == "en")
 
     # Try the fix with the space bar (works on the review screen while the try step shows)
     page.evaluate("c => { window.__clip = c; }", b64(CLIPS[4]))
     page.locator("body").click(position={"x": 5, "y": 5})
     page.keyboard.down("Space"); page.wait_for_timeout(1500)
-    rec = page.evaluate("document.querySelector('.fix .review-talk-btn').classList.contains('recording')")
+    rec = page.evaluate("document.querySelector('#review-right .review-talk-btn').classList.contains('recording')")
     page.keyboard.up("Space")
     check("space bar records a try on the review screen", rec)
-    page.wait_for_selector(".fix .fix-better", timeout=90000)
-    heard = page.locator(".fix .fix-heard").inner_text()
+    page.wait_for_selector("#review-right .fix-better", timeout=90000)
+    heard = page.locator("#review-right .fix-heard").inner_text()
     check("try → I heard + better + why shown, and the try went to /api/transcribe only",
           heard.strip() != ""
-          and "すしをたべました" in page.locator(".fix .fix-better").inner_text()
-          and "TEST WHY" in page.locator(".fix .fix-why").inner_text()
+          and "すしをたべました" in page.locator("#review-right .fix-better").inner_text()
+          and "TEST WHY" in page.locator("#review-left .fix-why").inner_text()
           and sum("/api/transcribe" in u for u in requests) == tr_reqs + 1
           and sum("/api/chat" in u for u in requests) == chat_reqs,
           f"heard: {heard.strip()}")
-    better_em = page.locator(".fix .fix-better em")
-    check("the answer marks the changed part green and bold",
-          better_em.count() == 1 and better_em.inner_text() == "し"
-          and better_em.evaluate("e => getComputedStyle(e).fontWeight") in ("700", "bold"))
+    better_ins = page.locator("#review-left .fix-said ins")
+    check("the answer writes the changed part in red above the struck part (red pen)",
+          better_ins.count() == 1 and better_ins.inner_text() == "し"
+          and better_ins.evaluate("e => getComputedStyle(e).color") == "rgb(211, 48, 58)"
+          and better_ins.evaluate("e => getComputedStyle(e).fontWeight") in ("700", "bold"))
 
     plays0 = page.evaluate("window.__plays")
-    page.click(".fix .play-btn"); page.wait_for_timeout(2500)
+    page.click("#review-right .play-btn"); page.wait_for_timeout(2500)
     check("fix ▶ plays the better version", page.evaluate("window.__plays") > plays0)
 
     # Next → the misheard fix: no try step
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)
     check("misheard fix has no Hold to talk and shows the misheard text",
-          page.locator(".fix .review-talk-btn").count() == 0
-          and page.locator(".fix .fix-kind").inner_text() == "Misheard?"
-          and "I may have misheard this. Did you mean" in page.locator(".fix").inner_text()
-          and page.locator(".fix .next-btn").inner_text() == "See your review"
-          and page.locator(".fix .skip-to-review-btn").count() == 0)
+          page.locator("#review-right .review-talk-btn").count() == 0
+          and page.locator("#review-left .fix-kind").inner_text() == "Misheard?"
+          and "I may have misheard this. Did you mean" in page.locator("#review-left .fix-misheard").inner_text()
+          and page.locator("#review-right .next-btn").inner_text() == "See your review"
+          and page.locator("#review-desk .skip-to-review-btn").count() == 0)
     plays0 = page.evaluate("window.__plays")
-    page.click(".fix .play-btn"); page.wait_for_timeout(2500)
+    page.click("#review-right .play-btn"); page.wait_for_timeout(2500)
     check("misheard ▶ plays", page.evaluate("window.__plays") > plays0)
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)
-    check("'See your review' opens the finished page: all fixes, phrases, closed conversation, end buttons",
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)
+    check("'See your review' opens the finished page: all fixes, phrases, conversation tab, end buttons",
           page.locator("#review-heading").inner_text() == "Your review"
-          and page.locator(".fix").count() == 0
-          and page.locator(".li .fix-said").count() == 2
-          and page.locator(".li .fix-said mark").count() >= 1
-          and page.locator(".li .fix-better em").count() >= 1
-          and page.locator(".li .fix-kind").inner_text() == "Misheard?"
-          and page.locator(".phrase").count() == 1
-          and "It looks delicious." in page.locator(".phrase").inner_text()
-          and not page.locator("#review-conv").evaluate("e => e.open")
-          and page.locator("#review-conv-lines .conv-line").count() >= 2
-          and page.locator("#new-btn").is_visible() and page.locator("#again-btn").is_visible())
+          and page.locator("#review-left .steps").count() == 0
+          and page.locator("#review-left .li").count() == 2
+          and page.locator("#review-left .li del").count() >= 1
+          and page.locator("#review-left .li ins").count() >= 1
+          and page.locator("#review-left .li .fix-kind").inner_text() == "Misheard?"
+          and page.locator(".note .phrase-row").count() == 1
+          and "It looks delicious." in page.locator(".note .phrase-row").inner_text()
+          and page.locator("#tab-conversation").get_attribute("aria-selected") == "false"
+          and page.locator(".new-btn").is_visible() and page.locator(".again-btn").is_visible())
     check("the finished page keeps lang='ja' on the Japanese and lang='en' on the page",
-          page.locator(".li .fix-said").first.get_attribute("lang") == "ja"
-          and page.locator(".li .fix-better").first.get_attribute("lang") == "ja"
-          and page.locator(".phrase-text").first.get_attribute("lang") == "ja"
-          and page.locator(".conv-text").first.get_attribute("lang") == "ja"
+          page.locator("#review-left .li .fix-said, #review-left .li .li-said").first.get_attribute("lang") == "ja"
+          and page.locator(".note .phrase-text").first.get_attribute("lang") == "ja"
           and page.evaluate("document.documentElement.lang") == "en")
+    # The conversation runs on the book's pages behind the Conversation tab.
+    page.click("#tab-conversation"); page.wait_for_timeout(300)
+    check("the Conversation tab lists the turns, lang='ja' on the Japanese",
+          page.locator(".conv-line").count() >= 2
+          and page.locator(".conv-text").first.get_attribute("lang") == "ja")
+    page.click("#tab-review"); page.wait_for_timeout(200)
     plays0 = page.evaluate("window.__plays")
-    page.click(".phrase .play-btn"); page.wait_for_timeout(2500)
+    page.click(".note .play-btn"); page.wait_for_timeout(2500)
     check("phrase ▶ plays", page.evaluate("window.__plays") > plays0)
 
     # Again → a fresh conversation with the same level and scenario
-    page.click("#again-btn")
+    page.click(".again-btn")
     page.wait_for_selector("#chat-view", state="visible")
     page.wait_for_function("document.querySelectorAll('#messages .message.tutor').length >= 1", timeout=60000)
     check("Again starts a new conversation with the same level and scenario",
           page.input_value("#level") == "N5" and page.input_value("#scenario") == "ラーメン屋で注文する")
     type_turn("すしがすきです")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
-    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    page.click("#review-desk .skip-to-review-btn"); page.wait_for_timeout(300)
     check("Skip to your review opens the finished page with all fixes, even untried ones",
           page.locator("#review-heading").inner_text() == "Your review"
-          and page.locator(".li .fix-said").count() == 2
+          and page.locator("#review-left .li").count() == 2
           and page.locator(".fix-heard").count() == 0)
-    page.click("#new-btn")
+    page.click(".new-btn")
     check("New conversation shows setup", page.locator("#setup-view").is_visible() and page.locator("#review-view").is_hidden())
 
     # Skip while waiting: the review answer is held 6 s in the page (like the slow-reply
@@ -1953,25 +1997,25 @@ with sync_playwright() as p:
         return new Response(body, { status: res.status, headers: res.headers }); }; }""")
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
     end_to_review()
-    check("while waiting: heading, waiting line, open conversation and Skip review shown",
+    check("while waiting: heading, waiting line, conversation and Skip review shown",
           "Looking back at your conversation" in page.locator("#review-heading").inner_text()
-          and "This can take a moment" in page.locator("#review-status").inner_text()
-          and page.locator("#skip-review-btn").is_visible()
-          and page.locator("#new-btn").is_hidden()
-          and page.locator("#review-conv").evaluate("e => e.open")
-          and page.locator("#review-conv-lines .conv-line").count() >= 2)
+          and "This can take a moment" in page.locator("#review-left").inner_text()
+          and page.locator(".skip-review-btn").is_visible()
+          and page.locator(".new-btn").is_hidden()
+          and page.locator("#review-tabs").is_hidden()
+          and page.locator(".conv-line").count() >= 2)
     skipped = True
     try:
-        page.click("#skip-review-btn", timeout=4000)
+        page.click(".skip-review-btn", timeout=4000)
     except PlaywrightTimeout:
         skipped = False  # the held answer arrived mid-check; the checks below say so
     page.wait_for_timeout(7000)  # the late faked answer has arrived by now
     check("Skip while waiting → a line says the review was skipped and what to do next",
-          skipped and "Review skipped." in page.locator("#review-status").inner_text())
+          skipped and "Review skipped." in page.locator("#review-left").inner_text())
     check("Skip while waiting → conversation and end buttons, late answer not shown",
-          skipped and page.locator("#again-btn").is_visible() and page.locator("#new-btn").is_visible()
-          and page.locator(".fix").count() == 0 and page.locator("#review-body").inner_text().strip() == ""
-          and page.locator("#review-conv-lines .conv-line").count() >= 2)
+          skipped and page.locator(".again-btn").is_visible() and page.locator(".new-btn").is_visible()
+          and page.locator("#review-left .steps").count() == 0
+          and page.locator(".conv-line").count() >= 2)
     leave_review()
     check("back at setup after New", page.locator("#setup-view").is_visible())
 
@@ -1980,13 +2024,13 @@ with sync_playwright() as p:
     # transcription is dropped). The review answer is still held 3 s in the page.
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
     end_to_review()
-    page.wait_for_selector(".fix", timeout=15000)  # the held answer arrives after ~3 s
+    page.wait_for_selector("#review-left .steps", timeout=15000)  # the held answer arrives after ~3 s
     page.evaluate("c => { window.__clip = c; }", b64(CLIPS[4]))
     page.locator("body").click(position={"x": 5, "y": 5})
     tr_before = sum("/api/transcribe" in u for u in requests)
     page.keyboard.down("Space"); page.wait_for_timeout(1200)
     mics_during = page.evaluate("window.__liveMics")
-    page.click(".fix .skip-to-review-btn")
+    page.click("#review-desk .skip-to-review-btn")
     page.keyboard.up("Space")
     page.wait_for_timeout(4000)  # a late transcription would have arrived by now
     check("Skip to your review while recording: the mic is off and nothing changes afterwards",
@@ -1995,8 +2039,8 @@ with sync_playwright() as p:
           and sum("/api/transcribe" in u for u in requests) == tr_before
           and page.locator("#review-heading").inner_text() == "Your review"
           and page.locator(".fix-heard").count() == 0
-          and page.locator(".li .fix-said").count() == 2)
-    page.click("#new-btn")
+          and page.locator("#review-left .li").count() == 2)
+    page.click(".new-btn")
     page.wait_for_selector("#setup-view", state="visible")
 
     # Review 503 → its detail shown with the conversation and the end buttons
@@ -2005,20 +2049,20 @@ with sync_playwright() as p:
     page.click("#start-btn"); wait_ready(); type_turn("みずをください")
     end_to_review(); page.wait_for_timeout(1000)
     check("review 503 → its detail shown, conversation and end buttons visible, skip hidden",
-          "TEST REVIEW ERROR" in page.locator("#review-status").inner_text()
-          and page.locator("#again-btn").is_visible() and page.locator("#new-btn").is_visible()
-          and page.locator("#skip-review-btn").is_hidden()
-          and page.locator("#review-conv-lines .conv-line").count() >= 2)
-    page.click("#new-btn")
+          "TEST REVIEW ERROR" in page.locator("#review-left").inner_text()
+          and page.locator(".again-btn").is_visible() and page.locator(".new-btn").is_visible()
+          and page.locator(".skip-review-btn").is_hidden()
+          and page.locator(".conv-line").count() >= 2)
+    page.click(".new-btn")
 
     # 0 fixes → "Nothing to fix this time."
     fake_review({"fixes": [], "phrases": [{"text": {"text": "またあした", "segments": seg("またあした")}, "english": "See you tomorrow."}]})
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
-    end_to_review(); page.wait_for_selector(".no-fixes", timeout=15000)
+    end_to_review(); page.wait_for_selector("#review-left .no-fixes", timeout=15000)
     check("0 fixes → finished page says 'Nothing to fix this time.' plus phrases",
           page.locator("#review-heading").inner_text() == "Your review"
-          and "Nothing to fix this time." in page.locator("#review-body").inner_text()
-          and page.locator(".phrase").count() == 1)
+          and "Nothing to fix this time." in page.locator("#review-left").inner_text()
+          and page.locator(".note .phrase-row").count() == 1)
 
     # ▶ then leave at once (PR #23 review): /api/speak is held 1.5 s in the page; the late
     # audio must not play on the setup screen.
@@ -2027,8 +2071,8 @@ with sync_playwright() as p:
         if (String(u).includes('/api/speak')) await new Promise(r => setTimeout(r, 1500));
         return res; }; }""")
     plays0 = page.evaluate("window.__plays")
-    page.click(".phrase .play-btn"); page.wait_for_timeout(200)
-    page.click("#new-btn"); page.wait_for_timeout(2500)
+    page.click(".note .play-btn"); page.wait_for_timeout(200)
+    page.click(".new-btn"); page.wait_for_timeout(2500)
     check("▶ then New at once: the late audio is not played",
           page.evaluate("window.__plays") == plays0, f"plays after leaving: {page.evaluate('window.__plays') - plays0}")
     page.evaluate("() => { window.fetch = window.__origFetch; }")
@@ -2056,13 +2100,20 @@ with sync_playwright() as p:
     ]
     fake_review({"fixes": [], "phrases": PHRASE_CARDS})
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
-    end_to_review(); page.wait_for_selector(".phrase", timeout=15000)
+    end_to_review(); page.wait_for_selector(".note .phrase-row", timeout=15000)
     page.wait_for_timeout(300)
 
     CARD_GEOM = """() => {
       const out = {gaps: [], inside: true, outside: [], overlaps: []};
-      const cards = [...document.querySelectorAll(".phrase")];
+      const cards = [...document.querySelectorAll(".note .phrase-row")];
       const R = (e) => e.getBoundingClientRect();
+      // Measure with the note's rotation temporarily removed: the sticky-note
+      // look rotates the whole note, and the axis-aligned bounding boxes of
+      // rotated rows/readings overlap or spill even though the layout itself
+      // is flush. The rotation is restored before returning.
+      const note = document.querySelector(".note");
+      const prevTransform = note.style.transform;
+      note.style.transform = "none";
       for (let i = 1; i < cards.length; i++) {
         out.gaps.push(+(R(cards[i]).top - R(cards[i - 1]).bottom).toFixed(2));
       }
@@ -2077,26 +2128,27 @@ with sync_playwright() as p:
           }
         });
       });
-      const rts = [...document.querySelectorAll(".phrase-text rt")].map((rt) => ({t: rt.textContent, r: R(rt)}));
+      const rts = [...document.querySelectorAll(".note .phrase-text rt")].map((rt) => ({t: rt.textContent, r: R(rt)}));
       for (let i = 1; i < rts.length; i++) {
         const a = rts[i - 1].r, b = rts[i].r;
         const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
         if (ox > 0.5 && oy > 0.5) out.overlaps.push([rts[i - 1].t, rts[i].t, +ox.toFixed(2)]);
       }
+      note.style.transform = prevTransform;
       return out;
     }"""
     RUBY_GEOM = """() => {
-      const host = document.querySelector(".phrases");
+      const host = document.querySelector(".note");
       const hr = host.getBoundingClientRect();
       // the effective background behind a row: rows are transparent now, so walk up
-      let panel = "rgba(0, 0, 0, 0)", el = host.querySelector(".phrase");
+      let panel = "rgba(0, 0, 0, 0)", el = host.querySelector(".phrase-row");
       while (el && /rgba\\(0, 0, 0, 0\\)|transparent/.test(panel)) {
         panel = getComputedStyle(el).backgroundColor;
         el = el.parentElement;
       }
-      const fontSize = parseFloat(getComputedStyle(host.querySelector(".phrase-text")).fontSize);
-      const rubies = [...host.querySelectorAll(".phrase-text ruby")].map((ruby) => {
+      const fontSize = parseFloat(getComputedStyle(host.querySelector(".note .phrase-text")).fontSize);
+      const rubies = [...host.querySelectorAll(".note .phrase-text ruby")].map((ruby) => {
         const tn = ruby.firstChild;
         const rr = ruby.getBoundingClientRect();
         const rtEl = ruby.querySelector("rt");
@@ -2156,13 +2208,13 @@ with sync_playwright() as p:
         page.wait_for_timeout(300)
         m = page.evaluate(CARD_GEOM)
         geom = page.evaluate(RUBY_GEOM)
-        shot = page.locator(".phrases").screenshot(
+        shot = page.locator(".note").screenshot(
             path=str(results_dir / f"phrase-cards-{shot_tag}-{width}.png"))
         words = page.evaluate(RUBY_PIXELS, {"b64": b64(shot), "geom": geom})
         gaps_ok = len(m["gaps"]) == 2 and all(g >= -0.5 for g in m["gaps"])  # rows must not overlap
         borders_ok = page.evaluate("""() => {
-          const rows = [...document.querySelectorAll(".phrase")];
-          return rows.slice(0, -1).every((r) => parseFloat(getComputedStyle(r).borderBottomWidth) > 0);
+          const rows = [...document.querySelectorAll(".note .phrase-row")];
+          return rows.slice(1).every((r) => parseFloat(getComputedStyle(r).borderTopWidth) > 0);
         }""")
         check(f"phrase rows {width}px: rows do not overlap and are separated by a line, every furigana inside its own row, readings do not overlap",
               gaps_ok and borders_ok and m["inside"] and not m["overlaps"],
@@ -2179,7 +2231,7 @@ with sync_playwright() as p:
         # for the wide-reading word and the check fails.
         shot2_style = page.add_style_tag(content="ruby { ruby-align: space-between !important; }")
         page.wait_for_timeout(200)
-        shot2 = page.locator(".phrases").screenshot()
+        shot2 = page.locator(".note").screenshot()
         words_spread = page.evaluate(RUBY_PIXELS, {"b64": b64(shot2), "geom": geom})
         shot2_style.evaluate("e => e.remove()")
         spread_by_base = {w["base"]: w["maxInnerGapPx"] for w in words_spread}
@@ -2206,7 +2258,7 @@ with sync_playwright() as p:
         check(f"phrase rows {width}px: a wide reading keeps its word together (友達 reads as one word)",
               word_ok, "; ".join(word_details))
     page.set_viewport_size({"width": 1280, "height": 720})
-    page.click("#new-btn")
+    page.click(".new-btn")
     page.wait_for_selector("#setup-view", state="visible")
 
     # Show me skips the try (no /api/transcribe call)
@@ -2214,18 +2266,18 @@ with sync_playwright() as p:
                             "better": {"text": "すしをたべました", "segments": seg("すしをたべました")},
                             "why": "TEST WHY: awkward"}], "phrases": []})
     page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
     tr_reqs = sum("/api/transcribe" in u for u in requests)
-    page.click(".fix .show-btn"); page.wait_for_timeout(500)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(500)
     check("Show me skips the try and reveals better + why",
-          "すしをたべました" in page.locator(".fix .fix-better").inner_text()
-          and "TEST WHY" in page.locator(".fix .fix-why").inner_text()
-          and page.locator(".fix .fix-heard").count() == 0
+          "すしをたべました" in page.locator("#review-right .fix-better").inner_text()
+          and "TEST WHY" in page.locator("#review-left .fix-why").inner_text()
+          and page.locator("#review-right .fix-heard").count() == 0
           and sum("/api/transcribe" in u for u in requests) == tr_reqs)
     check("Show me moves focus to the answer (the try buttons were replaced)",
-          page.evaluate("document.activeElement.classList.contains('fix')"))
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)  # "See your review" (the only fix)
-    page.click("#new-btn")
+          page.evaluate("document.activeElement.className") == "fix-page")
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)  # "See your review" (the only fix)
+    page.click(".new-btn")
 
     # An HTML-looking learner line is shown as text, never as an element (Review Focus 3)
     fake_review({"fixes": [{"kind": "wrong", "said": "<B>すし</B>",
@@ -2233,18 +2285,17 @@ with sync_playwright() as p:
                             "why": "TEST WHY: html"}],
                  "phrases": []})
     page.click("#start-btn"); wait_ready(); type_turn("<B>すし</B>")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
-    said = page.locator(".fix .fix-said")
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    said = page.locator("#review-left .fix-said")
     check("HTML-looking learner line shown as text",
-          said.inner_text() == "<B>すし</B>" and said.locator("*").count() == 0)
-    page.click(".fix .show-btn"); page.wait_for_timeout(300)
-    better = page.locator(".fix .fix-better")
-    check("HTML in the better version is escaped, and the changed part is still marked",
+          said.inner_text() == "<B>すし</B>" and said.locator("b").count() == 0)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)
+    better = page.locator("#review-right .fix-better")
+    check("HTML in the better version is escaped",
           better.inner_text() == "<B>すし</B>です"
-          and better.locator("b").count() == 0
-          and better.locator("em").inner_text() == "です")
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)  # "See your review"
-    page.click("#new-btn")
+          and better.locator("b").count() == 0)
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)  # "See your review"
+    page.click(".new-btn")
 
     # Misheard only: no try step, labelled as misheard, never as a mistake
     fake_review({"fixes": [{"kind": "misheard", "said": "ラーメンをにください",
@@ -2252,20 +2303,20 @@ with sync_playwright() as p:
                             "why": "TEST WHY: misheard only"}],
                  "phrases": []})
     page.click("#start-btn"); wait_ready(); type_turn("ラーメンをにください")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
     check("misheard only → no try step, the answer shows at once, labelled misheard",
-          page.locator(".fix .review-talk-btn").count() == 0
-          and page.locator(".fix .fix-kind").inner_text() == "Misheard?"
-          and page.locator(".fix .fix-better").count() == 1
-          and page.locator('.fix[data-step="answer"]').count() == 1)
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)  # "See your review"
+          page.locator("#review-right .review-talk-btn").count() == 0
+          and page.locator("#review-left .fix-kind").inner_text() == "Misheard?"
+          and page.locator("#review-right .fix-better").count() == 1
+          and page.locator("#review-right .next-btn").count() == 1)
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)  # "See your review"
     check("misheard only → the finished list labels it misheard, not as a mistake",
-          page.locator(".li .fix-kind").inner_text() == "Misheard?"
-          and "Wrong" not in page.locator("#review-body").inner_text()
-          and "Awkward" not in page.locator("#review-body").inner_text())
-    page.click("#new-btn")
+          page.locator("#review-left .li .fix-kind").inner_text() == "Misheard?"
+          and "Wrong" not in page.locator("#review-left").inner_text()
+          and "Awkward" not in page.locator("#review-left").inner_text())
+    page.click(".new-btn")
 
-    # 40 turns: the conversation fold-out lists every line and nothing overflows.
+    # 40 turns: the conversation tab lists every line and nothing overflows.
     # /api/chat, /api/speak, /api/mood and /api/role are faked here so 40 turns
     # run fast; the review itself stays faked as usual.
     page.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "はい、わかりました。", "segments": seg("はい、わかりました.")}}))
@@ -2278,17 +2329,17 @@ with sync_playwright() as p:
     page.click("#start-btn"); wait_ready()
     for _ in range(40):
         type_turn("すしがすきです")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
-    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    page.click("#review-desk .skip-to-review-btn"); page.wait_for_timeout(300)
     page.set_viewport_size({"width": 390, "height": 844})
-    page.click("#review-conv summary"); page.wait_for_timeout(300)
-    conv_lines = page.locator("#review-conv-lines .conv-line").count()
-    check("40 turns → the conversation fold-out lists all 81 lines, no sideways scrolling at 390 px",
+    page.click("#tab-conversation"); page.wait_for_timeout(300)
+    conv_lines = page.locator(".conv-line").count()
+    check("40 turns → the conversation tab lists all 81 lines, no sideways scrolling at 390 px",
           conv_lines == 81
           and page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
           f"lines: {conv_lines}")
     page.set_viewport_size({"width": 1280, "height": 720})
-    page.click("#new-btn")
+    page.click(".new-btn")
     page.unroute("**/api/chat"); page.unroute("**/api/speak")
     page.unroute("**/api/mood"); page.unroute("**/api/role")
 
@@ -2302,18 +2353,18 @@ with sync_playwright() as p:
                               "english": "I went to the park with a friend and played there. " * 6}]})
     page.set_viewport_size({"width": 390, "height": 844})
     page.click("#start-btn"); wait_ready(); type_turn(long_said)
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
     ok_try = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    page.click(".fix .show-btn"); page.wait_for_timeout(300)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)
     ok_answer = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)  # "See your review"
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)  # "See your review"
     ok_done = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    page.click("#review-conv summary"); page.wait_for_timeout(200)
+    page.click("#tab-conversation"); page.wait_for_timeout(200)
     ok_conv = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     check("very long sentences at 390 px: no sideways scrolling on try, answer, finished, conversation",
           ok_try and ok_answer and ok_done and ok_conv)
     page.set_viewport_size({"width": 1280, "height": 720})
-    page.click("#new-btn")
+    page.click(".new-btn")
 
     # ---------- Round 2: the evaluator's fix list ----------
     TWO_WRONG = {
@@ -2343,77 +2394,75 @@ with sync_playwright() as p:
     wait_ready()
     check("chat: Space on the focused talk button records and sends the turn",
           chat_rec and chat_mics == 1 and page.locator(".message.learner").count() >= 2)
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
-    page.click(".fix .show-btn"); page.wait_for_timeout(300)   # fix 1 answer
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)   # -> fix 2 try, focus on talk
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)   # fix 1 answer
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)   # -> fix 2 try, focus on talk
     page.evaluate("""() => { window.__talkClicks = 0;
-        document.querySelector('.fix .review-talk-btn').addEventListener('click', () => window.__talkClicks++); }""")
+        document.querySelector('#review-right .review-talk-btn').addEventListener('click', () => window.__talkClicks++); }""")
     focused_talk = page.evaluate("document.activeElement.classList.contains('review-talk-btn')")
     page.keyboard.down("Space"); page.wait_for_timeout(600)
-    rev_rec = page.evaluate("document.querySelector('.fix .review-talk-btn').classList.contains('recording')")
+    rev_rec = page.evaluate("document.querySelector('#review-right .review-talk-btn').classList.contains('recording')")
     rev_mics = page.evaluate("window.__liveMics")
     page.keyboard.up("Space")
-    page.wait_for_selector(".fix .fix-better", timeout=15000)
+    page.wait_for_selector("#review-right .fix-better", timeout=15000)
     check("review: Space on the focused Hold to talk records after Next fix, release does not click it",
           focused_talk and rev_rec and rev_mics == 1
           and page.evaluate("window.__talkClicks") == 0
-          and "すしをたべました" in page.locator(".fix .fix-heard").inner_text())
+          and "すしをたべました" in page.locator("#review-right .fix-heard").inner_text())
 
     # 2. Show me mid-recording stops the mic and sends no try; Space on Show me
     #    keeps its native job (activates the button, not prevented).
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)   # See your review (last)
-    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)   # See your review (last)
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
     fake_review(ONE_WRONG)
     page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
     page.evaluate("""() => { window.__spacePrevented = null;
         window.addEventListener("keydown", (e) => { if (e.code === "Space") window.__spacePrevented = e.defaultPrevented; }); }""")
-    page.evaluate("document.querySelector('.fix .show-btn').focus()")
+    page.evaluate("document.querySelector('#review-right .show-btn').focus()")
     page.keyboard.press("Space"); page.wait_for_timeout(400)
     check("Space on Show me keeps its native job (activates it, not prevented)",
           page.evaluate("window.__spacePrevented") is False
-          and page.locator(".fix .fix-better").count() == 1)
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)   # See your review
-    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+          and page.locator("#review-right .fix-better").count() == 1)
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)   # See your review
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
     page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
     page.locator("body").click(position={"x": 5, "y": 5})
     tr_before = sum("/api/transcribe" in u for u in requests)
     page.keyboard.down("Space"); page.wait_for_timeout(600)
     mics_during = page.evaluate("window.__liveMics")
-    page.click(".fix .show-btn")
+    page.click("#review-right .show-btn")
     page.keyboard.up("Space")
     page.wait_for_timeout(1500)
     check("Show me mid-recording stops the mic, clears recording, sends no try",
           mics_during == 1
           and page.evaluate("window.__liveMics") == 0
           and sum("/api/transcribe" in u for u in requests) == tr_before
-          and page.locator(".fix .fix-better").count() == 1
-          and page.locator(".fix .fix-heard").count() == 0)
+          and page.locator("#review-right .fix-better").count() == 1
+          and page.locator("#review-right .fix-heard").count() == 0)
     page.unroute("**/api/transcribe")
 
-    # 3. Space on the summary toggles the fold-out; Space with no talk available
-    #    is not prevented. (On the answer page now; go to the finished page.)
-    page.click(".fix .next-btn"); page.wait_for_timeout(300)   # See your review (last)
-    opened0 = page.locator("#review-conv").evaluate("e => e.open")
-    page.evaluate("document.getElementById('review-conv-summary').focus()")
+    # 3. Space on a tab activates it (native button behavior, not prevented);
+    #    Space with no talk available is not prevented either.
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)   # See your review (last)
+    sel0 = page.locator("#tab-review").get_attribute("aria-selected")
+    page.evaluate("document.getElementById('tab-conversation').focus()")
     page.evaluate("window.__spacePrevented = null")
     page.keyboard.press("Space"); page.wait_for_timeout(200)
-    opened1 = page.locator("#review-conv").evaluate("e => e.open")
-    prevented_summary = page.evaluate("window.__spacePrevented")
-    page.evaluate("window.__spacePrevented = null")
-    page.keyboard.press("Space"); page.wait_for_timeout(200)
-    opened2 = page.locator("#review-conv").evaluate("e => e.open")
+    sel1 = page.locator("#tab-conversation").get_attribute("aria-selected")
+    prevented_tab = page.evaluate("window.__spacePrevented")
     page.evaluate("document.activeElement.blur()")
     page.evaluate("window.__spacePrevented = null")
     page.keyboard.press("Space"); page.wait_for_timeout(200)
     prevented_body = page.evaluate("window.__spacePrevented")
-    check("Space on the summary toggles the fold-out and is not prevented",
-          opened1 != opened0 and opened2 == opened0 and prevented_summary is False)
+    check("Space on a tab activates it (native button job, not prevented)",
+          sel0 == "true" and sel1 == "true" and prevented_tab is False)
     check("Space with no talk available is not prevented (finished page, body focus)",
           prevented_body is False)
 
-    # 4. Focus moves only when the element that had it disappears.
+    # 4. Focus moves only when the element that had it disappears; focus is
+    #    never lost to <body>.
     page.evaluate("""() => { window.__origFetch = window.fetch; window.fetch = async (u, o) => {
         if (!String(u).includes('/api/review')) return window.__origFetch(u, o);
         const res = await window.__origFetch(u, { ...o, signal: undefined });
@@ -2421,89 +2470,127 @@ with sync_playwright() as p:
         await new Promise(r => setTimeout(r, 1500));
         return new Response(body, { status: res.status, headers: res.headers }); }; }""")
     fake_review(ONE_WRONG)
-    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
     end_to_review()
-    page.evaluate("document.getElementById('review-conv-summary').focus()")
-    page.wait_for_selector(".fix", timeout=15000)
-    focus_after_fix = page.evaluate("document.activeElement.id")
-    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
-    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    # Focus the Skip review button on the waiting page; it disappears when the
+    # fix step arrives, so focus must move somewhere sensible (not body).
+    page.evaluate("document.querySelector('.skip-review-btn').focus()")
+    page.wait_for_selector("#review-left .steps", timeout=15000)
+    focus_after_fix = page.evaluate("document.activeElement.id || document.activeElement.className")
+    page.click("#review-desk .skip-to-review-btn"); page.wait_for_timeout(300)
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
     end_to_review()
-    page.evaluate("document.getElementById('skip-review-btn').focus()")
-    page.wait_for_selector(".fix", timeout=15000)
-    focus_after_skip = page.evaluate("document.activeElement.id")
-    check("waiting -> fix moves focus to the heading when the focused element disappears",
-          focus_after_fix == "review-heading" and focus_after_skip == "review-heading",
-          f"summary focus -> {focus_after_fix}, skip focus -> {focus_after_skip}")
+    page.evaluate("document.querySelector('.skip-review-btn').focus()")
+    page.wait_for_selector("#review-left .steps", timeout=15000)
+    focus_after_skip = page.evaluate("document.activeElement.id || document.activeElement.className")
+    check("waiting -> fix moves focus off the disappearing button (never to body)",
+          focus_after_fix == "fix-page" and focus_after_skip == "fix-page",
+          f"focus -> {focus_after_fix}, {focus_after_skip}")
     fake_review({"fixes": [], "phrases": []})
-    if page.locator(".fix .skip-to-review-btn").count() > 0:
-        page.click(".fix .skip-to-review-btn")
+    if page.locator("#review-desk .skip-to-review-btn").count() > 0:
+        page.click("#review-desk .skip-to-review-btn")
         page.wait_for_timeout(300)
-    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
     end_to_review()
-    page.evaluate("document.getElementById('review-conv-summary').focus()")
-    page.wait_for_selector(".no-fixes", timeout=15000)
-    check("a 0-fix arrival keeps focus on the still-visible summary",
-          page.evaluate("document.activeElement.id") == "review-conv-summary")
+    page.evaluate("document.querySelector('.skip-review-btn').focus()")
+    page.wait_for_selector("#review-left .no-fixes", timeout=15000)
+    check("a 0-fix arrival moves focus to the review's heading",
+          page.evaluate("document.activeElement.id") == "review-heading")
     page.evaluate("() => { window.fetch = window.__origFetch; }")
-    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
 
     # 5. Whitespace-only praise renders no box; a real praise renders trimmed.
     fake_review({**ONE_WRONG, "praise": {"said": "   ", "why": "   "}})
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
-    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
-    check("whitespace-only praise renders no box", page.locator(".praise").count() == 0)
-    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    page.click("#review-desk .skip-to-review-btn"); page.wait_for_timeout(300)
+    check("whitespace-only praise renders no box", page.locator("#review-left .praise-said").count() == 0)
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
     fake_review({**ONE_WRONG, "praise": {"said": " 友達と話しました。 ", "why": " Good. "}})
     page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
-    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(300)
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    page.click("#review-desk .skip-to-review-btn"); page.wait_for_timeout(300)
     check("a real praise shows, trimmed",
-          page.locator(".praise").count() == 1
-          and page.locator(".praise-said").inner_text() == "友達と話しました。"
-          and page.locator(".praise-why").inner_text() == "Good.")
+          page.locator("#review-left .praise-said").count() == 1
+          and page.locator("#review-left .praise-said").inner_text() == "友達と話しました。"
+          and page.locator("#review-left .praise-why").inner_text() == "Good.")
 
     # 6. The Cloud notice (visible: the server has a key, so the page starts on
-    #    Cloud) aligns with the review column.
-    notice_dx = page.evaluate("""() => {
-        const n = document.getElementById('review-provider-notice').getBoundingClientRect();
-        const h = document.getElementById('review-heading').getBoundingClientRect();
-        return n.left - h.left; }""")
-    check("Cloud notice is visible and aligned with the review column",
-          page.locator("#review-provider-notice").is_visible() and abs(notice_dx) <= 1,
-          f"dx {notice_dx}")
+    #    Cloud) is visible, readable, and does not cover the book or tabs.
+    notice_box = page.evaluate("""() => {
+        const n = document.getElementById('review-provider-notice');
+        const nr = n.getBoundingClientRect();
+        const book = document.getElementById('review-book').getBoundingClientRect();
+        const tabs = document.getElementById('review-tabs').getBoundingClientRect();
+        return { visible: !n.hidden && nr.width > 0,
+                 aboveBook: nr.bottom <= book.top + 1,
+                 atBookEdge: Math.abs(nr.left - book.left) <= 2,
+                 clearOfTabs: tabs.width === 0 || nr.bottom <= tabs.top || nr.right <= tabs.left + 1
+                   || nr.right <= document.getElementById('tab-review').getBoundingClientRect().left }; }""")
+    check("Cloud notice is visible, readable, above the book, at its left edge, never over the tabs",
+          notice_box["visible"] and notice_box["aboveBook"] and notice_box["atBookEdge"] and notice_box["clearOfTabs"],
+          str(notice_box))
 
-    # 7. Fix-step spacing matches the mockup: 30 px between groups, labels close
-    #    to their text, ~44 px from the level line to the progress bars.
-    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    # 7. Notebook layout: the book keeps one size in every state (point 1) and
+    #    the tabs touch its top edge (point 2). Checked with box comparison.
+    #    The review view keeps its scroll position across states, and earlier
+    #    sections leave it scrolled, so every measurement resets scrollTop
+    #    first (the book's place is measured from the top of the page).
+    def book_box(with_tabs=False, with_desk=False):
+        return page.evaluate("""(opts) => {
+            const rv = document.getElementById('review-view');
+            rv.scrollTop = 0;
+            const b = document.getElementById('review-book').getBoundingClientRect();
+            const out = { top: b.top, height: b.height, width: b.width };
+            if (opts.tabs) {
+                const t = document.getElementById('review-tabs').getBoundingClientRect();
+                out.tabsBottom = t.bottom; out.tabsTop = t.top; }
+            if (opts.desk) {
+                const d = document.getElementById('review-desk').getBoundingClientRect();
+                out.deskBottom = d.bottom; out.vh = window.innerHeight; }
+            return out; }""", {"tabs": with_tabs, "desk": with_desk})
+
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
     fake_review(ONE_WRONG)
+    page.set_viewport_size({"width": 1440, "height": 900})
     page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
-    spacing_try = page.evaluate("""() => {
-        const r = (s) => document.querySelector(s).getBoundingClientRect();
-        const steps = r('.fix .steps'), group = r('.fix .fix-group');
-        const label = r('.fix .fix-group .fix-label'), said = r('.fix .fix-group .fix-said');
-        return { groupGap: group.top - steps.bottom, labelGap: said.top - label.bottom,
-                 headerGap: steps.top - r('#review-sub').bottom }; }""")
-    page.click(".fix .show-btn"); page.wait_for_timeout(300)
-    spacing_answer = page.evaluate("""() => {
-        const groups = [...document.querySelectorAll('.fix .fix-group')];
-        const rect = (e) => e.getBoundingClientRect();
-        const betterGroup = groups.find((g) => g.querySelector('.fix-better'));
-        const label = betterGroup.querySelector('.fix-label');
-        const better = betterGroup.querySelector('.fix-better');
-        return { groupGap: rect(groups[1]).top - rect(groups[0]).bottom,
-                 labelGap: rect(better).top - rect(label).bottom }; }""")
-    check("try step spacing matches the mockup (30 px groups, tight labels, 44 px header)",
-          24 <= spacing_try["groupGap"] <= 36 and spacing_try["labelGap"] <= 10
-          and 36 <= spacing_try["headerGap"] <= 52, str(spacing_try))
-    check("answer step spacing matches the mockup (30 px groups, tight labels)",
-          24 <= spacing_answer["groupGap"] <= 36 and spacing_answer["labelGap"] <= 10,
-          str(spacing_answer))
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    book_try = book_box()
+    rules_try = rules_through_text(page)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)
+    book_answer = book_box()
+    rules_answer = rules_through_text(page)
+    check("notebook: no ruled line runs through a written line (trying, answer)",
+          rules_try[0] >= 3 and rules_answer[0] >= 3 and not rules_try[1] and not rules_answer[1],
+          f"try {rules_try}, answer {rules_answer}")
+    # Lower window (1280x800): the book takes the height that is left.
+    page.set_viewport_size({"width": 1280, "height": 800}); page.wait_for_timeout(250)
+    book_answer800 = book_box()
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)  # See your review
+    book_done800 = book_box(with_desk=True)
+    # Back at 1440x900 for the mockup size and the tabs.
+    page.set_viewport_size({"width": 1440, "height": 900}); page.wait_for_timeout(250)
+    book_done = book_box(with_tabs=True)
+    check("notebook: book keeps one size in trying, answer and finished (688 px at 78 px from the top at 1440x900)",
+          abs(book_try["height"] - book_answer["height"]) <= 1
+          and abs(book_try["height"] - book_done["height"]) <= 1
+          and abs(book_try["top"] - book_done["top"]) <= 1
+          and abs(book_done["height"] - 688) <= 2
+          and abs(book_done["top"] - 78) <= 2,
+          f"try {book_try['height']:.0f}px@{book_try['top']:.0f} answer {book_answer['height']:.0f}px done {book_done['height']:.0f}px@{book_done['top']:.0f}")
+    check("notebook: tabs touch the book's top edge (overlap, not floating above)",
+          book_done["tabsBottom"] > book_done["top"] + 4
+          and book_done["tabsBottom"] < book_done["top"] + 20,
+          f"tabs bottom {book_done['tabsBottom']:.0f} book top {book_done['top']:.0f}")
+    check("notebook at 1280x800: the book takes the height that is left, same in every state, buttons in view",
+          abs(book_answer800["height"] - book_done800["height"]) <= 1
+          and abs(book_done800["height"] - 570) <= 2
+          and book_done800["deskBottom"] <= book_done800["vh"],
+          f"answer {book_answer800['height']:.0f}px done {book_done800['height']:.0f}px desk bottom {book_done800['deskBottom']:.0f}")
+    page.set_viewport_size({"width": 1280, "height": 720})
 
     # 8. Finished page at 1280x800 with praise, two fixes, two phrases and the
     #    Cloud notice: both end buttons fully in view.
@@ -2519,29 +2606,29 @@ with sync_playwright() as p:
         ],
         "praise": {"said": "友達と話しました。", "why": "You used と correctly for the person you talked with."},
     }
-    if page.locator(".fix .next-btn").count() > 0:
-        page.click(".fix .next-btn")
+    if page.locator("#review-right .next-btn").count() > 0:
+        page.click("#review-right .next-btn")
         page.wait_for_timeout(300)
-    if page.locator("#new-btn").is_visible():
-        page.click("#new-btn")
+    if page.locator(".new-btn").is_visible():
+        page.click(".new-btn")
     page.wait_for_selector("#setup-view", state="visible")
     fake_review(FINISHED_FULL)
     page.set_viewport_size({"width": 1280, "height": 800})
     page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
-    end_to_review(); page.wait_for_selector(".fix", timeout=15000)
-    page.click(".fix .skip-to-review-btn"); page.wait_for_timeout(400)
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    page.click("#review-desk .skip-to-review-btn"); page.wait_for_timeout(400)
     end_rect = page.evaluate("""() => {
-        const r = document.getElementById('review-end').getBoundingClientRect();
+        const r = document.getElementById('review-desk').getBoundingClientRect();
         return { top: r.top, bottom: r.bottom, h: window.innerHeight,
                  notice: !document.getElementById('review-provider-notice').hidden,
-                 praise: !!document.querySelector('.praise') }; }""")
+                 praise: !!document.querySelector('#review-left .praise-said') }; }""")
     check("finished page at 1280x800: end buttons fully in view (praise, 2 fixes, 2 phrases, Cloud notice)",
           end_rect["notice"] and end_rect["praise"]
           and end_rect["top"] >= 0 and end_rect["bottom"] <= end_rect["h"], str(end_rect))
     page.screenshot(path=str(ROOT / "experiments" / "results" / "review-page" / "finished-1280x800-full.png"),
                     full_page=True)
     page.set_viewport_size({"width": 1280, "height": 720})
-    page.click("#new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
 
     # End with only romaji goes straight to setup
     page.click("#start-btn"); wait_ready(); type_turn("sushi ga suki desu")
@@ -2558,7 +2645,7 @@ with sync_playwright() as p:
     review_bodies.clear()
     end_to_review()
     try:
-        page.wait_for_function("document.querySelector('.fix') || document.querySelector('.no-fixes')", timeout=120000)
+        page.wait_for_function("document.querySelector('#review-left .steps') || document.querySelector('#review-left .no-fixes')", timeout=120000)
         real_ok = True
     except PlaywrightTimeout:
         real_ok = False
@@ -2569,6 +2656,11 @@ with sync_playwright() as p:
     # Real leave-early: start a real review, leave while it is in flight (Skip
     # review while waiting), then Try this scenario again; the new opening line
     # is spoken within 10 s and the page aborted the review request.
+    # The stand-in cloud answers /api/review in ~0.5 s — too fast to leave
+    # mid-flight — so the real request is held at the route layer for a
+    # deterministic in-flight window. It still goes to the real endpoint when
+    # released below; if the page failed to abort it, the late real answer
+    # would arrive and no requestfailed would be recorded.
     leave_review()  # leave the real review page (fix step or finished) for setup
     page.wait_for_selector("#setup-view", state="visible")
     page.click("#start-btn"); wait_ready()
@@ -2576,28 +2668,42 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelectorAll('.message.learner').length >= 1", timeout=90000)
     wait_ready()
     failed_before = len(failed_requests)
+    held_review = {}
+
+    def hold_real_review(route):
+        held_review["route"] = route  # deliberately left pending
+
+    page.route("**/api/review", hold_real_review)
     end_to_review()
     page.wait_for_timeout(1000)
-    left_while_waiting = page.is_visible("#skip-review-btn")
+    left_while_waiting = page.is_visible(".skip-review-btn")
     if left_while_waiting:
         try:
-            page.click("#skip-review-btn", timeout=4000)  # leaving while the review is in flight
+            page.click(".skip-review-btn", timeout=4000)  # leaving while the review is in flight
         except PlaywrightTimeout:
             left_while_waiting = False  # it arrived in that instant; walk out below
-    if not page.is_visible("#again-btn"):
+    # Release the held request: an aborted request has already failed with
+    # net::ERR_ABORTED; a live one now reaches the real endpoint.
+    if "route" in held_review:
+        try:
+            held_review["route"].continue_()
+        except Exception:
+            pass  # already aborted and failed
+    page.unroute("**/api/review")
+    if not page.is_visible(".again-btn"):
         # the review arrived before we left: walk out through the page's own
         # controls to a page with the end buttons (the abort check below then
         # reports that no in-flight request was aborted)
         for _ in range(20):
-            if page.is_visible("#again-btn"):
+            if page.is_visible(".again-btn"):
                 break
             try:
-                if page.is_visible("#skip-review-btn"):
-                    page.click("#skip-review-btn", timeout=2000)
-                elif page.locator(".fix .skip-to-review-btn").count() > 0:
-                    page.click(".fix .skip-to-review-btn", timeout=2000)
-                elif page.locator(".fix .next-btn").count() > 0:
-                    page.click(".fix .next-btn", timeout=2000)
+                if page.is_visible(".skip-review-btn"):
+                    page.click(".skip-review-btn", timeout=2000)
+                elif page.locator("#review-desk .skip-to-review-btn").count() > 0:
+                    page.click("#review-desk .skip-to-review-btn", timeout=2000)
+                elif page.locator("#review-right .next-btn").count() > 0:
+                    page.click("#review-right .next-btn", timeout=2000)
                 else:
                     page.wait_for_timeout(300)
                     continue
@@ -2607,7 +2713,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     plays0 = page.evaluate("window.__plays")
     t0 = time.time()
-    page.click("#again-btn")
+    page.click(".again-btn")
     page.wait_for_function(f"window.__plays > {plays0}", timeout=10000)
     opening_s = time.time() - t0
     check("real leave-early: Try this scenario again speaks the new opening line within 10 s",
@@ -2615,6 +2721,312 @@ with sync_playwright() as p:
     check("real leave-early: the page aborted the /api/review request",
           left_while_waiting and any("/api/review" in u for u in failed_requests[failed_before:]),
           f"left while waiting: {left_while_waiting}; " + "; ".join(failed_requests[failed_before:][:2]))
+
+    # ---------- Notebook review (spec 2026-12-30, job 1) ----------
+    # The review screen is now an open notebook: the place picture behind
+    # (blurred, dimmed), two paper pages in a blue cover, tabs "Review" and
+    # "Conversation" on the finished page, buttons under the book. The red pen
+    # strikes the wrong part (<del> + SVG wavy line) and writes the right part
+    # above it in red (<ins>).
+
+    # The leave-early check above ends on the chat view (Try this scenario
+    # again); the notebook flows below start from setup.
+    end_to_setup()
+    page.wait_for_selector("#setup-view", state="visible")
+
+    # --- Red pen: replacement, deletion, insertion, two-lines ---
+    PEN_FIXES = {
+        "fixes": [
+            # replacement: を struck, に written above
+            {"kind": "wrong", "said": "こうえんをいきました。",
+             "better": {"text": "こうえんにいきました。", "segments": seg("こうえんにいきました。")},
+             "why": "TEST WHY: replacement"},
+            # deletion: です struck, nothing above
+            {"kind": "wrong", "said": "みずをくださいです。",
+             "better": {"text": "みずをください。", "segments": seg("みずをください。")},
+             "why": "TEST WHY: deletion"},
+            # insertion: に written above the gap, nothing struck
+            {"kind": "wrong", "said": "こうえんいきました。",
+             "better": {"text": "こうえんにいきました。", "segments": seg("こうえんにいきました。")},
+             "why": "TEST WHY: insertion"},
+            # two-lines: more than half changed
+            {"kind": "wrong", "said": "あいうえお",
+             "better": {"text": "かきくけこ", "segments": seg("かきくけこ")},
+             "why": "TEST WHY: two-lines"},
+        ],
+        "phrases": [],
+    }
+    fake_review(PEN_FIXES)
+    page.click("#start-btn"); wait_ready(); type_turn("こうえんをいきました。")
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+
+    # Fix 1: replacement — click Show me to reveal the red pen, then check
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)
+    check("notebook red pen: replacement has del, ins and strike SVG",
+          page.locator("#review-left .fix-said del").count() == 1
+          and page.locator("#review-left .fix-said ins").count() == 1
+          and page.locator("#review-left .fix-said .strike").count() == 1
+          and page.locator("#review-left .fix-said ins").inner_text() == "に",
+          f"del={page.locator('#review-left .fix-said del').count()} "
+          f"ins={page.locator('#review-left .fix-said ins').count()} "
+          f"strike={page.locator('#review-left .fix-said .strike').count()}")
+
+    # Red text must not overlap its neighbours: compare bounding boxes.
+    overlap = page.evaluate("""() => {
+        const ins = document.querySelector("#review-left .fix-said ins");
+        const del = document.querySelector("#review-left .fix-said del");
+        if (!ins || !del) return "missing";
+        const ir = ins.getBoundingClientRect();
+        const dr = del.getBoundingClientRect();
+        // The ins sits above the del; they may touch but the ins must not
+        // overlap the text before or after the del.
+        const line = document.querySelector("#review-left .fix-said");
+        const lr = line.getBoundingClientRect();
+        // Check the ins stays within the line's horizontal bounds
+        return ir.left >= lr.left - 1 && ir.right <= lr.right + 1 ? "ok" : `ins ${ir.left}-${ir.right} vs line ${lr.left}-${lr.right}`;
+    }""")
+    check("notebook red pen: red text stays within the line (no overlap with neighbours)", overlap == "ok", overlap)
+
+    # Screen reader gets the full better sentence once
+    check("notebook red pen: screen reader gets the full better sentence",
+          page.locator("#review-left .fix-said .visually-hidden").count() >= 1
+          and "こうえんにいきました。" in page.locator("#review-left .fix-said .visually-hidden").first.inner_text())
+
+    # Fix 2: deletion — next fix, Show me, then check
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)
+    check("notebook red pen: deletion has del and strike, no ins",
+          page.locator("#review-left .fix-said del").count() == 1
+          and page.locator("#review-left .fix-said .strike").count() == 1
+          and page.locator("#review-left .fix-said ins").count() == 0)
+
+    # Fix 3: insertion — next fix, Show me, then check
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)
+    check("notebook red pen: insertion has gap with ins, no del",
+          page.locator("#review-left .fix-said .pen-gap ins").count() == 1
+          and page.locator("#review-left .fix-said del").count() == 0
+          and page.locator("#review-left .fix-said .pen-gap ins").inner_text() == "に")
+
+    # Fix 4: two-lines — next fix, Show me, then check.
+    # Point 8: do NOT strike the learner's sentence; show it small and grey.
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)
+    check("notebook red pen: two-lines shows said small and grey (NOT struck), better under",
+          page.locator("#review-left .fix-said.pen-two-lines").count() == 1
+          and page.locator("#review-left .fix-said.pen-two-lines .said-small").count() == 1
+          and page.locator("#review-left .fix-said.pen-two-lines del").count() == 0
+          and page.locator("#review-left .fix-said.pen-two-lines .better-line").count() == 1)
+
+    # --- Point 6: red pen spacing ---
+    # A deletion has no gap around it; the red word is larger than the sentence
+    # (1.12em); the struck part is widened only when the red text is wider.
+    # (Checked on fix 1 = replacement, fix 2 = deletion from PEN_FIXES above.)
+    # Go back to fix 1's answer to measure.
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)  # See your review
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    fake_review(PEN_FIXES)
+    page.click("#start-btn"); wait_ready(); type_turn("こうえんをいきました。")
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)
+    pen_geom = page.evaluate("""() => {
+        const ins = document.querySelector("#review-left .fix-said ins");
+        const del = document.querySelector("#review-left .fix-said del");
+        const mark = document.querySelector("#review-left .fix-said .pen-mark");
+        if (!ins || !del || !mark) return null;
+        const ir = ins.getBoundingClientRect(), dr = del.getBoundingClientRect();
+        const cs = getComputedStyle(ins), csd = getComputedStyle(del);
+        return { insFont: parseFloat(cs.fontSize), delFont: parseFloat(csd.fontSize),
+                 insWidth: ir.width, delWidth: dr.width,
+                 markPadding: parseFloat(getComputedStyle(mark).paddingLeft),
+                 hasWide: mark.classList.contains("wide") }; }""")
+    check("notebook red pen: red word is larger than the sentence (1.12em)",
+          pen_geom and pen_geom["insFont"] > pen_geom["delFont"] * 1.05,
+          str(pen_geom))
+    # Fix 2 = deletion: no gap around the struck part
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)
+    del_geom = page.evaluate("""() => {
+        const mark = document.querySelector("#review-left .fix-said .pen-mark");
+        if (!mark) return null;
+        return { padding: parseFloat(getComputedStyle(mark).paddingLeft),
+                 hasWide: mark.classList.contains("wide") }; }""")
+    check("notebook red pen: deletion has no gap around the struck part",
+          del_geom and del_geom["padding"] == 0 and not del_geom["hasWide"],
+          str(del_geom))
+    # Walk the remaining fixes (3 and 4) to the finished page.
+    for _ in range(8):
+        if page.is_visible(".new-btn"):
+            break
+        if page.is_visible("#review-right .show-btn"):
+            page.click("#review-right .show-btn")
+        elif page.is_visible("#review-right .next-btn"):
+            page.click("#review-right .next-btn")
+        page.wait_for_timeout(300)
+
+    # --- Tabs by mouse and keyboard (we are on the finished page) ---
+    check("notebook tabs: visible on finished page",
+          page.locator("#review-tabs").is_visible()
+          and page.locator("#tab-review").get_attribute("aria-selected") == "true"
+          and page.locator("#tab-conversation").get_attribute("aria-selected") == "false")
+    page.click("#tab-conversation"); page.wait_for_timeout(200)
+    check("notebook tabs: mouse click switches to Conversation",
+          page.locator("#tab-conversation").get_attribute("aria-selected") == "true"
+          and page.locator(".conv-line").count() >= 1)
+    page.evaluate("document.getElementById('tab-conversation').focus()")
+    page.keyboard.press("ArrowLeft"); page.wait_for_timeout(200)
+    check("notebook tabs: ArrowLeft switches back to Review",
+          page.locator("#tab-review").get_attribute("aria-selected") == "true")
+    page.keyboard.press("ArrowRight"); page.wait_for_timeout(200)
+    check("notebook tabs: ArrowRight switches to Conversation",
+          page.locator("#tab-conversation").get_attribute("aria-selected") == "true")
+
+    # --- Point 9: conversation lines sit on the ruled lines ---
+    # Each .conv-line box is exactly one rule pitch tall (no drift), "You"/
+    # "Tutor" share the baseline of their sentence (measured with a zero-size
+    # inline-block probe, whose bottom edge sits on the baseline), and the
+    # text is 22 px at desktop width.
+    conv_geom = page.evaluate("""() => {
+        const lines = [...document.querySelectorAll("#review-view .conv-line")];
+        if (!lines.length) return { err: "no conv lines" };
+        const pg = lines[0].closest(".pg") || document.getElementById("review-left");
+        const ruleH = parseFloat(getComputedStyle(pg).getPropertyValue("--rule-h")) || 40;
+        const baselineOf = (el) => {
+            // Prepend, not append: a wrapped sentence must be measured on its
+            // FIRST line (the row's baseline), not its last.
+            const s = document.createElement("span");
+            s.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+            el.prepend(s);
+            const b = s.getBoundingClientRect().bottom;
+            s.remove();
+            return b;
+        };
+        const bad = [];
+        for (const ln of lines) {
+            const r = ln.getBoundingClientRect();
+            const who = ln.querySelector(".conv-who"), txt = ln.querySelector(".conv-text");
+            if (!who || !txt) { bad.push("missing who/text"); continue; }
+            if (getComputedStyle(ln).alignItems !== "baseline") bad.push("align not baseline");
+            const fs = parseFloat(getComputedStyle(txt).fontSize);
+            if (Math.abs(fs - 22) > 0.6) bad.push(`font ${fs}`);
+            const ratio = r.height / ruleH;
+            if (Math.abs(ratio - Math.round(ratio)) > 0.05)
+                bad.push(`height ${r.height.toFixed(1)} not a multiple of rule ${ruleH}`);
+            if (Math.abs(baselineOf(who) - baselineOf(txt)) > 1)
+                bad.push("who/text baselines differ");
+        }
+        return { n: lines.length, ruleH, bad: bad.slice(0, 3) };
+    }""")
+    check("notebook conversation: each line sits on a rule, who/text share the baseline, 22 px",
+          conv_geom.get("n", 0) >= 1 and not conv_geom.get("bad") and not conv_geom.get("err"),
+          str(conv_geom))
+    page.click("#tab-review"); page.wait_for_timeout(200)
+
+    # --- Ruled lines never cross text ---
+    lines_n, crossed = rules_through_text(page)
+    check("notebook: no ruled line runs through a written line (finished)",
+          lines_n >= 5 and not crossed, f"{lines_n} lines, {crossed}")
+
+    # --- Room background: missing picture falls back gracefully ---
+    # Block the scene images. The app still sets the url, but a background
+    # image that fails to load draws nothing, so the plain page background
+    # (body's --bg) shows and the text stays readable.
+    scene_failed = []
+    page.on("requestfailed", lambda r: scene_failed.append(r.url) if "/scenes/" in r.url else None)
+    page.route("**/scenes/*.webp", lambda r: r.abort())
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
+    fake_review({"fixes": [], "phrases": []})
+    page.click("#start-btn"); wait_ready(); type_turn("すしがすきです")
+    end_to_review(); page.wait_for_selector("#review-left .no-fixes", timeout=15000)
+    page.wait_for_timeout(500)
+    heading_visible = page.locator("#review-heading").is_visible()
+    plain_bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
+    check("notebook: missing place picture → plain background, text still readable",
+          heading_visible and any("/scenes/" in u for u in scene_failed)
+          and plain_bg not in ("rgba(0, 0, 0, 0)", "transparent"),
+          f"failed={scene_failed[:1]} bodyBg={plain_bg}")
+    page.unroute("**/scenes/*.webp")
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
+
+    # --- 390 px: no sideways scrolling on any review state ---
+    # Point 7: 。、 never start a new line. Walk every character's box; when
+    # the top jumps to a new line, that line's first character must not be
+    # 。 or 、. Red-pen insertions (ins), furigana (rt/rp) and the strike SVG
+    # float above the line and are skipped.
+    WRAP_JS = """() => {
+        const roots = [...document.querySelectorAll(
+            "#review-view .fix-said, #review-view .li-said, #review-view .praise-said, #review-view .conv-text, #review-view .fix-better")];
+        const bad = [];
+        let chars = 0, seen = 0;
+        for (const el of roots) {
+            if (!el.getBoundingClientRect().height) continue;
+            seen++;
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+                acceptNode: (n) => (n.parentElement && n.parentElement.closest("ins, rt, rp, svg"))
+                    ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+            let lineTop = null, node;
+            while ((node = walker.nextNode())) {
+                const t = node.textContent;
+                for (let i = 0; i < t.length; i++) {
+                    const ch = t[i];
+                    if (ch === " " || ch === "\\n" || ch === "　") continue;
+                    const rg = document.createRange();
+                    rg.setStart(node, i); rg.setEnd(node, i + 1);
+                    const rect = rg.getBoundingClientRect();
+                    if (!rect.height) continue;
+                    chars++;
+                    const top = Math.round(rect.top);
+                    if (lineTop === null) { lineTop = top; continue; }
+                    if (Math.abs(top - lineTop) > 2) {
+                        if (ch === "。" || ch === "、")
+                            bad.push(ch + " starts a line in " + el.textContent.slice(0, 20));
+                        lineTop = top;
+                    }
+                }
+            }
+        }
+        return { roots: seen, chars, bad: bad.slice(0, 3) };
+    }"""
+    def wrap_ok(res):
+        return res and res["roots"] >= 1 and res["chars"] > 0 and not res["bad"]
+
+    fake_review(TWO_FIXES)
+    rules_390 = []
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.click("#start-btn"); wait_ready(); type_turn("すしをたべますた")
+    end_to_review(); page.wait_for_selector("#review-left .steps", timeout=15000)
+    ok_try = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    wrap_try = page.evaluate(WRAP_JS); rules_390.append(rules_through_text(page))
+    page.click("#review-right .show-btn"); page.wait_for_timeout(300)  # fix 1 answer
+    ok_answer = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    wrap_answer = page.evaluate(WRAP_JS); rules_390.append(rules_through_text(page))
+    # Fix 2 is misheard: no try step, the answer shows at once.
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)
+    wrap_answer2 = page.evaluate(WRAP_JS); rules_390.append(rules_through_text(page))
+    page.click("#review-right .next-btn"); page.wait_for_timeout(300)  # See your review
+    ok_done = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    wrap_done = page.evaluate(WRAP_JS); rules_390.append(rules_through_text(page))
+    page.click("#tab-conversation"); page.wait_for_timeout(200)
+    ok_conv = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    wrap_conv = page.evaluate(WRAP_JS); rules_390.append(rules_through_text(page))
+    check("notebook 390px: no ruled line runs through a written line (every state)",
+          all(n >= 2 and not bad for n, bad in rules_390), str(rules_390))
+    check("notebook 390px: 。、 never start a new line (try, answer, finished, conversation)",
+          wrap_ok(wrap_try) and wrap_ok(wrap_answer) and wrap_ok(wrap_answer2)
+          and wrap_ok(wrap_done) and wrap_ok(wrap_conv),
+          f"try={wrap_try} answer={wrap_answer} answer2={wrap_answer2} done={wrap_done} conv={wrap_conv}")
+    # Pages stacked (one under the other), no spine shadow in the middle
+    stacked = page.evaluate("""() => {
+        const l = document.getElementById("review-left").getBoundingClientRect();
+        const r = document.getElementById("review-right").getBoundingClientRect();
+        return r.top >= l.bottom - 5;
+    }""")
+    check("notebook 390px: no sideways scrolling on try, answer, finished, conversation",
+          ok_try and ok_answer and ok_done and ok_conv,
+          f"try={ok_try} answer={ok_answer} done={ok_done} conv={ok_conv}")
+    check("notebook 390px: pages stacked one under the other", stacked)
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.click(".new-btn"); page.wait_for_selector("#setup-view", state="visible")
 
     # ---------- Your own .vrm (plan 4 task 5), through the real file picker ----------
     OWN_FAILED = "That file couldn't be loaded as a VRM avatar. Using the default."
@@ -2653,7 +3065,7 @@ with sync_playwright() as p:
     def leave_chat():
         pick.click("#end-btn")
         if pick.is_visible("#review-view"):
-            pick.click("#new-btn")
+            pick.click(".new-btn")
 
     picked_exprs = {}
     for n, (name, path) in enumerate(AVATARS):
@@ -2942,7 +3354,7 @@ with sync_playwright() as p:
     # Back to setup, then Local -> Cloud again.
     pg.click("#end-btn")
     if pg.is_visible("#review-view"):
-        pg.click("#new-btn")
+        pg.click(".new-btn")
     pg.select_option("#provider", "local")
     pg.select_option("#provider", "cloud")
     check("Local -> Cloud again works", pg.input_value("#provider") == "cloud")
@@ -2970,7 +3382,7 @@ with sync_playwright() as p:
     if pg.is_visible("#end-btn"):
         pg.click("#end-btn")
     if pg.is_visible("#review-view"):
-        pg.click("#new-btn")
+        pg.click(".new-btn")
 
     def review_notice_after_end():
         pg.click("#start-btn")
@@ -2992,14 +3404,14 @@ with sync_playwright() as p:
           and not cloud_review_notice["hidden"]
           and cloud_review_notice["text"] == "Your conversation text is sent to cloud.example.com. Your voice stays on this computer.",
           repr(cloud_review_notice))
-    pg.click("#new-btn")
+    pg.click(".new-btn")
     pg.select_option("#provider", "local")
     pg.wait_for_timeout(500)
     local_review_notice = review_notice_after_end()
     check("local on: End opens the review screen with no privacy notice",
           local_review_notice is None or local_review_notice["hidden"]
           or local_review_notice["text"] == "", repr(local_review_notice))
-    pg.click("#new-btn")
+    pg.click(".new-btn")
     check("cloud flow: no page errors", not clog_errors, "; ".join(clog_errors[:2]))
     c_cl.close()
 

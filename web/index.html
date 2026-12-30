@@ -175,22 +175,20 @@
     </section>
 
     <section id="review-view" hidden>
-      <div id="review-page">
-        <p id="review-provider-notice" class="provider-notice" hidden></p>
-        <h1 id="review-heading" tabindex="-1">Review</h1>
-        <p id="review-sub" class="review-sub"></p>
-        <p id="review-status" tabindex="-1" aria-live="polite"></p>
-        <div id="review-body"></div>
-        <details id="review-conv">
-          <summary id="review-conv-summary">Read the conversation again</summary>
-          <div id="review-conv-lines" class="conv-lines"></div>
-        </details>
-        <div id="review-end">
-          <button id="new-btn" type="button" class="main-btn">New conversation</button>
-          <button id="again-btn" type="button" class="sec-btn">Try this scenario again</button>
-        </div>
-        <button id="skip-review-btn" type="button" class="sec-btn">Skip review</button>
+      <div id="review-room"></div>
+      <p id="review-provider-notice" class="provider-notice" hidden></p>
+      <div id="review-tabs" role="tablist" aria-label="Review pages" hidden>
+        <button role="tab" id="tab-review" aria-selected="true" aria-controls="review-left">Review</button>
+        <button role="tab" id="tab-conversation" aria-selected="false" aria-controls="review-left">Conversation</button>
       </div>
+      <p id="review-status" tabindex="-1" aria-live="polite"></p>
+      <div id="review-book">
+        <div id="review-leaf">
+          <div class="pg" id="review-left" tabindex="-1" role="tabpanel" aria-labelledby="tab-review"></div>
+          <div class="pg" id="review-right"></div>
+        </div>
+      </div>
+      <div id="review-desk"></div>
     </section>
   </main>
   <script type="module" src="app.js?v=2"></script>

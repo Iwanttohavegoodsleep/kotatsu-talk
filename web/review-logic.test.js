@@ -8,6 +8,7 @@ import {
   markPieces,
   markSegments,
   praiseParts,
+  redPen,
 } from "./review-logic.js";
 
 // Same rule as the server (review.is_reviewable): kana or kanji present, and
@@ -186,4 +187,103 @@ test("praiseParts: a real praise is trimmed", () => {
     said: "友達と話しました。",
     why: "You used と well.",
   });
+});
+
+// --- redPen: what to draw for one fix ---------------------------------------
+
+const seg = (t) => [{ text: t, reading: null }];
+
+test("redPen: a replacement strikes the wrong part and writes the right part above", () => {
+  // みずをくださいです。 -> みずをください。: です is struck, nothing above (deletion)
+  // きのうはともだちとこうえんをいきました。 -> ...こうえんにいきました。: を→に (replace)
+  const result = redPen(
+    "きのうはともだちとこうえんをいきました。",
+    "きのうはともだちとこうえんにいきました。",
+    seg("きのうはともだちとこうえんにいきました。"),
+  );
+  assert.equal(result.kind, "replace");
+  assert.equal(result.replacement, "に");
+  // pieces: the struck part is を
+  const marked = result.pieces.filter((p) => p.mark);
+  assert.equal(marked.length, 1);
+  assert.equal(marked[0].text, "を");
+  // the full sentence is preserved across pieces
+  assert.equal(result.pieces.map((p) => p.text).join(""), "きのうはともだちとこうえんをいきました。");
+});
+
+test("redPen: a deletion strikes the extra part, nothing above", () => {
+  const result = redPen("みずをくださいです。", "みずをください。", seg("みずをください。"));
+  assert.equal(result.kind, "delete");
+  const marked = result.pieces.filter((p) => p.mark);
+  assert.equal(marked.length, 1);
+  assert.equal(marked[0].text, "です");
+  assert.equal(result.pieces.map((p) => p.text).join(""), "みずをくださいです。");
+});
+
+test("redPen: an insertion writes the missing part above the gap", () => {
+  const result = redPen("公園行きました", "公園に行きました", seg("公園に行きました"));
+  assert.equal(result.kind, "insert");
+  assert.equal(result.at, 2); // code-point offset after 公園
+  assert.equal(result.text, "に");
+  // no piece is marked: nothing in said is wrong
+  assert.equal(result.pieces.every((p) => !p.mark), true);
+  assert.equal(result.pieces.map((p) => p.text).join(""), "公園行きました");
+});
+
+test("redPen: more than half changed → two lines", () => {
+  assert.deepEqual(redPen("abc", "xyz", seg("xyz")), { kind: "two-lines" });
+  assert.deepEqual(redPen("あいうえお", "かきくけこ", seg("かきくけこ")), { kind: "two-lines" });
+});
+
+test("redPen: identical sentences → two lines (nothing to mark)", () => {
+  assert.deepEqual(redPen("すしです", "すしです", seg("すしです")), { kind: "two-lines" });
+});
+
+test("redPen: empty sentence → two lines", () => {
+  assert.deepEqual(redPen("", "すしです", seg("すしです")), { kind: "two-lines" });
+  assert.deepEqual(redPen("すしです", "", seg("")), { kind: "two-lines" });
+});
+
+test("redPen: the changed part needs furigana → two lines", () => {
+  // The better sentence has 公園 with reading こうえん. When the change touches
+  // that ruby piece, the red word above cannot carry a reading: two lines.
+  const segments = [
+    { text: "公園", reading: "こうえん" },
+    { text: "にいきました。", reading: null },
+  ];
+  // said has 公えんを, better has 公園に: the change covers 園 (inside the ruby)
+  const result = redPen("公えんをいきました。", "公園にいきました。", segments);
+  assert.equal(result.kind, "two-lines");
+
+  // But when the change is after the ruby piece (を→に, plain text), it is a replace:
+  const segments2 = [
+    { text: "昨日", reading: "きのう" },
+    { text: "、公園", reading: null },
+    { text: "にいきました。", reading: null },
+  ];
+  const result2 = redPen("昨日、公園をいきました。", "昨日、公園にいきました。", segments2);
+  assert.equal(result2.kind, "replace");
+  assert.equal(result2.replacement, "に");
+});
+
+test("redPen: replacement text comes from the better sentence", () => {
+  const result = redPen("すしをたべますた", "すしをたべました", seg("すしをたべました"));
+  assert.equal(result.kind, "replace");
+  assert.equal(result.replacement, "し");
+  const marked = result.pieces.filter((p) => p.mark);
+  assert.equal(marked[0].text, "す");
+});
+
+test("redPen: insertion at the very start", () => {
+  const result = redPen("行きました", "に行きました", seg("に行きました"));
+  assert.equal(result.kind, "insert");
+  assert.equal(result.at, 0);
+  assert.equal(result.text, "に");
+});
+
+test("redPen: insertion at the very end", () => {
+  const result = redPen("すしをたべまし", "すしをたべました", seg("すしをたべました"));
+  assert.equal(result.kind, "insert");
+  assert.equal(result.at, 7); // after すしをたべまし (7 code points)
+  assert.equal(result.text, "た");
 });
