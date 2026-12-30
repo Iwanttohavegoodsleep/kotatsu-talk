@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { serviceLine, allOk, VOICE_LOG, OLLAMA_LOG } from "./services.js";
+import { serviceLine, allOk, VOICE_LOG, OLLAMA_LOG, showsLine } from "./services.js";
 
 test("voice lines: ok and starting have no button", () => {
   assert.deepEqual(serviceLine("voice", "ok"), { dot: "ok", text: "Voice engine is on", button: null });
@@ -81,4 +81,14 @@ test("allOk is true only when both parts are ok", () => {
   assert.equal(allOk({ voice: "starting", local_llm: "ok" }), false);
   assert.equal(allOk(null), false);
   assert.equal(allOk(undefined), false);
+});
+
+test("a service line shows only when it needs the learner", () => {
+  assert.equal(showsLine("voice", "ok", "cloud"), false);
+  assert.equal(showsLine("voice", undefined, "cloud"), false); // not checked yet: no flash
+  for (const state of ["starting", "off", "failed", "not_installed"]) {
+    assert.equal(showsLine("voice", state, "cloud"), true, state);
+    assert.equal(showsLine("local_llm", state, "local"), true, state);
+    assert.equal(showsLine("local_llm", state, "cloud"), false, state); // Cloud: its state doesn't matter
+  }
 });

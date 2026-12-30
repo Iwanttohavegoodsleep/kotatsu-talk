@@ -260,7 +260,7 @@ async def test_cloud_404_model_not_found():
 
 async def test_cloud_429_rate_limited():
     h = lambda req: httpx.Response(429, json={"error": {"message": "quota"}})
-    with pytest.raises(LLMError, match="rate"):
+    with pytest.raises(LLMError, match="limit.*Wait a minute.*spending limit"):
         await cloud_client(h).chat("S", [])
 
 

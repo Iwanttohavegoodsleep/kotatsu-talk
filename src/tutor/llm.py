@@ -149,7 +149,10 @@ class OpenAIClient:
         if r.status_code == 404:
             raise LLMError(f"Model '{self.model}' wasn't found on the cloud service. Check TUTOR_CLOUD_MODEL.")
         if r.status_code == 429:
-            raise LLMError("The cloud LLM is rate-limited or out of quota. Wait a moment and try again.")
+            raise LLMError(
+                "The cloud service says you reached a limit. Wait a minute and try again. "
+                "If it keeps happening, your spending limit may be used up: check it on your provider's website."
+            )
         if r.status_code != 200:
             raise LLMError(
                 f"The cloud LLM returned an error (HTTP {r.status_code}). Try again, or check TUTOR_CLOUD_BASE_URL."

@@ -342,17 +342,18 @@ with sync_playwright() as p:
         place_kept = False
     check("the Place choice is remembered", place_kept)
 
-    # Setup at phone width: the service status must not cover the app's name
-    page.set_viewport_size({"width": 390, "height": 844})
-    page.wait_for_timeout(300)
-    title_overlap = page.evaluate("""() => {
-      const t = document.querySelector(".stage-title").getBoundingClientRect();
-      return [...document.querySelectorAll(".stage-services .service-line")].some((s) => {
-        const r = s.getBoundingClientRect();
-        return r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top;
-      });
-    }""")
-    check("setup at 390 px: the service status does not cover the app's name", not title_overlap)
+    # The starting page at every size (spec 2026-12-30): Start always in view on a
+    # computer, nothing sideways, and she is never behind the notebook page.
+    for w, h in ((1440, 900), (1280, 720), (1024, 700), (390, 844)):
+        page.set_viewport_size({"width": w, "height": h}); page.wait_for_timeout(300)
+        fit = page.evaluate("""() => { const R = (id) => document.getElementById(id).getBoundingClientRect();
+            const start = R('start-btn'), book = R('setup-book'), c = document.getElementById('stage-avatar-canvas');
+            const cr = c ? c.getBoundingClientRect() : null;
+            return { startBottom: start.bottom, sideways: document.documentElement.scrollWidth - innerWidth,
+                     herLeft: cr ? (cr.left + cr.right) / 2 : null, herTop: cr ? cr.top : null, bookRight: book.right, bookTop: book.top }; }""")
+        her_ok = fit["herLeft"] is None or (fit["herLeft"] > fit["bookRight"] if w > 760 else fit["herTop"] < fit["bookTop"])
+        check(f"setup at {w}x{h}: nothing sideways, she stands free of the page" + (", Start in view" if w > 760 else ""),
+              fit["sideways"] <= 0 and her_ok and (w <= 760 or fit["startBottom"] <= h), str(fit))
     page.set_viewport_size({"width": 1280, "height": 720})
 
     # ---------- Service status on the setup screen (app-services) ----------
@@ -377,6 +378,7 @@ with sync_playwright() as p:
     sc = browser.new_context(); sp = sc.new_page()
     sp.on("pageerror", lambda e: svc_errs.append(str(e)))
     sp.add_init_script(INIT)
+    sp.route("**/api/health", lambda r: r.fulfill(json={"cloud_available": False}))  # Local: only then its line shows
     sp.route("**/api/services", svc_get)
     sp.route("**/api/services/*/start", svc_post)
     sp.goto(URL)
@@ -402,12 +404,10 @@ with sync_playwright() as p:
     svc["voice"] = "ok"
     try:
         sp.wait_for_function("() => document.getElementById('service-voice-text').textContent.includes('Voice engine is on')", timeout=10000)
-        ok_txt = sp.locator("#service-voice-text").inner_text()
-        ok_hidden = sp.evaluate("document.getElementById('start-voice-btn').hidden")
+        ok_hidden = not sp.is_visible("#service-voice") and not sp.is_visible("#start-voice-btn")
     except PlaywrightTimeout:
-        ok_txt, ok_hidden = "", False
-    check("services ok → 'Voice engine is on' and the Start button is gone",
-          ok_txt == "Voice engine is on" and ok_hidden, f"text {ok_txt!r}, hidden {ok_hidden}")
+        ok_hidden = False
+    check("voice ok → its line and Start button are gone", ok_hidden)
     svc["voice"] = "not_installed"
     try:
         sp.wait_for_function("() => document.getElementById('service-voice-text').textContent.includes('installed')", timeout=10000)
@@ -435,6 +435,14 @@ with sync_playwright() as p:
         nm_txt = ""
     check("local no_model → line names the configured model from /api/services (ollama pull my-custom:7b)",
           "ollama pull my-custom:7b" in nm_txt and "qwen3.5:9b" not in nm_txt, f"text {nm_txt!r}")
+    svc["voice"], svc["local_llm"] = "ok", "off"
+    sp.unroute("**/api/health")
+    sp.route("**/api/health", lambda r: r.fulfill(json={"cloud_available": True, "cloud_host": "cloud.example.com"}))
+    sp.reload(); sp.wait_for_timeout(1500)
+    cloud_quiet = not sp.is_visible("#service-local") and not sp.is_visible("#service-voice")
+    sp.click("#model-change-btn"); sp.click('.provider-btn[data-value="local"]'); sp.wait_for_timeout(300)
+    check("local model off: no word about it on Cloud, its line and button once Local is chosen",
+          cloud_quiet and sp.is_visible("#start-local-btn"), f"quiet on Cloud {cloud_quiet}")
     check("no page errors during the service checks", not svc_errs, "; ".join(svc_errs[:2]))
     sc.close()
 
@@ -458,6 +466,7 @@ with sync_playwright() as p:
     check("setup: Café tile → #place cafe, tile pressed, stage picture is a Café picture",
           tile_state["place"] == "cafe" and tile_state["pressed"] == "true" and "/scenes/cafe" in tile_state["bg"],
           str(tile_state)[:160])
+    np.click("#tutor-btn")
     np.click("#stage-avatar-toggle-btn")
     np.wait_for_timeout(300)
     off_state = np.evaluate("""() => ({ v: document.getElementById('avatar-toggle').value,
@@ -474,10 +483,13 @@ with sync_playwright() as p:
     except PlaywrightTimeout:
         on_ok = False
     check("setup: Avatar on → the stage canvas draws again", on_ok)
+    np.keyboard.press("Escape"); np.wait_for_timeout(100)
+    check("setup: Escape closes 'Change tutor' and focus goes back to its button",
+          not np.is_visible("#tutor-panel") and np.evaluate("document.activeElement.id") == "tutor-btn")
     check("setup: no page errors in the stage checks", not nerrs, "; ".join(nerrs[:2]))
     nctx.close()
 
-    # A stored place beyond the first six is added to the grid, picked; More expands all.
+    # A stored place beyond the first six takes the sixth tile, picked; "All 18 places" shows all.
     bctx = browser.new_context(); bp = bctx.new_page(); berrs = []
     bp.on("pageerror", lambda e: berrs.append(str(e)))
     bp.add_init_script(INIT + "localStorage.setItem('tutor-place', 'beach');")
@@ -485,21 +497,23 @@ with sync_playwright() as p:
     bp.wait_for_timeout(500)
     six = bp.evaluate("""() => ({ ids: [...document.querySelectorAll('.place-tile[data-place-id]')].map(b => b.dataset.placeId),
         pressed: [...document.querySelectorAll('.place-tile[data-place-id]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.placeId),
-        more: document.querySelector('.place-more-tile')?.textContent || null })""")
-    check("setup: stored Beach beyond the first six → 7 tiles with Beach picked and More places (11)",
-          len(six["ids"]) == 7 and six["ids"][-1] == "beach" and six["pressed"] == ["beach"] and six["more"] == "More places (11)",
+        more: document.getElementById('places-more-btn').textContent })""")
+    check("setup: stored Beach beyond the first six → six tiles, the last one Beach, picked",
+          len(six["ids"]) == 6 and six["ids"][-1] == "beach" and six["pressed"] == ["beach"] and six["more"] == "All 18 places",
           str(six))
-    bp.click(".place-more-tile")
-    bp.wait_for_timeout(300)
-    exp = bp.evaluate("""() => ({ count: document.querySelectorAll('.place-tile[data-place-id]').length,
-        more: !!document.querySelector('.place-more-tile') })""")
-    check("setup: More places → every place shown once, no more-tile",
-          exp["count"] == 18 and not exp["more"], str(exp))
+    bp.click("#places-more-btn"); bp.wait_for_timeout(300)
+    exp = bp.evaluate("""() => { const ids = [...document.querySelectorAll('.place-tile[data-place-id]')].map(b => b.dataset.placeId);
+        return { count: ids.length, unique: new Set(ids).size, more: document.getElementById('places-more-btn').textContent }; }""")
+    start_seen = bp.evaluate("document.getElementById('start-btn').getBoundingClientRect().bottom <= innerHeight")
+    bp.click("#places-more-btn"); bp.wait_for_timeout(200)
+    back = bp.locator(".place-tile[data-place-id]").count()
+    check("setup: 'All 18 places' shows every place once with Start still in view, 'Show fewer' goes back to six",
+          exp["count"] == 18 and exp["unique"] == 18 and exp["more"] == "Show fewer" and start_seen and back == 6, f"{exp}, back {back}")
 
     # Keyboard only: Tab reaches every control, the focused tile shows a ring,
     # and Enter/Space on the focused tile/button works. Reload first: the click
     # on More places left the sequential-focus starting point mid-page, so Tab
-    # would never reach the stage buttons above it.
+    # would never reach the buttons above it.
     bp.reload()
     bp.wait_for_timeout(800)
     seen = []
@@ -522,10 +536,16 @@ with sync_playwright() as p:
             kb["start"] = True
             break
     reached = (any("place-tile" in s for s in seen) and any("level-btn" in s for s in seen)
-               and any(s.startswith("stage-avatar-toggle-btn|") for s in seen) and kb["start"])
-    check("setup keyboard: Tab reaches tiles, level buttons, Avatar off and Start; Enter/Space activate; focus ring shows",
+               and any(s.startswith("places-more-btn|") for s in seen) and kb["start"])
+    check("setup keyboard: Tab reaches All places, the tiles, level buttons and Start; Enter/Space activate; focus ring shows",
           reached and kb["cafe"] and kb["n3"] and kb["ring"] and kb["ring"] != "none 0px",
           f"reached {reached}, cafe {kb['cafe']}, n3 {kb['n3']}, ring {kb['ring']!r}, tabs {len(seen)}")
+    for _ in range(4):
+        bp.keyboard.press("Tab")
+        if bp.evaluate("document.activeElement.id") == "tutor-btn": break
+    bp.keyboard.press("Enter"); bp.keyboard.press("Shift+Tab")
+    check("setup keyboard: 'Change tutor' opens with Enter and Avatar off can be reached",
+          bp.evaluate("document.activeElement.id") == "stage-avatar-toggle-btn", bp.evaluate("document.activeElement.id"))
     check("setup: no page errors in the beyond-six/keyboard checks", not berrs, "; ".join(berrs[:2]))
     bctx.close()
 
@@ -594,12 +614,9 @@ with sync_playwright() as p:
     tag = page.evaluate("(() => { const t = document.getElementById('place-tag'); return t ? t.textContent : ''; })()")
     check("the chosen place's picture fills #scene and #place-tag shows level and place",
           "/scenes/cafe" in scene_bg and "N5" in tag and "Café" in tag, f"bg {scene_bg[:80]}, tag {tag!r}")
-    # The place is named once: on the picture tag; not in the chat's top line or the status line.
-    named = page.evaluate("""() => ({ chat: document.getElementById('chat-view').innerText,
-        status: document.getElementById('status-line').innerText })""")
-    check("the place shows once on the chat screen (the picture tag), the status line has no level or place",
-          named["chat"].count("Café") == 1 and "Café" not in named["status"] and "N5" not in named["status"],
-          f"'Café' x{named['chat'].count('Café')}, status {named['status']!r}")
+    named = page.evaluate("document.getElementById('chat-view').innerText")
+    check("the place shows once on the chat screen, and no timings, mood or speed line",
+          named.count("Café") == 1 and not re.search(r"replied in|mood:|speech", named), f"'Café' x{named.count('Café')}")
 
     # The theme button (plan 5 task 4) switches to light and survives a reload.
     try:
@@ -685,7 +702,7 @@ with sync_playwright() as p:
         while time.time() - t0 < 90 and not any("voice turn" in c for c in console[before_console:]):
             page.wait_for_timeout(100)
         line = next((c for c in console[before_console:] if "voice turn" in c), None)
-        heard = page.locator(".message.learner").last.inner_text() if learner_count() > before else "(none)"
+        heard = page.locator(".message.learner").last.text_content() if learner_count() > before else "(none)"
         ms = int(re.findall(r"(\d+)\s*ms", line)[0]) if line else None
         timings.append(ms)
         print(f"turn {i}: {ms} ms | heard: {heard.replace(chr(10), ' / ')}", flush=True)
@@ -826,7 +843,7 @@ with sync_playwright() as p:
     check("opening line → reaction 'wave' or 'wave-small' once the speech starts", wave_ok,
           str(page.evaluate("window.__avatar.motionState()")))
     try:
-        page.wait_for_function("document.getElementById('status-mood').innerText.includes('happy')", timeout=30000)
+        page.wait_for_function("window.__avatar.mood() === 'happy'", timeout=30000)
         mood_arrived = True
     except PlaywrightTimeout:
         mood_arrived = False
@@ -1175,7 +1192,7 @@ with sync_playwright() as p:
     check("space in the text box types a space, no recording", val == "すし です" and not rec, repr(val))
     before = learner_count(); page.keyboard.press("Enter")
     page.wait_for_function(f"document.querySelectorAll('.message.learner').length > {before}")
-    check("typed turn has no 'heard by the tutor' line", "heard by the tutor" not in page.locator(".message.learner").last.inner_text())
+    check("typed turn has no 'heard by the tutor' line", "heard by the tutor" not in page.locator(".message.learner").last.text_content())
     wait_ready()
 
     # End while speaking stops audio; nothing old is spoken after a new Start
@@ -1194,7 +1211,7 @@ with sync_playwright() as p:
     if page.is_visible("#review-view"):
         leave_review()  # End opened a review (only if a Japanese line got through)
     page.click("#start-btn"); page.wait_for_timeout(8000)
-    txt = page.locator("#messages").inner_text()
+    txt = page.locator("#messages").text_content()
     check("End during transcription: nothing old appears", "heard by the tutor" not in txt, txt[:80].replace("\n", " / "))
 
     # Speed survives a reload
@@ -1477,29 +1494,66 @@ with sync_playwright() as p:
     page.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
     for _ in range(30):
         page.fill("#message-input", "テストです"); page.keyboard.press("Enter"); wait_ready()
-    geo = page.evaluate("""() => {
-        const av = document.getElementById('avatar-panel').getBoundingClientRect();
-        const ms = document.getElementById('messages');
-        return { top: av.top, bottom: av.bottom, left: av.left, right: av.right, vw: window.innerWidth, vh: window.innerHeight,
-                 scrollTop: ms.scrollTop, learners: document.querySelectorAll('#messages .message.learner').length }; }""")
-    check("long chat (30 typed turns): the avatar panel stays fully in the viewport and #messages scrolled",
-          geo["learners"] == 30 and geo["scrollTop"] > 0 and geo["top"] >= 0 and geo["bottom"] <= geo["vh"]
-          and geo["left"] >= 0 and geo["right"] <= geo["vw"],
-          f"learners {geo['learners']}, scrollTop {geo['scrollTop']}, panel {geo['top']:.0f}..{geo['bottom']:.0f} of {geo['vh']}")
-    page.unroute("**/api/chat"); page.unroute("**/api/speak")
+    shown = page.evaluate("""() => [...document.querySelectorAll('#messages > *')].filter(e => e.checkVisibility())
+        .map(e => e.classList.contains('learner') ? 'learner' : e.classList.contains('tutor') ? 'tutor' : e.className)""")
+    check("long chat (30 typed turns): only the learner's last line and the tutor's newest line show",
+          shown == ["learner", "tutor"], str(shown))
+    page.click("#lines-btn"); page.wait_for_timeout(300)
+    geo = page.evaluate("""() => { const ms = document.getElementById('messages'), r = ms.getBoundingClientRect();
+        const lines = [...ms.children].filter(e => e.checkVisibility());
+        return { n: lines.length, learners: ms.querySelectorAll('.message.learner').length, scrollTop: ms.scrollTop,
+                 atEnd: ms.scrollTop + ms.clientHeight >= ms.scrollHeight - 2, top: r.top, bottom: r.bottom,
+                 form: document.getElementById('send-form').getBoundingClientRect().top,
+                 tools: [...ms.querySelectorAll('.message.tutor')].every(e => e.querySelector('.replay-btn') && e.querySelector('.english-toggle')),
+                 open: document.getElementById('lines-btn').getAttribute('aria-expanded') }; }""")
+    check("Earlier lines: the whole conversation, scrolled to the end, play and English on each line, above the controls",
+          geo["learners"] == 30 and geo["n"] >= 61 and geo["scrollTop"] > 0 and geo["atEnd"] and geo["tools"]
+          and geo["top"] >= 0 and geo["bottom"] <= geo["form"] and geo["open"] == "true", str(geo))
+    page.keyboard.press("Escape"); page.wait_for_timeout(200)
+    check("Escape closes Earlier lines and focus goes back to its button",
+          page.evaluate("!document.getElementById('chat-view').classList.contains('lines-open') && document.activeElement.id === 'lines-btn'"))
 
-    # Narrow window: the avatar panel stacks above #messages, nothing overflows sideways.
-    page.set_viewport_size({"width": 700, "height": 900})
-    narrow = page.evaluate("""() => {
-        const av = document.getElementById('avatar-panel').getBoundingClientRect();
-        const ms = document.getElementById('messages').getBoundingClientRect();
-        return { avTop: av.top, avBottom: av.bottom, msgTop: ms.top, vh: window.innerHeight,
-                 avHidden: document.getElementById('avatar-panel').hidden, scrollW: document.documentElement.scrollWidth }; }""")
-    check("narrow window (700x900): the avatar panel sits above #messages and nothing overflows sideways",
-          not narrow["avHidden"] and narrow["avTop"] < narrow["msgTop"] and narrow["avBottom"] <= narrow["vh"]
-          and narrow["scrollW"] <= 700,
-          f"scrollWidth {narrow['scrollW']}, avatar {narrow['avTop']:.0f}..{narrow['avBottom']:.0f}, messages at {narrow['msgTop']:.0f}")
+    # Very long lines on both sides: the card and bubble never cover her face (the
+    # head joint is at the bottom of the face), and nothing goes sideways.
+    long_ja = "きょうはとてもさむいですから、あたたかいおちゃもおすすめですよ。" * 8
+    page.unroute("**/api/chat")
+    page.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": long_ja, "segments": [{"text": long_ja, "reading": None}]}}))
+    for w, h in ((1840, 966), (1440, 900), (1280, 720), (700, 900), (390, 844), (844, 390)):
+        page.set_viewport_size({"width": w, "height": h})
+        wait_ready(); page.fill("#message-input", long_ja[:200]); page.keyboard.press("Enter"); wait_ready(); page.wait_for_timeout(500)
+        face = page.evaluate("""() => { const head = window.__avatar.headPosition(), c = document.getElementById('avatar-canvas').getBoundingClientRect();
+            const lines = [...document.querySelectorAll('#messages > .now')].filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect());
+            const top = Math.min(...lines.map(r => r.top));
+            const card = document.querySelector('.message.tutor.now').getBoundingClientRect();
+            return { top, headX: c.left + (1 + head.x) / 2 * c.width, left: Math.min(...lines.map(r => r.left)), cardTop: card.top, canvasBottom: c.bottom,
+                     buttons: document.querySelector('.chat-top').getBoundingClientRect().bottom, cardBottom: card.bottom,
+                     form: document.getElementById('send-form').getBoundingClientRect().top,
+                     sideways: document.documentElement.scrollWidth - innerWidth }; }""")
+        # Wide: the talk is beside her (her shoulders are about 0.16 of the height from her middle).
+        # Upright phone: she ends where the table with the card begins.
+        beside = face["left"] > face["headX"] + 0.17 * h
+        behind = face["cardTop"] >= face["canvasBottom"] - 1
+        check(f"chat at {w}x{h}: very long lines never cover her, and fit between the top buttons and the controls",
+              (behind if w <= 900 and h > w else beside) and face["top"] >= face["buttons"]
+              and face["cardBottom"] <= face["form"] and face["sideways"] <= 0, str(face))
+    # A long answer whose voice fails: her line and the error both fit, neither hides the top buttons.
+    page.route("**/api/speak", lambda r: r.fulfill(status=503, json={"detail": "VOICEVOX is not running. Start it and try again."}))
+    for w, h in ((1280, 720), (390, 844), (844, 390)):
+        page.set_viewport_size({"width": w, "height": h})
+        wait_ready(); page.fill("#message-input", "はい"); page.keyboard.press("Enter"); wait_ready()
+        page.locator(".message.error.now").wait_for(timeout=10000); page.wait_for_timeout(400)
+        fit = page.evaluate("""() => { const r = s => document.querySelector(s).getBoundingClientRect(), t = r('.message.tutor.now'), e = r('.message.error.now');
+            return { buttons: r('.chat-top').bottom, top: Math.min(t.top, e.top), bottom: Math.max(t.bottom, e.bottom), form: r('#send-form').top,
+                     apart: t.bottom <= e.top || e.bottom <= t.top }; }""")
+        check(f"chat at {w}x{h}: a long answer and an error both fit",
+              fit["top"] >= fit["buttons"] and fit["bottom"] <= fit["form"] and fit["apart"], str(fit))
+    page.unroute("**/api/speak")
+    page.route("**/api/speak", lambda r: r.fulfill(body=CLIPS[0], content_type="audio/wav"))
     page.set_viewport_size({"width": 1280, "height": 720})
+    page.unroute("**/api/chat")
+    page.route("**/api/chat", lambda r: r.fulfill(json={"reply": {"text": "そうですね。", "segments": [{"text": "そう", "reading": "そう"}, {"text": "ですね。", "reading": None}]}}))
+    wait_ready(); page.fill("#message-input", "テストです"); page.keyboard.press("Enter"); wait_ready()
+    page.unroute("**/api/chat"); page.unroute("**/api/speak")
 
     # Translate swaps the tutor line's text in place (English in the second
     # colour, then back to the Japanese with its <ruby>), no separate line.
@@ -1531,12 +1585,10 @@ with sync_playwright() as p:
             return { color: cs.color, fg: getComputedStyle(b).color, size: parseFloat(cs.fontSize), opacity: cs.opacity }; }""")
         check("furigana is readable: the main text colour, at least 11 px",
               rt and rt["color"] == rt["fg"] and rt["size"] >= 11 and rt["opacity"] == "1", f"rt {rt}")
-        top = page.evaluate("""() => { const m = document.getElementById('messages'); m.scrollTop = 0;
-            const r = m.querySelector('rt'); if (!r) return null;
-            const fade = parseFloat(getComputedStyle(m).maskImage.match(/(\\d+)px/)?.[1] || 0);
-            return { gap: r.getBoundingClientRect().top - m.getBoundingClientRect().top, fade }; }""")
-        check("top furigana is below the fade when scrolled to the top",
-              top and top["fade"] > 0 and top["gap"] >= top["fade"], f"{top}")
+        cut = page.evaluate("""() => { const b = document.querySelector('.message.tutor.now .body'), r = b.querySelector('rt'), was = b.dataset.size;
+            const out = ['l', 'm', 's'].map(size => { b.dataset.size = size; return r.getBoundingClientRect().top - b.getBoundingClientRect().top; });
+            b.dataset.size = was; return out; }""")
+        check("furigana on the first line is not cut off by the card, at all three text sizes", min(cut) >= 0, f"px inside: {cut}")
     except PlaywrightTimeout:
         check("Translate again brings the Japanese back with its <ruby>", False, "Japanese with <ruby> never came back")
 
@@ -1549,14 +1601,15 @@ with sync_playwright() as p:
     page.click("#start-btn"); wait_ready(); page.wait_for_timeout(1500)
     off = page.evaluate("""() => {
         const p = document.getElementById('avatar-panel');
-        const c = document.getElementById('chat-panel') || document.getElementById('chat-view');
+        const c = document.getElementById('chat-view');
         return { hidden: p.hidden || !p.offsetParent, w: c.getBoundingClientRect().width, vw: window.innerWidth }; }""")
     check("avatar off: the avatar panel is hidden and the chat fills the width",
           off["hidden"] and off["w"] >= 0.9 * off["vw"], f"hidden {off['hidden']}, chat width {off['w']:.0f} of {off['vw']}")
-    top = page.evaluate("""() => { const e = document.getElementById('chat-place'); const sel = document.getElementById('place');
+    top = page.evaluate("""() => { const e = document.getElementById('place-tag'); const sel = document.getElementById('place');
         return { shown: !!e && !!e.offsetParent && e.innerText.length > 0, text: e ? e.innerText : '', label: sel.options[sel.selectedIndex].text }; }""")
-    check("avatar off: no picture tag, so the place shows at the top of the chat",
-          top["shown"] and top["label"] in top["text"], f"top {top}")
+    check("avatar off: the place still shows at the top, and its picture fills the screen",
+          top["shown"] and top["label"] in top["text"]
+          and page.evaluate("document.getElementById('scene').getBoundingClientRect().width === innerWidth"), f"top {top}")
     end_to_setup()
     page.select_option("#avatar-toggle", "on")
     page.unroute("**/api/review")
@@ -1606,7 +1659,7 @@ with sync_playwright() as p:
     check("thinking line: gone once the reply text shows",
           page.locator(".thinking").count() == 0 and page.locator(".message.tutor .body").count() >= 1)
 
-    # Speaking glow and the detail line, on the next turn.
+    # Speaking glow and the name on the card, on the next turn.
     wait_ready(); audio_idle()
     page.fill("#message-input", "コーヒーをのみます。"); page.keyboard.press("Enter")
     glow_on = glow_off = False
@@ -1620,10 +1673,8 @@ with sync_playwright() as p:
         pass
     check("speaking glow: #avatar-panel has .speaking while the audio plays, not after it ends",
           glow_on and not glow_off, f"on {glow_on}, after end {glow_off}")
-    detail = page.evaluate("""() => { const es = [...document.querySelectorAll('.message.tutor')]; const d = es[es.length-1].querySelector('.detail');
-        return d ? d.textContent : null; }""")
-    check("detail line: the tutor line gets a .detail 'replied in Xs( · voice Ys)?'",
-          detail is not None and re.fullmatch(r"replied in \d+\.\ds( · voice \d+\.\ds)?", detail) is not None, repr(detail))
+    names = page.evaluate("[...document.querySelectorAll('.message.tutor .who')].map(e => e.textContent)")
+    check("the card carries the role name", names and all(n == "店員さん" for n in names), str(names))
     wait_ready(); audio_idle()
 
     # Mic wave: while Talk is held, the input box has .rec and the bars move.
@@ -1718,7 +1769,7 @@ with sync_playwright() as p:
     page.fill("#message-input", "おかいけいをおねがいします。"); page.keyboard.press("Enter")
     try:
         page.wait_for_function("window.__lastAudio && !window.__lastAudio.paused && window.__lastAudio.currentTime > 0", timeout=60000)
-        old = page.evaluate("() => { const es = [...document.querySelectorAll('.message.tutor')]; return es[es.length-1].innerText; }")
+        old = page.evaluate("() => { const es = [...document.querySelectorAll('.message.tutor')]; return es[es.length-1].querySelector('.body').textContent; }")
         ended = True
     except PlaywrightTimeout:
         old, ended = "", False
@@ -1726,22 +1777,22 @@ with sync_playwright() as p:
     if page.is_visible("#review-view"):
         leave_review()
     page.click("#start-btn"); wait_ready()
-    txt = page.locator("#messages").inner_text()
+    txt = page.locator("#messages").text_content()
     check("End while the tutor speaks: nothing from the old conversation shows afterwards",
           ended and old.strip() not in txt and page.locator(".message.tutor").count() == 1 and page.locator(".thinking").count() == 0,
           f"old line {old[:30]!r}, tutor lines {page.locator('.message.tutor').count()}")
 
-    # Status mood: a faked mood answer shows in #status-mood.
+    # A faked mood answer reaches her face.
     page.route("**/api/mood", lambda r: r.fulfill(json={"mood": "happy"}))
     wait_ready(); audio_idle()
     page.fill("#message-input", "げんきです。"); page.keyboard.press("Enter")
     try:
-        page.wait_for_function("document.getElementById('status-mood').innerText.includes('happy')", timeout=30000)
+        page.wait_for_function("window.__avatar.mood() === 'happy'", timeout=30000)
         mood_ok = True
     except PlaywrightTimeout:
         mood_ok = False
-    check("status mood: after a mood answer, #status-mood shows it", mood_ok,
-          page.evaluate("document.getElementById('status-mood').innerText"))
+    check("mood: after a mood answer, her mood is that one", mood_ok,
+          page.evaluate("window.__avatar.mood()"))
     page.unroute("**/api/mood")
     wait_ready(); audio_idle()
 
@@ -1806,15 +1857,17 @@ with sync_playwright() as p:
 
     # Each API's plain error (detail) is shown
     detail = {"detail": "TEST ERROR: start the service and try again."}
+    # The chat shows only the newest error, so count the ones in the page and ask that the new one is on screen.
+    errors = lambda: page.locator(".message.error", has_text="TEST ERROR").count()
     for api, action in (("chat", "type"), ("speak", "type"), ("transcribe", "talk")):
         page.route(f"**/api/{api}", lambda r: r.fulfill(status=503, json=detail))
-        before = msgs().count("TEST ERROR")
+        before = errors()
         if action == "type":
             page.fill("#message-input", "すしがすきです"); page.keyboard.press("Enter")
         else:
             hold(secs(CLIPS[4]) + 0.4, b64(CLIPS[4]))
         wait_ready(); page.wait_for_timeout(1500)
-        ok = msgs().count("TEST ERROR") > before and not page.evaluate("document.getElementById('talk-btn').disabled")
+        ok = errors() == before + 1 and page.locator(".message.error").last.is_visible() and "TEST ERROR" in page.locator(".message.error").last.inner_text() and not page.evaluate("document.getElementById('talk-btn').disabled")
         check(f"/api/{api} error → its message shown, page usable", ok)
         page.unroute(f"**/api/{api}")
     page.fill("#message-input", "")
@@ -3039,12 +3092,12 @@ with sync_playwright() as p:
     # goto), so wait for its text first; the assertion itself is unchanged.
     try:
         pick.wait_for_function(
-            "() => document.getElementById('avatar-credit').textContent.includes('schoolgirly by mug')",
+            "() => document.getElementById('avatar-credit').textContent.includes('Student by HH')",
             timeout=10000)
     except PlaywrightTimeout:
         pass
     check("default avatar credit shown next to the voice credit",
-          "schoolgirly by mug" in pick.inner_text("footer"))
+          "Student by HH" in pick.inner_text("footer"))
 
     def pick_file(files):
         pick.set_input_files("#avatar-file", files)
@@ -3118,13 +3171,13 @@ with sync_playwright() as p:
     pick.reload()
     try:
         pick.wait_for_function(
-            "() => document.getElementById('avatar-credit').textContent.includes('schoolgirly by mug')",
+            "() => document.getElementById('avatar-credit').textContent.includes('Student by HH')",
             timeout=10000)
     except PlaywrightTimeout:
         pass
     check("a broken .vrm → fallback message, and the default is back (also after a reload)",
           shown and pick.input_value("#avatar-select") == "default" and pick.inner_text("#avatar-name") == ""
-          and "schoolgirly by mug" in pick.inner_text("#avatar-credit"))
+          and "Student by HH" in pick.inner_text("#avatar-credit"))
 
     # A VRM with no expressions at all (Review Focus 3): shows, nothing throws, the chat works
     # Made from the pixiv model: the default avatar's licence does not allow changing its file.
@@ -3165,7 +3218,7 @@ with sync_playwright() as p:
     off_credit = pick.inner_text("#avatar-credit")
     pick.select_option("#avatar-toggle", "on")
     check("default avatar credit hidden with Avatar off, back with it on",
-          off_credit == "" and "schoolgirly by mug" in pick.inner_text("#avatar-credit"), repr(off_credit))
+          off_credit == "" and "Student by HH" in pick.inner_text("#avatar-credit"), repr(off_credit))
     pc.close()
 
     # PR #31 review: Start pressed while a picked .vrm is still loading (first conversation of a
@@ -3205,6 +3258,7 @@ with sync_playwright() as p:
     # Copy button, and the select-and-copy fallback when the clipboard refuses.
     setup_errors = []
     pg_std.on("pageerror", lambda e: setup_errors.append(str(e)))
+    pg_std.click("#model-change-btn")
     help_state = pg_std.evaluate("""() => ({ visible: document.getElementById('cloud-setup-help').checkVisibility(),
         open: document.getElementById('cloud-setup-help').open,
         hint: document.getElementById('provider-hint').textContent })""")
@@ -3272,6 +3326,7 @@ with sync_playwright() as p:
     pg_junk.route("**/api/health", lambda r: r.fulfill(json={"unexpected": "shape"}))
     pg_junk.goto(URL)
     pg_junk.wait_for_timeout(1000)
+    pg_junk.click("#model-change-btn")
     junk_state = pg_junk.evaluate("""() => ({
         visible: document.getElementById('cloud-setup-help').checkVisibility(),
         disabled: document.querySelector('#provider option[value="cloud"]').disabled })""")
@@ -3293,6 +3348,7 @@ with sync_playwright() as p:
           help_hidden["hidden"] and not help_hidden["visible"], str(help_hidden))
 
     setup_notice = pg.locator("#provider-notice").inner_text()
+    pg.click("#model-change-btn")
     check("a key on the server: Cloud is chosen by itself and the notice names the host",
           pg.input_value("#provider") == "cloud"
           and pg.locator("#provider-buttons [aria-pressed='true']").inner_text() == "Cloud"

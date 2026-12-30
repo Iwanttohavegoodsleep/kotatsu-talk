@@ -5,7 +5,7 @@
 export const VOICE_LOG = "~/.cache/japanese-tutor/voicevox.log";
 export const OLLAMA_LOG = "~/.cache/japanese-tutor/ollama.log";
 
-const CLOUD_SUGGESTION = " You can also pick Cloud above.";
+const CLOUD_SUGGESTION = " You can also pick Cloud: press Change below.";
 
 // One line for one service: the dot colour ("ok" / "starting" / "problem"),
 // the text, and the Start button label (null = no button). For the local
@@ -69,6 +69,13 @@ export function serviceLine(name, state, cloudAvailable = false, model = null) {
     default:
       return { dot: "starting", text: "Checking the local model…", button: null };
   }
+}
+
+// A line shows only when it needs the learner: never when all is well, and the
+// local model's line never while Cloud is chosen (its state doesn't matter then).
+export function showsLine(name, state, provider) {
+  if (!state || state === "ok") return false;
+  return name === "voice" || provider === "local";
 }
 
 export function allOk(services) {

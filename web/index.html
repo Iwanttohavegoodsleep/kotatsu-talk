@@ -66,112 +66,126 @@
 
       <div id="setup-stage">
         <div id="stage-scene"></div>
-        <div class="stage-title"><h1>Kotatsu Talk</h1></div>
-        <div id="services-group" class="stage-services">
-          <div class="service-line" id="service-voice">
-            <span class="service-dot" data-state="starting"></span>
-            <span class="service-text" id="service-voice-text">Checking the voice engine…</span>
-            <button id="start-voice-btn" class="btn service-start-btn" type="button" hidden>Start voice</button>
-          </div>
-          <div class="service-line" id="service-local">
-            <span class="service-dot" data-state="starting"></span>
-            <span class="service-text" id="service-local-text">Checking the local model…</span>
-            <button id="start-local-btn" class="btn service-start-btn" type="button" hidden>Start local model</button>
-          </div>
-        </div>
         <p id="stage-status" class="stage-status" hidden></p>
-        <div class="stage-bottom">
-          <span id="stage-avatar-label" class="stage-chip">Avatar: Default</span>
-          <div class="stage-actions">
-            <button id="stage-load-btn" type="button">Load your own .vrm</button>
-            <button id="stage-avatar-toggle-btn" type="button">Avatar off</button>
+      </div>
+
+      <div id="setup-book">
+        <div id="setup-page">
+          <div id="setup-scroll">
+            <h1>Kotatsu Talk</h1>
+            <p class="setup-tagline">Sit down and speak some Japanese.</p>
+
+            <div class="setup-row">
+              <h2 id="places-label">Where are you?</h2>
+              <button id="places-more-btn" type="button" class="link-btn" aria-controls="place-tiles"></button>
+            </div>
+            <div id="place-tiles" class="place-tiles" role="group" aria-labelledby="places-label"></div>
+
+            <div class="setup-choices">
+              <div>
+                <h2 id="level-label">Your level</h2>
+                <div id="level-buttons" class="segmented" role="group" aria-labelledby="level-label"></div>
+              </div>
+              <div>
+                <h2 id="speed-label">Speech speed</h2>
+                <div id="speed-buttons" class="segmented" role="group" aria-labelledby="speed-label"></div>
+              </div>
+            </div>
+
+            <label for="scenario" class="setup-label">What's happening? <span class="mu">Optional</span></label>
+            <textarea id="scenario" maxlength="500" rows="1" placeholder="Ordering at a ramen shop"></textarea>
+
+            <!-- Opened by "Change" under the Start button. -->
+            <div id="model-panel" hidden>
+              <h2 id="model-label" tabindex="-1">Tutor model</h2>
+              <div id="provider-buttons" class="segmented" role="group" aria-labelledby="model-label"></div>
+              <p id="provider-hint" class="mu"></p>
+              <details id="cloud-setup-help">
+                <summary>How to set up Cloud</summary>
+                <div class="cloud-setup-body">
+                  <p id="cloud-setup-intro"></p>
+                  <label for="cloud-provider-select">Provider</label>
+                  <select id="cloud-provider-select"></select>
+                  <pre id="cloud-setup-block"></pre>
+                  <div class="cloud-setup-row">
+                    <button id="cloud-copy-btn" type="button">Copy</button>
+                    <a id="cloud-key-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+                  </div>
+                  <p id="cloud-setup-note" class="mu"></p>
+                  <p id="cloud-setup-restart">Then restart the app and reload this page.</p>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <div id="setup-foot">
+            <!-- Each line shows only when it needs the learner (off, starting, failed). -->
+            <div id="services-group" aria-live="polite">
+              <div class="service-line" id="service-voice" hidden>
+                <span class="service-dot" data-state="starting"></span>
+                <span class="service-text" id="service-voice-text">Checking the voice engine…</span>
+                <button id="start-voice-btn" class="service-start-btn" type="button" hidden>Start voice</button>
+              </div>
+              <div class="service-line" id="service-local" hidden>
+                <span class="service-dot" data-state="starting"></span>
+                <span class="service-text" id="service-local-text">Checking the local model…</span>
+                <button id="start-local-btn" class="service-start-btn" type="button" hidden>Start local model</button>
+              </div>
+            </div>
+            <button id="start-btn" type="button">Start talking</button>
+            <p id="model-line" class="mu">
+              <b id="model-name">Local</b>:
+              <span id="provider-notice" hidden></span>
+              <span id="provider-local-line">Your conversation stays on this computer.</span>
+              <button id="model-change-btn" type="button" class="link-btn" aria-expanded="false" aria-controls="model-panel">Change</button>
+            </p>
           </div>
         </div>
       </div>
-      <p id="avatar-name" class="stage-file-line"></p>
 
-      <div class="setup-places">
-        <h2 class="setup-heading">Where are you?</h2>
-        <div id="place-tiles" class="place-tiles" role="group" aria-label="Places"></div>
-      </div>
-
-      <div class="setup-cards">
-        <div class="setup-card">
-          <h2 class="setup-card-title">Your level</h2>
-          <div id="level-buttons" class="segmented segmented-5" role="group" aria-label="Your level"></div>
-          <div id="speed-label" class="setup-sublabel">Speech speed</div>
-          <div id="speed-buttons" class="segmented segmented-2" role="group" aria-labelledby="speed-label"></div>
+      <div id="tutor-corner">
+        <div id="tutor-panel" hidden>
+          <p id="stage-avatar-label"></p>
+          <p id="avatar-name" aria-live="polite"></p>
+          <button id="stage-load-btn" type="button">Load your own .vrm</button>
+          <button id="stage-default-btn" type="button" hidden>Use the default tutor</button>
+          <button id="stage-avatar-toggle-btn" type="button">Avatar off</button>
         </div>
-
-        <div class="setup-card">
-          <h2 class="setup-card-title">Tutor model</h2>
-          <div id="provider-buttons" class="segmented segmented-2" role="group" aria-label="Tutor model"></div>
-          <span id="provider-hint" class="hint"></span>
-          <p id="provider-notice" class="provider-notice" hidden></p>
-          <details id="cloud-setup-help">
-            <summary>How to set up Cloud</summary>
-            <div class="cloud-setup-body">
-              <p id="cloud-setup-intro"></p>
-              <label for="cloud-provider-select">Provider</label>
-              <select id="cloud-provider-select"></select>
-              <pre id="cloud-setup-block"></pre>
-              <div class="cloud-setup-row">
-                <button id="cloud-copy-btn" type="button">Copy</button>
-                <a id="cloud-key-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-              </div>
-              <p id="cloud-setup-note" class="hint"></p>
-              <p id="cloud-setup-restart">Then restart the app and reload this page.</p>
-            </div>
-          </details>
-        </div>
-
-        <div class="setup-card">
-          <label for="scenario" class="setup-card-title">Scenario (optional)</label>
-          <textarea id="scenario" maxlength="500" rows="4"
-            placeholder="e.g. ordering at a ramen shop (leave empty for free chat)"></textarea>
-        </div>
-      </div>
-
-      <div class="start-row">
-        <button id="start-btn" type="button">Start talking</button>
+        <button id="tutor-btn" type="button" aria-expanded="false" aria-controls="tutor-panel">Change tutor</button>
       </div>
 
       <footer><span id="voice-credit"></span> <span id="avatar-credit"></span> <span id="place-credit"></span></footer>
     </section>
 
     <section id="chat-view" hidden>
+      <div id="scene"></div>
       <div id="avatar-panel" hidden>
-        <div id="scene"></div>
         <div class="glow"></div>
-        <span id="place-tag"></span>
         <p id="avatar-status" hidden></p>
       </div>
-      <div id="chat-panel">
-        <div class="chat-top">
-          <span class="title"><b id="chat-title">Tutor</b><span id="chat-place"></span></span>
-          <span class="top-btns">
-            <button id="theme-btn" type="button" class="btn" aria-label="Switch dark or light"></button>
-            <button id="end-btn" type="button" class="btn"></button>
-          </span>
-        </div>
-        <p id="chat-provider-notice" class="provider-notice" hidden></p>
-        <div id="messages" aria-live="polite"></div>
-        <form id="send-form">
-          <div class="line"><span class="p">&gt;</span><input id="message-input" type="text" autocomplete="off" placeholder="Reply in Japanese…"></div>
-          <div class="row">
-            <span class="hint">Hold Space or the button to talk</span>
-            <span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-            <span class="form-btns">
-              <button id="talk-btn" type="button"></button>
-              <button id="send-btn" type="submit" aria-label="Send"></button>
-            </span>
-          </div>
-        </form>
-        <div id="status-line">
-          <span id="status-speed"></span>
-          <span id="status-mood"><i></i><span>mood: neutral</span></span>
-        </div>
+      <div class="chat-shade"></div>
+      <h1 id="chat-title" class="visually-hidden">Tutor</h1>
+      <div class="chat-top">
+        <span id="place-tag"></span>
+        <button id="lines-btn" type="button" aria-expanded="false" aria-controls="messages">Earlier lines</button>
+        <button id="theme-btn" type="button" aria-label="Switch dark or light"></button>
+        <button id="end-btn" type="button">End</button>
       </div>
+      <div id="chat-stack">
+        <!-- Every line of the conversation. Normally only the newest ones show
+             (class "now", set in app.js); "Earlier lines" shows them all. -->
+        <div id="messages" aria-live="polite"></div>
+      </div>
+      <form id="send-form">
+        <button id="talk-btn" type="button" aria-describedby="talk-label"></button>
+        <span class="talk-text"><b id="talk-label">Hold to talk</b><span class="hint">or hold Space</span></span>
+        <div class="line">
+          <input id="message-input" type="text" autocomplete="off" aria-label="Your reply" placeholder="Or type in Japanese">
+          <span class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+        <button id="send-btn" type="submit" aria-label="Send"></button>
+      </form>
+      <p id="chat-provider-notice" class="provider-notice" hidden></p>
     </section>
 
     <section id="review-view" hidden>

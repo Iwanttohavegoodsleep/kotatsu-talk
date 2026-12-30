@@ -37,12 +37,13 @@ test("place tiles: first six, selected one marked, more-count for the rest", () 
   assert.equal(moreCount, PLACES.length - 6);
 });
 
-test("place tiles: a selected place beyond the first six is added after them", () => {
+test("place tiles: a selected place beyond the first six takes the sixth tile", () => {
   const { tiles, moreCount } = placeTiles(PLACES, "beach");
-  assert.equal(tiles.length, 7);
-  assert.equal(tiles[6].id, "beach");
-  assert.equal(tiles[6].selected, true);
-  assert.equal(moreCount, PLACES.length - 7);
+  assert.equal(tiles.length, 6); // always six: two full rows on the notebook page
+  assert.deepEqual(tiles.slice(0, 5).map((t) => t.id), PLACES.slice(0, 5).map((p) => p.id));
+  assert.equal(tiles[5].id, "beach");
+  assert.equal(tiles[5].selected, true);
+  assert.equal(moreCount, PLACES.length - 6);
 });
 
 test("place tiles: expanded shows every place once and no more-tile", () => {

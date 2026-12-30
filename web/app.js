@@ -1,5 +1,5 @@
 import { renderRuby } from "./ruby.js";
-import { pickVerb, formatElapsed, formatDetail } from "./thinking.js";
+import { pickVerb, formatElapsed } from "./thinking.js";
 import { defaultSpeed, chosenSpeed, SPEED_KEY, speakableText, playbackErrorMessage } from "./speech.js";
 import { createPlayer } from "./player.js";
 import { createRecorder } from "./recorder.js";
@@ -30,7 +30,7 @@ import {
   providerHeader,
   noticeText,
 } from "./provider.js";
-import { serviceLine, allOk } from "./services.js";
+import { serviceLine, showsLine, allOk } from "./services.js";
 import { initSetupView } from "./setup-view.js";
 
 const LEVEL_KEY = "tutor.level";
@@ -76,13 +76,14 @@ const stageStatusEl = document.getElementById("stage-status");
 const stageLabelEl = document.getElementById("stage-avatar-label");
 const stageLoadBtn = document.getElementById("stage-load-btn");
 const stageToggleBtn = document.getElementById("stage-avatar-toggle-btn");
+const stageDefaultBtn = document.getElementById("stage-default-btn");
+const modelName = document.getElementById("model-name");
+const providerLocalLine = document.getElementById("provider-local-line");
 const placeTilesEl = document.getElementById("place-tiles");
 const levelButtonsEl = document.getElementById("level-buttons");
 const speedButtonsEl = document.getElementById("speed-buttons");
 const providerButtonsEl = document.getElementById("provider-buttons");
-const chatPlace = document.getElementById("chat-place");
 const themeBtn = document.getElementById("theme-btn");
-const statusSpeed = document.getElementById("status-speed");
 const messagesEl = document.getElementById("messages");
 const sendForm = document.getElementById("send-form");
 const messageInput = document.getElementById("message-input");
@@ -90,7 +91,8 @@ const talkBtn = document.getElementById("talk-btn");
 const sendBtn = document.getElementById("send-btn");
 const endBtn = document.getElementById("end-btn");
 const chatTitle = document.getElementById("chat-title");
-const statusMood = document.getElementById("status-mood");
+const talkLabel = document.getElementById("talk-label");
+const linesBtn = document.getElementById("lines-btn");
 const waveBars = [...document.querySelectorAll("#wave i")];
 const reviewView = document.getElementById("review-view");
 const reviewRoom = document.getElementById("review-room");
@@ -172,11 +174,9 @@ levelSelect.addEventListener("change", () => {
   localStorage.setItem(LEVEL_KEY, levelSelect.value);
   // With no saved speed the select follows the level; a saved speed wins.
   speedSelect.value = chosenSpeed(localStorage.getItem(SPEED_KEY), levelSelect.value);
-  updateStatusLine();
 });
 speedSelect.addEventListener("change", () => {
   localStorage.setItem(SPEED_KEY, speedSelect.value);
-  updateStatusLine();
 });
 
 // Dark/light theme: dark is the default, anything stored but "light" is dark.
@@ -205,7 +205,6 @@ placeSelect.value = placeById(localStorage.getItem(PLACE_KEY)).id;
 placeSelect.addEventListener("change", () => {
   localStorage.setItem(PLACE_KEY, placeSelect.value);
   updatePlaceCredit();
-  updateStatusLine();
 });
 
 function currentPlace() {
@@ -218,29 +217,18 @@ function updatePlaceCredit() {
 updatePlaceCredit();
 
 // Static icon buttons (the icon constants are the only trusted HTML strings).
-endBtn.innerHTML = icons.END + "End";
 sendBtn.innerHTML = icons.SEND;
-talkBtn.innerHTML = icons.MIC + '<span class="talk-label">Hold to talk</span>';
+talkBtn.innerHTML = icons.MIC;
+talkBtn.setAttribute("aria-label", "Hold to talk");
 function setTalkLabel(text) {
-  talkBtn.querySelector(".talk-label").textContent = text;
+  talkLabel.textContent = text;
 }
-
-function updateStatusLine() {
-  statusSpeed.textContent = speedSelect.value === "slow" ? "slow speech" : "normal speech";
-}
-updateStatusLine();
-
-// The mood in the status line; the dot colour per mood comes from CSS (data-mood).
-function setStatusMood(mood) {
-  statusMood.querySelector("span").textContent = `mood: ${mood}`; // textContent only
-  statusMood.dataset.mood = mood;
-}
-setStatusMood("neutral");
 
 // Local/Cloud choice: never saved. Cloud is offered, and chosen by itself, when
 // /api/health says the server has a key and a model (decision 0006); the notice
 // stays visible while Cloud is on.
 let providerState = createProviderState();
+let providerKnown = false; // /api/health has answered: before that, no word about the local model
 
 // The "How to set up Cloud" fold-out (spec 2026-12-16): shown only while Cloud
 // is unavailable, closed by default. Everything data-driven here is set with
@@ -303,6 +291,8 @@ function refreshProviderUI() {
   const notice = noticeText(providerState);
   providerNotice.textContent = notice; // textContent only: the host name is never HTML
   providerNotice.hidden = notice === "";
+  providerLocalLine.hidden = notice !== "";
+  modelName.textContent = providerState.provider === "cloud" ? "Cloud" : "Local";
   chatProviderNotice.textContent = notice; // textContent only
   chatProviderNotice.hidden = notice === "";
   reviewProviderNotice.textContent = notice; // textContent only; End sends the history to /api/review
@@ -321,9 +311,12 @@ const providerReady = fetch("/api/health")
   .then((body) => {
     providerState = withHealth(providerState, body);
     providerSelect.value = providerState.provider;
-    refreshProviderUI();
   })
-  .catch(() => {}); // server unreachable: Cloud stays disabled with the hint
+  .catch(() => {}) // server unreachable: Cloud stays disabled with the hint
+  .finally(() => {
+    providerKnown = true;
+    refreshProviderUI();
+  });
 
 // Every LLM call carries the chosen provider. Voice calls (/api/speak,
 // /api/transcribe) never do: voice stays on this computer in both modes.
@@ -342,6 +335,7 @@ async function llmFetch(url, options = {}) {
 // nothing on its own; a press here is the only thing that starts a service.
 function renderServiceLine(lineEl, name, state, model) {
   const line = serviceLine(name, state, providerState.cloudAvailable, model);
+  lineEl.hidden = !showsLine(name, state, providerState.provider) || (name === "local_llm" && !providerKnown);
   lineEl.querySelector(".service-dot").dataset.state = line.dot;
   lineEl.querySelector(".service-text").textContent = line.text; // textContent only
   const btn = lineEl.querySelector(".service-start-btn");
@@ -418,10 +412,7 @@ void refreshServices();
 function startScene() {
   const place = currentPlace();
   sceneEl.style.backgroundImage = `url("${pickImage(place, new Date().getHours())}")`;
-  placeTag.textContent = `${levelSelect.value} · ${place.label}`; // textContent only
-  // Shown only with the avatar off (CSS), when there is no picture tag: the place is named once.
-  chatPlace.textContent = ` · ${levelSelect.value} · ${place.label}`; // textContent only
-  updateStatusLine();
+  placeTag.textContent = `${levelSelect.value}, ${place.label}`; // textContent only
 }
 avatarToggle.value = localStorage.getItem(AVATAR_KEY) === "off" ? "off" : "on"; // on by default
 avatarToggle.addEventListener("change", () => {
@@ -532,6 +523,7 @@ async function useDefaultAfterFailure() {
   await clearAvatar().catch(() => {});
   showAvatarChoice();
   avatarName.textContent = OWN_AVATAR_FAILED;
+  setupUI?.openTutorPanel(); // the message is in there
   if (!chatView.hidden) {
     avatarStatus.textContent = OWN_AVATAR_FAILED; // shown above the chat, which goes on as usual
     avatarStatus.hidden = false;
@@ -638,9 +630,17 @@ setupUI = initSetupView({
   stageLoadBtn,
   stageStatusEl,
   stageLabelEl,
+  stageDefaultBtn,
+  avatarSelect,
+  placesMoreBtn: document.getElementById("places-more-btn"),
+  tutorBtn: document.getElementById("tutor-btn"),
+  tutorPanel: document.getElementById("tutor-panel"),
+  modelBtn: document.getElementById("model-change-btn"),
+  modelPanel: document.getElementById("model-panel"),
   getStageState: () => ({
     on: avatarToggle.value !== "off",
     failed: stageFailed,
+    own: ownAvatar !== null,
     name: ownAvatar ? readableName(ownAvatar.name) : "Default",
   }),
   onPlacePicked: () => updateStageScene(),
@@ -739,6 +739,7 @@ window.__avatar = {
   reactWave: () => (avatar ? avatar.reactWave() : null),
   hipsWorld: () => (avatar ? avatar.hipsWorld() : null),
   ready: () => avatar !== null,
+  mood: () => turnMood,
 };
 
 fetch("/api/voice")
@@ -752,7 +753,44 @@ fetch("/api/voice")
 function clearMessages() {
   messagesEl.querySelectorAll(".thinking").forEach((t) => t._stopTimer?.());
   messagesEl.replaceChildren();
+  setLinesOpen(false);
 }
+
+// "Earlier lines" shows the whole conversation; otherwise only the newest lines
+// show: the learner's last line, then the tutor's newest line, or what stands in
+// its place (the thinking line, an error).
+function setLinesOpen(open) {
+  chatView.classList.toggle("lines-open", open);
+  linesBtn.setAttribute("aria-expanded", String(open));
+  linesBtn.textContent = open ? "Close" : "Earlier lines"; // textContent only
+  if (open) scrollDown();
+}
+linesBtn.addEventListener("click", () => setLinesOpen(!chatView.classList.contains("lines-open")));
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !chatView.classList.contains("lines-open")) return;
+  setLinesOpen(false);
+  linesBtn.focus();
+});
+
+function markNewest() {
+  const all = [...messagesEl.children];
+  const last = (name) => all.findLastIndex((el) => el.classList.contains(name));
+  const learner = last("learner");
+  const tutor = last("tutor");
+  const thinking = last("thinking");
+  const error = last("error");
+  all.forEach((el, i) => {
+    const now =
+      i === learner ||
+      i === thinking ||
+      (i === tutor && tutor > learner && thinking < 0) ||
+      // Only a newer error counts: once she answers, the old one is history.
+      (i === error && error > Math.max(learner, tutor) && thinking < 0);
+    el.classList.toggle("now", now);
+  });
+}
+// Every added or removed line, in one place.
+new MutationObserver(markNewest).observe(messagesEl, { childList: true });
 
 startBtn.addEventListener("click", () => {
   abortController?.abort();
@@ -763,7 +801,6 @@ startBtn.addEventListener("click", () => {
   clearMessages();
   chatTitle.textContent = "Tutor"; // until /api/role answers
   roleRequested = false;
-  setStatusMood("neutral");
   startScene();
   setupView.hidden = true;
   chatView.hidden = false;
@@ -976,7 +1013,6 @@ async function requestReply(userText, spoken = false) {
   const messages = userText === null
     ? state.history
     : [...state.history, { role: "user", content: userText }];
-  const chatStart = performance.now();
   try {
     const res = await llmFetch("/api/chat", {
       method: "POST",
@@ -999,12 +1035,11 @@ async function requestReply(userText, spoken = false) {
     const body = await res.json();
     if (isStale(state, conversationId)) return; // old conversation: drop silently
     removeWaiting(waiting);
-    const entry = addTutorTurn(body.reply, performance.now() - chatStart);
+    addTutorTurn(body.reply);
     commitTurn(state, userText, body.reply.text, spoken);
     tutorTurn += 1;
     turnFinished = false;
     turnMood = "neutral";
-    setStatusMood("neutral");
     avatar?.setMood("neutral"); // an old mood never carries into this reply
     lastTutorEntry.turn = tutorTurn;
     const speakable = speakableText(body.reply.text);
@@ -1022,10 +1057,7 @@ async function requestReply(userText, spoken = false) {
       if (opening) waveHello(turn, seq, conversationId);
     };
     if (speakable) speakReply(speakable, conversationId, onAudio);
-    else {
-      entry._detail.textContent = formatDetail(entry._chatMs, null);
-      onAudio();
-    }
+    else onAudio();
   } catch (err) {
     if (err.name === "AbortError" || isStale(state, conversationId)) return;
     removeWaiting(waiting);
@@ -1048,6 +1080,12 @@ function waveHello(turn, seq, conversationId) {
   else setTimeout(() => waveHello(turn, seq, conversationId), 100);
 }
 
+// The partner's name: the screen's heading and the tag on every tutor line.
+function setRoleName(name) {
+  chatTitle.textContent = name; // textContent: the role name is never HTML
+  for (const tag of messagesEl.querySelectorAll(".who")) tag.textContent = name;
+}
+
 // Asks /api/role for the conversation partner's short Japanese role name, once
 // per conversation. Any failure is silent: the title keeps "Tutor".
 async function requestRole(conversationId) {
@@ -1062,7 +1100,7 @@ async function requestRole(conversationId) {
     const body = await res.json();
     if (isStale(state, conversationId)) return; // old conversation: drop silently
     if (body && typeof body.role === "string" && body.role !== "") {
-      chatTitle.textContent = body.role; // textContent: the role name is never HTML
+      setRoleName(body.role);
     }
   } catch {
     // no role name: the title stays "Tutor"
@@ -1085,7 +1123,6 @@ async function requestMood(messages, reply, turn, conversationId, opening = fals
     if (body && typeof body.mood === "string") {
       turnMood = body.mood;
       avatar?.setMood(body.mood);
-      setStatusMood(body.mood);
       // The body reacts to the mood (Plan 6 Task 1 + Mixamo); a null reaction is a no-op.
       // The opening line's wave wins: no mood reaction for that reply.
       if (!opening) {
@@ -1108,7 +1145,6 @@ async function speakReply(text, conversationId, onAudio = () => {}) {
   const seq = replySeq; // a newer request makes this voice Replay-only
   let blob;
   let mouth = [];
-  const speakStart = performance.now();
   try {
     const res = await fetch("/api/speak", {
       method: "POST",
@@ -1117,8 +1153,7 @@ async function speakReply(text, conversationId, onAudio = () => {}) {
     });
     if (!res.ok) {
       onAudio();
-      if (entry?._detail) entry._detail.textContent = formatDetail(entry._chatMs, null);
-      const detail = await errorDetail(res);
+        const detail = await errorDetail(res);
       if (isStale(state, conversationId)) return; // old conversation: drop silently
       addError(detail);
       return;
@@ -1126,10 +1161,8 @@ async function speakReply(text, conversationId, onAudio = () => {}) {
     mouth = parseMouth(res.headers.get("X-Mouth"));
     blob = await res.blob();
     onAudio();
-    if (entry?._detail) entry._detail.textContent = formatDetail(entry._chatMs, performance.now() - speakStart);
   } catch (err) {
     onAudio();
-    if (entry?._detail) entry._detail.textContent = formatDetail(entry._chatMs, null);
     if (isStale(state, conversationId)) return;
     addError("Could not reach the server. Is it running?");
     return;
@@ -1228,24 +1261,34 @@ function removeWaiting(el) {
   el?.remove();
 }
 
-function addTutorTurn(reply, chatMs) {
+// Long lines get smaller text, so the card never grows up to her face.
+function lineSize(text) {
+  const n = Array.from(text).length;
+  return n <= 24 ? "l" : n <= 60 ? "m" : "s";
+}
+
+function addTutorTurn(reply) {
   const entry = document.createElement("div");
   entry.className = "message tutor";
   lastTutorEntry = entry;
-  entry._chatMs = chatMs;
+  const who = document.createElement("div");
+  who.className = "who";
+  who.lang = "ja";
+  who.textContent = chatTitle.textContent; // textContent: the role name is never HTML
   const body = document.createElement("div");
   body.className = "body";
   body.lang = "ja"; // Japanese text: 、 is drawn correctly next to furigana only with lang="ja"
   body.innerHTML = renderRuby(reply.segments); // tutor text only via renderRuby (escapes everything)
+  body.dataset.size = lineSize(reply.text);
   const tools = document.createElement("div");
   tools.className = "tools";
   let translation = null;
   let showingEnglish = false;
   const toggle = document.createElement("button");
   toggle.type = "button";
-  toggle.className = "btn english-toggle";
+  toggle.className = "english-toggle";
   const paintToggle = () => {
-    toggle.innerHTML = icons.TRANSLATE + (showingEnglish ? "Japanese" : "English"); // trusted icon + our label
+    toggle.textContent = showingEnglish ? "Japanese" : "English";
   };
   paintToggle();
   toggle.addEventListener("click", async () => {
@@ -1286,8 +1329,9 @@ function addTutorTurn(reply, chatMs) {
   if (speakableText(reply.text)) {
     const replay = document.createElement("button");
     replay.type = "button";
-    replay.className = "btn replay-btn";
-    replay.innerHTML = icons.PLAY + "Replay"; // trusted icon + our label
+    replay.className = "replay-btn";
+    replay.innerHTML = icons.PLAY; // trusted icon constant
+    replay.setAttribute("aria-label", "Play again");
     replay.disabled = true; // enabled when the audio has arrived
     replay.addEventListener("click", () => {
       // stored blob: no new /api/speak call; playEntry catches rejections
@@ -1296,13 +1340,7 @@ function addTutorTurn(reply, chatMs) {
     tools.append(replay);
   }
   tools.append(toggle);
-  // The detail line: real timings ("replied in 1.3s · voice 0.4s"); the voice
-  // time is filled in when /api/speak answers (null when there is no voice).
-  const detail = document.createElement("div");
-  detail.className = "detail";
-  detail.textContent = formatDetail(chatMs, null);
-  entry._detail = detail;
-  entry.append(body, tools, detail);
+  entry.append(who, body, tools);
   messagesEl.append(entry);
   scrollDown();
   return entry;

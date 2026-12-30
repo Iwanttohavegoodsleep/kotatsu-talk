@@ -26,15 +26,15 @@ export function providerOptions(selected) {
   ];
 }
 
-// The first six places, plus the selected one when it is not among them (so the
-// learner always sees their place picked), and how many more sit behind the
-// "More places" tile. Expanded shows every place once and no more-tile.
+// Six places: the first six, or the first five and the selected one when it is
+// not among them (so the learner always sees their place picked), and how many
+// more there are. Expanded shows every place once.
 export function placeTiles(places, selectedId, { expanded = false } = {}) {
   const toTile = (p) => ({ id: p.id, label: p.label, image: p.image, selected: p.id === selectedId });
   if (expanded) return { tiles: places.map(toTile), moreCount: 0 };
   const tiles = places.slice(0, 6).map(toTile);
   const selected = places.find((p) => p.id === selectedId);
-  if (selected && !tiles.some((t) => t.id === selected.id)) tiles.push(toTile(selected));
+  if (selected && !tiles.some((t) => t.id === selected.id)) tiles[tiles.length - 1] = toTile(selected);
   return { tiles, moreCount: places.length - tiles.length };
 }
 
@@ -76,6 +76,13 @@ export function initSetupView({
   stageLoadBtn,
   stageStatusEl,
   stageLabelEl,
+  stageDefaultBtn,
+  avatarSelect,
+  placesMoreBtn,
+  tutorBtn,
+  tutorPanel,
+  modelBtn,
+  modelPanel,
   getStageState,
   onPlacePicked,
 }) {
@@ -128,7 +135,7 @@ export function initSetupView({
   // selected place moves in/out of the first six); otherwise just repainted.
   let expanded = false;
   function renderPlaces() {
-    const { tiles, moreCount } = placeTiles(PLACES, placeSelect.value, { expanded });
+    const { tiles } = placeTiles(PLACES, placeSelect.value, { expanded });
     placeTilesEl.replaceChildren();
     for (const tile of tiles) {
       const btn = document.createElement("button");
@@ -147,18 +154,13 @@ export function initSetupView({
       btn.addEventListener("click", () => setSelectValue(placeSelect, tile.id));
       placeTilesEl.append(btn);
     }
-    if (moreCount > 0) {
-      const more = document.createElement("button");
-      more.type = "button";
-      more.className = "place-tile place-more-tile";
-      more.textContent = `More places (${moreCount})`; // textContent only
-      more.addEventListener("click", () => {
-        expanded = true;
-        renderPlaces();
-      });
-      placeTilesEl.append(more);
-    }
+    placesMoreBtn.textContent = expanded ? "Show fewer" : `All ${PLACES.length} places`; // textContent only
+    placesMoreBtn.setAttribute("aria-expanded", String(expanded));
   }
+  placesMoreBtn.addEventListener("click", () => {
+    expanded = !expanded;
+    renderPlaces();
+  });
 
   function syncPlaces() {
     const { tiles } = placeTiles(PLACES, placeSelect.value, { expanded });
@@ -177,6 +179,7 @@ export function initSetupView({
     const state = getStageState();
     stageToggleBtn.textContent = avatarToggleLabel(state.on); // textContent only
     stageLabelEl.textContent = `Avatar: ${state.name}`; // textContent only
+    stageDefaultBtn.hidden = !state.own;
     const line = avatarStageLine(state);
     stageStatusEl.textContent = line; // textContent only
     stageStatusEl.hidden = line === "";
@@ -187,6 +190,27 @@ export function initSetupView({
     setSelectValue(avatarToggle, avatarToggle.value === "off" ? "on" : "off");
   });
   stageLoadBtn.addEventListener("click", () => avatarFile.click());
+  stageDefaultBtn.addEventListener("click", () => {
+    setSelectValue(avatarSelect, "default");
+    stageLoadBtn.focus(); // this button goes away
+  });
+
+  // "Change tutor" and "Change" (Local or Cloud) fold open and closed.
+  function setOpen(btn, panel, open) {
+    panel.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+  }
+  tutorBtn.addEventListener("click", () => setOpen(tutorBtn, tutorPanel, tutorPanel.hidden));
+  modelBtn.addEventListener("click", () => {
+    setOpen(modelBtn, modelPanel, modelPanel.hidden);
+    if (!modelPanel.hidden) modelPanel.scrollIntoView({ block: "nearest" });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || tutorPanel.hidden) return;
+    setOpen(tutorBtn, tutorPanel, false);
+    tutorBtn.focus();
+  });
+  const openTutorPanel = () => setOpen(tutorBtn, tutorPanel, true);
 
   levelSelect.addEventListener("change", () => {
     syncLevel();
@@ -209,5 +233,5 @@ export function initSetupView({
   }
 
   syncAll();
-  return { syncAll, syncLevel, syncSpeed, syncProvider, syncPlaces, syncStage };
+  return { syncAll, syncLevel, syncSpeed, syncProvider, syncPlaces, syncStage, openTutorPanel };
 }

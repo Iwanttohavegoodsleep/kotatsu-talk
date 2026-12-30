@@ -21,9 +21,3 @@ export function pickVerb(n) {
 export function formatElapsed(ms) {
   return `(${(ms / 1000).toFixed(1)}s)`;
 }
-
-// "replied in 1.3s · voice 0.4s", or just "replied in 1.3s" without the voice.
-export function formatDetail(chatMs, speakMs) {
-  const base = `replied in ${(chatMs / 1000).toFixed(1)}s`;
-  return speakMs === null ? base : `${base} · voice ${(speakMs / 1000).toFixed(1)}s`;
-}

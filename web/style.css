@@ -3,8 +3,7 @@
 }
 
 /* Notebook fonts (spec 2026-12-30): Zen Maru Gothic for the interface, Klee
-   One for Japanese on paper. Bundled in web/fonts/, never from the internet.
-   Used only inside #review-view in this job. */
+   One for Japanese on paper. Bundled in web/fonts/, never from the internet. */
 @font-face {
   font-family: "Maru";
   src: url("fonts/ZenMaruGothic-Medium.woff2") format("woff2");
@@ -112,21 +111,8 @@ body.light {
   --book-blue: #1f6fd1;
 }
 
-/* Small UI text is monospace; the Japanese uses the system sans. */
-.btn,
-.hint,
-.provider-notice,
-.heard,
-#place-tag,
-#status-line,
-.chat-top .title,
-#avatar-status,
-.group label,
-#avatar-name,
-#cloud-setup-help summary,
-#cloud-copy-btn,
-#cloud-setup-block,
-footer {
+/* Commands to copy: the only monospace text. */
+#cloud-setup-block {
   font-family: ui-monospace, Menlo, monospace;
 }
 
@@ -141,24 +127,321 @@ footer {
   padding: var(--app-pad);
 }
 
-/* ---------- Setup screen: one centered column ---------- */
+/* ---------- Starting page: the place, the tutor and a notebook page (spec 2026-12-30) ---------- */
 
-#setup-view > :not(#setup-stage) {
-  flex: none;
-}
-
-/* The view fills the whole window and its padding centers the column, so the
-   scroll bar sits at the window's edge and never on top of the content. */
 #setup-view {
-  --column: 1220px;
+  position: relative;
   height: 100vh;
   margin: calc(-1 * var(--app-pad));
-  padding: var(--app-pad) max(var(--app-pad), calc((100% + 2 * var(--app-pad) - var(--column)) / 2));
+  overflow: hidden;
+  font-family: "Maru", system-ui, sans-serif;
+  font-weight: 500;
+}
+
+#setup-view button,
+#setup-view select,
+#setup-view textarea {
+  font-family: inherit;
+}
+
+#setup-stage {
+  position: absolute;
+  inset: 0;
+}
+
+#stage-scene {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+
+/* She stands in the part of the room the notebook leaves free. */
+#stage-avatar-canvas {
+  position: absolute;
+  left: calc(var(--book-right) - 10px);
+  top: 0;
+  width: calc(100% - var(--book-right) + 10px);
+  height: 100%;
+}
+
+#setup-view {
+  --book-left: 48px;
+  --book-width: min(600px, 58vw);
+  --book-right: calc(var(--book-left) + var(--book-width));
+}
+
+/* "Avatar off" / couldn't-load line, where she would stand. */
+.stage-status {
+  position: absolute;
+  left: calc(var(--book-right) + 24px);
+  right: 24px;
+  top: 45%;
+  width: fit-content;
+  margin: 0 auto;
+  text-align: center;
+  background: rgba(10, 13, 18, 0.78);
+  color: #e6ebf2;
+  padding: 10px 18px;
+  border-radius: 20px;
+  font-size: 15px;
+}
+
+#setup-book {
+  position: absolute;
+  left: var(--book-left);
+  top: 40px;
+  bottom: 40px;
+  width: var(--book-width);
+  background: var(--cover);
+  border-radius: 16px;
+  padding: 9px 10px 11px;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+}
+
+#setup-page {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 8px;
+  box-shadow: 3px 4px 0 #c9d2df;
+}
+
+/* Only the choices scroll; Start talking always stays in view. */
+#setup-scroll {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+  scrollbar-color: #a9bdd4 transparent;
+  padding: 28px 38px 14px;
+}
+
+#setup-foot {
+  padding: 10px 38px 26px;
+}
+
+#setup-page h1 {
+  margin: 0;
+  font-size: 46px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+
+#setup-page h2,
+.setup-label {
+  display: block;
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+
+#setup-page .mu {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.setup-label .mu {
+  font-size: 15px;
+}
+
+.setup-tagline {
+  margin: 6px 0 0;
+  font-size: 17px;
+}
+
+.setup-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 24px 0 10px;
+}
+
+.link-btn {
+  border: 0;
+  padding: 4px 0;
+  background: none;
+  color: var(--book-blue);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.setup-choices {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 22px;
+  margin: 24px 0 22px;
+}
+
+.setup-choices .segmented {
+  margin-top: 8px;
+}
+
+#scenario {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  max-height: 150px;
+  margin-top: 8px;
+  padding: 11px 16px;
+  border: 1.5px solid #8ba3bf;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.6;
+  resize: none;
+  field-sizing: content; /* grows with a longer text */
+}
+
+#scenario::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
+#model-panel {
+  margin-top: 22px;
+}
+
+#model-panel .segmented {
+  margin: 8px 0;
+}
+
+#provider-hint {
+  margin: 0;
+  font-size: 14px;
+}
+
+#provider-hint:empty {
+  display: none;
+}
+
+#start-btn {
+  display: block;
+  width: 100%;
+  height: 64px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--book-blue);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#start-btn:hover {
+  background: #1a5fb6;
+}
+
+#start-btn:active {
+  transform: scale(0.98);
+}
+
+#model-line {
+  margin: 14px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+#model-line b {
+  font-weight: 500;
+}
+
+#model-line .link-btn {
+  padding: 0;
+  font-size: inherit;
+}
+
+/* "Change tutor": bottom right, its choices open above it. */
+#tutor-corner {
+  position: absolute;
+  right: 28px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+#tutor-btn,
+#tutor-panel {
+  background: rgba(12, 17, 25, 0.82);
+  color: #fff;
+}
+
+#tutor-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 99px;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+#tutor-btn:hover {
+  background: rgba(30, 40, 54, 0.92);
+}
+
+#tutor-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 270px;
+  padding: 16px;
+  border-radius: 18px;
+}
+
+#tutor-panel p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#tutor-panel p:empty {
+  display: none;
+}
+
+#tutor-panel button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.13);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#tutor-panel button:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* Credits: small, on a dark strip so they read on every picture. */
+#setup-view footer {
+  position: absolute;
+  left: calc(var(--book-right) + 24px);
+  right: 190px;
+  bottom: 28px;
+  width: fit-content;
+  max-width: calc(100% - var(--book-right) - 214px);
+  padding: 5px 12px;
+  border-radius: 12px;
+  background: rgba(12, 17, 25, 0.66);
+  color: #e6ebf2;
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 
 /* The review is a text page: one centered column, wider once it is finished. */
@@ -170,44 +453,9 @@ footer {
   scrollbar-color: var(--line) transparent;
 }
 
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--panel);
-  border-radius: 12px;
-  padding: 14px 16px;
-}
-
-.group label {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.group select,
-.group textarea {
-  font: inherit;
-  color: var(--fg);
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-
-#avatar-name {
-  font-size: 12px;
-  color: var(--muted);
-}
-
 /* Cloud privacy notice: visible on the setup screen, in the chat and on the review screen while Cloud is on. */
 .provider-notice {
   margin: 0;
-  font-size: 12px;
-  color: var(--accent2);
-}
-
-#chat-provider-notice {
-  padding: 0 4px 8px;
 }
 
 /* Service status lines on the setup screen: a dot, one short line, maybe Start. */
@@ -243,19 +491,42 @@ body.light .service-dot[data-state="problem"] {
 
 .service-text {
   flex: 1;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#services-group .service-line {
+  margin-bottom: 10px;
+}
+
+.service-start-btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(15, 42, 74, 0.09);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.service-start-btn:hover {
+  background: rgba(15, 42, 74, 0.18);
 }
 
 /* "How to set up Cloud" fold-out on the setup screen: shown only while Cloud
-   is unavailable, closed by default. All colours are theme variables, so it
-   follows the dark/light theme like the rest of the setup screen. */
+   is unavailable, closed by default. It lies on the paper, so it uses the ink colours. */
 #cloud-setup-help {
   margin-top: 2px;
 }
 
 #cloud-setup-help summary {
-  font-size: 12px;
-  color: var(--accent);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--book-blue);
   cursor: pointer;
 }
 
@@ -273,8 +544,8 @@ body.light .service-dot[data-state="problem"] {
 
 #cloud-setup-block {
   margin: 0;
-  background: var(--soft);
-  border: 1px solid var(--line);
+  background: #fff;
+  border: 1px solid #8ba3bf;
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 12.5px;
@@ -292,10 +563,10 @@ body.light .service-dot[data-state="problem"] {
 }
 
 #cloud-copy-btn {
-  border: 1px solid var(--line);
+  border: 1px solid #8ba3bf;
   border-radius: 8px;
-  background: var(--soft);
-  color: var(--fg);
+  background: #fff;
+  color: var(--ink);
   font-size: 12.5px;
   padding: 6px 14px;
   cursor: pointer;
@@ -306,873 +577,290 @@ body.light .service-dot[data-state="problem"] {
 }
 
 #cloud-key-link {
-  color: var(--accent);
+  color: var(--book-blue);
   font-size: 13px;
 }
 
-/* Start talking: the one big solid accent button, bottom right. */
-.start-row {
-  display: flex;
-  justify-content: flex-end;
+#cloud-provider-select {
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #8ba3bf;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 15px;
 }
 
-#start-btn {
-  border: 0;
-  cursor: pointer;
-  background: var(--accent);
-  color: var(--on-accent);
-  font: 700 18px system-ui, sans-serif;
-  min-height: 56px;
-  min-width: min(280px, 100%);
-  padding: 0 28px;
-  border-radius: 14px;
-  transition: transform .15s;
-}
-
-#start-btn:active {
-  transform: scale(0.97);
-}
-
-/* Credits: a quiet line at the bottom of the setup screen. */
-#setup-view footer {
-  margin-top: auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  font-size: 11.5px;
-  color: var(--muted);
-  padding-bottom: 4px;
-}
-
-/* ---------- Setup stage: the place picture with the live avatar in it ---------- */
-
-/* The picture gives way when the window is low, so the page fits without scrolling. */
-#setup-stage {
-  position: relative;
-  flex: 0 1 440px;
-  min-height: 200px;
-  border-radius: 22px;
-  overflow: hidden;
-  background: var(--soft);
-}
-
-#stage-scene {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center;
-  filter: brightness(0.72);
-}
-
-/* Soft dark edges over the picture, under the stage text. */
-#setup-stage::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.45));
-}
-
-#stage-avatar-canvas {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  width: 100%;
-  height: 100%;
-}
-
-.stage-title {
-  position: absolute;
-  left: 28px;
-  top: 26px;
-  z-index: 4;
-  max-width: 35%;
-  color: #f2f5f9;
-}
-
-.stage-title h1 {
-  margin: 0;
-  font-size: clamp(1.9rem, 4vw, 44px);
-  line-height: 1.05;
-  font-weight: 700;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
-}
-
-/* The two service lines sit top-right on the picture, as pills. */
-.stage-services {
-  position: absolute;
-  right: 20px;
-  top: 20px;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-end;
-}
-
-.stage-services .service-line {
-  max-width: min(360px, 72vw);
-  background: rgba(10, 13, 18, 0.78);
-  color: #e6ebf2;
-  border-radius: 999px;
-  padding: 8px 14px;
-}
-
-.stage-services .service-start-btn {
-  flex: none;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-.stage-services .service-start-btn:hover {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.stage-bottom {
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  bottom: 20px;
-  z-index: 4;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.stage-chip,
-.stage-actions button {
-  background: rgba(10, 13, 18, 0.78);
-  color: #e6ebf2;
-  border-radius: 12px;
-  font-size: 14px;
-}
-
-.stage-chip {
-  padding: 8px 14px;
-  border-radius: 999px;
-}
-
-.stage-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.stage-actions button {
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  cursor: pointer;
-  font: inherit;
-}
-
-.stage-actions button:hover {
-  background: rgba(30, 38, 50, 0.9);
-}
-
-/* "Avatar off" / couldn't-load line, centred above the bottom bar. */
-.stage-status {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 84px;
-  z-index: 4;
-  margin: 0;
-  max-width: 90%;
-  text-align: center;
-  background: rgba(10, 13, 18, 0.78);
-  color: #e6ebf2;
-  padding: 8px 14px;
-  border-radius: 999px;
-  font-size: 14px;
-}
-
-/* File-picker messages ("Loading…", problems) under the stage; no space when empty. */
-.stage-file-line {
-  margin: 0;
-}
-
-.stage-file-line:empty {
-  display: none;
-}
-
-/* ---------- Setup places: picture tiles ---------- */
-
-.setup-heading {
-  margin: 0 0 10px;
-  font-size: 1rem;
-  font-weight: 600;
-}
+/* ---------- Starting page: picture tiles and choice buttons ---------- */
 
 .place-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 11px;
 }
 
 .place-tile {
+  position: relative;
+  height: 88px;
   padding: 0;
+  border: 0;
   border-radius: 14px;
   overflow: hidden;
-  border: 2px solid transparent;
-  background: var(--panel);
-  color: var(--fg);
-  text-align: left;
+  background: #56627a;
+  color: #fff;
   cursor: pointer;
-  font: inherit;
 }
 
 .place-tile img {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 10;
+  height: 100%;
   object-fit: cover;
 }
 
+.place-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 40%, rgba(0, 0, 0, 0.75));
+}
+
 .place-tile-label {
-  display: block;
-  padding: 8px 10px;
-  font-size: 14px;
-  font-weight: 500;
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 7px;
+  z-index: 1;
+  text-align: left;
+  font-size: 14.5px;
+  line-height: 1.3;
+  font-weight: 700;
 }
 
 .place-tile[aria-pressed="true"] {
-  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--book-blue);
 }
 
-.place-more-tile {
-  border: 2px dashed var(--line);
-  background: transparent;
-  color: var(--muted);
-  min-height: 120px;
-  font-size: 14px;
-  text-align: center;
-}
-
-/* ---------- Setup cards: level / model / scenario ---------- */
-
-.setup-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
-}
-
-.setup-card {
-  background: var(--panel);
-  border-radius: 16px;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.setup-card-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--fg);
-}
-
-.setup-sublabel {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.setup-card textarea {
-  font: inherit;
-  color: var(--fg);
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 12px;
-  font-size: 16px;
-  resize: vertical;
+#setup-view .place-tile:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 5px;
 }
 
 .segmented {
-  display: grid;
+  display: flex;
   gap: 6px;
-  background: var(--soft);
-  padding: 4px;
-  border-radius: 12px;
-}
-
-.segmented-5 {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
-.segmented-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .segmented button {
-  min-height: 40px;
-  border-radius: 9px;
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 4px;
   border: 0;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-weight: 600;
+  border-radius: 12px;
+  background: rgba(15, 42, 74, 0.08);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.segmented button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
+.segmented button:hover:not(:disabled) {
+  background: rgba(15, 42, 74, 0.16);
+}
+
+.segmented button[aria-pressed="true"],
+.segmented button[aria-pressed="true"]:hover {
+  background: var(--book-blue);
+  color: #fff;
 }
 
 .segmented button:disabled {
-  color: var(--muted);
+  color: var(--ink-muted);
   cursor: default;
 }
 
-/* Low windows (most laptops): tighter spacing, so "Start talking" is in view. */
-@media (min-width: 761px) and (max-height: 900px) {
-  #setup-view {
-    gap: 12px;
+/* Low windows (most laptops): tighter, so all choices fit without scrolling. */
+@media (min-width: 761px) and (max-height: 850px) {
+  #setup-book {
+    top: 20px;
+    bottom: 20px;
   }
 
-  .place-tile img {
-    aspect-ratio: 16 / 7;
+  #setup-scroll {
+    padding-top: 18px;
   }
 
-  .place-more-tile {
-    min-height: 0;
+  #setup-foot {
+    padding-bottom: 18px;
   }
 
-  .setup-card {
-    padding: 14px 18px;
-    gap: 8px;
+  #setup-page h1 {
+    font-size: 38px;
+  }
+
+  .setup-row {
+    margin: 14px 0 8px;
+  }
+
+  .place-tile {
+    height: 70px;
+  }
+
+  .setup-choices {
+    margin: 16px 0 14px;
+  }
+
+  #start-btn {
+    height: 56px;
   }
 }
 
+/* Phone: she stands above the page, and the whole screen scrolls. */
 @media (max-width: 760px) {
+  #setup-view {
+    --book-left: 10px;
+    --book-width: calc(100% - 20px);
+    overflow-y: auto;
+  }
+
   #setup-stage {
-    flex: none;
-    height: 380px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    margin-bottom: -100vh;
   }
 
-  .stage-title {
-    left: 18px;
-    right: 18px;
-    top: 16px;
-    max-width: none;
-  }
-
-  /* The service status sits below the app's name, not on top of it. */
-  .stage-services {
-    right: 12px;
-    top: 74px;
-  }
-
-  .stage-services .service-line {
-    font-size: 12px;
-    padding: 6px 10px;
-  }
-
-  .stage-bottom {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+  #stage-avatar-canvas {
+    left: 0;
+    width: 100%;
+    height: 300px;
   }
 
   .stage-status {
-    bottom: 104px;
+    left: 24px;
+    top: 130px;
+  }
+
+  #setup-book {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    margin-top: 280px;
+  }
+
+  #setup-page {
+    height: auto;
+  }
+
+  #setup-scroll {
+    padding: 22px 20px 10px;
+  }
+
+  #setup-foot {
+    padding: 10px 20px 22px;
+  }
+
+  #setup-page h1 {
+    font-size: 36px;
+  }
+
+  .setup-choices {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .place-tile {
+    height: 76px;
+  }
+
+  .place-tile-label {
+    left: 8px;
+    right: 6px;
+    font-size: 13px;
+  }
+
+  #tutor-corner {
+    top: 14px;
+    right: 14px;
+    bottom: auto;
+    flex-direction: column-reverse;
+    z-index: 2;
+  }
+
+  #setup-view footer {
+    position: relative;
+    left: 10px;
+    right: auto;
+    bottom: auto;
+    max-width: calc(100% - 20px);
+    margin: 14px 0;
   }
 }
 
-/* ---------- Chat screen: horizontal layout ---------- */
+/* ---------- Chat: she stands on the left, the talk is on the right, so nothing covers her
+   (spec 2026-12-30). Phones: she stands behind a paper table that holds the talk. ---------- */
 
 #chat-view {
-  display: flex;
-  gap: 20px;
-  height: 100%;
-  min-height: 0;
+  --side: max(24px, min(130px, 9vw));
+  --chat-left: 50%;
+  --chat-right: max(24px, 4vw);
+  position: relative;
+  height: 100vh;
+  margin: calc(-1 * var(--app-pad));
+  overflow: hidden;
+  font-family: "Maru", system-ui, sans-serif;
+  font-weight: 500;
 }
 
-/* Avatar window: the scene picture fills it, the avatar stands in front. */
-#avatar-panel {
-  position: relative;
-  width: 44%;
-  flex: none;
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--soft);
+/* Avatar off: the talk is in the middle. */
+#chat-view:has(#avatar-panel[hidden]) {
+  --chat-left: var(--side);
+  --chat-right: var(--side);
+}
+
+#chat-view button,
+#chat-view input {
+  font-family: inherit;
+}
+
+#scene,
+#avatar-panel,
+.chat-shade {
+  position: absolute;
+  inset: 0;
 }
 
 #scene {
-  position: absolute;
-  inset: 0;
   background-size: cover;
   background-position: center;
 }
 
-/* Soft dark edges (vignette) over the picture. */
-#avatar-panel::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55));
-}
-
+/* As wide as her gestures need, not the whole window: less to draw. */
 #avatar-panel canvas {
   position: absolute;
-  inset: 0;
-  z-index: 2;
-  width: 100%;
+  top: 0;
+  left: 26%;
+  width: min(100%, 125vh);
   height: 100%;
+  transform: translateX(-50%);
 }
 
-#place-tag {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 3;
-  font-size: 12px;
-  padding: 3px 10px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.4);
-  color: #fff;
-}
-
-#avatar-status {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  z-index: 3;
-  margin: 0;
-  font-size: 12px;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 8px;
-  padding: 6px 10px;
-}
-
-/* Chat panel on the right: no borders inside, spacing separates the parts. */
-#chat-panel {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-radius: 14px;
-  padding: 6px 10px 10px;
+/* A soft shade behind the controls, so they read on every picture. */
+.chat-shade {
+  pointer-events: none;
   background:
-    radial-gradient(ellipse at 85% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 50%),
-    radial-gradient(ellipse at 10% 100%, color-mix(in srgb, var(--accent2) 8%, transparent), transparent 55%);
+    linear-gradient(transparent 55%, rgba(10, 14, 21, 0.72)),
+    linear-gradient(90deg, transparent 45%, rgba(10, 14, 21, 0.45));
 }
 
-.chat-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 4px 4px 10px;
-}
-
-.chat-top .title {
-  font-size: 14px;
-  color: var(--muted);
-}
-
-/* With the avatar on, the picture tag already names the level and place. */
-#avatar-panel:not([hidden]) ~ #chat-panel #chat-place {
-  display: none;
-}
-
-.chat-top .title b {
-  font-weight: 600;
-  background: linear-gradient(90deg, var(--accent), var(--accent2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.top-btns {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 13px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s, transform 0.15s;
-}
-
-.btn:hover {
-  background: var(--soft);
-  color: var(--fg);
-}
-
-.btn:active {
-  transform: scale(0.96);
-}
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* Only #messages scrolls; old messages fade out at the top. */
-#messages {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 48px 4px 16px; /* more than the 40px fade (furigana sticks up above its line), so the top message is never faded */
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  -webkit-mask-image: linear-gradient(transparent, #000 40px);
-  mask-image: linear-gradient(transparent, #000 40px);
-}
-
-.message {
-  animation: in 0.25s ease-out;
-}
-
-@keyframes in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-/* Tutor lines: large text, no bubble, a glowing accent dot before each. */
-.message.tutor {
-  position: relative;
-  padding-left: 22px;
-}
-
-.message.tutor::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 14px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
-}
-
-.message.tutor .body {
-  font-size: 18px;
-  line-height: 1.8;
-  overflow-wrap: anywhere;
-}
-
-/* The English translation swaps into the same line, in the second colour. */
-.message.tutor .body.en {
-  font-size: 16px;
-  color: var(--accent2);
-}
-
-.message.tutor .tools {
-  display: flex;
-  gap: 2px;
-  margin-top: 4px;
-  margin-left: -8px;
-  opacity: 0.85;
-}
-
-/* A reading wider than its kanji must not spread the word apart (友 達): the base
-   text stays together, centred under its reading. (Chromium 128+, Firefox, Safari 18.2+;
-   older browsers keep the old spreading behaviour.) */
-ruby {
-  ruby-align: center;
-}
-
-/* Furigana: the main text colour and big enough to read (the muted grey at 10 px faded out). */
-ruby rt {
-  font-size: 11.5px;
-  color: var(--fg);
-}
-
-/* Learner lines: accent-tinted bubbles on the right. */
-.message.learner {
-  align-self: flex-end;
-  max-width: 78%;
-}
-
-.message.learner .body {
-  display: block;
-  padding: 9px 15px;
-  font-size: 17px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-  border-radius: 14px 14px 4px 14px;
-  background: linear-gradient(135deg,
-      color-mix(in srgb, var(--accent) 30%, var(--soft)),
-      color-mix(in srgb, var(--accent) 14%, var(--soft)));
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-}
-
-.message.learner .heard {
-  margin-top: 4px;
-  text-align: right;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.message.error {
-  padding-left: 22px;
-  font-size: 13px;
-  color: #e5484d;
-}
-
-body.light .message.error {
-  color: #c0353a;
-}
-
-/* ---------- Input box ---------- */
-
-#send-form {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 12px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-#send-form:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
-}
-
-#send-form .line {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-#send-form .p {
-  color: var(--accent);
-  font-family: ui-monospace, Menlo, monospace;
-  font-weight: 700;
-}
-
-#message-input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--fg);
-  font: 16px system-ui, sans-serif;
-  padding: 4px 0 8px;
-}
-
-#message-input::placeholder {
-  color: var(--muted);
-}
-
-#send-form .row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-
-.hint {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.form-btns {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-#talk-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  border-radius: 10px;
-  padding: 8px 14px;
-  background: var(--fg);
-  color: var(--bg);
-  font: 600 13px system-ui, sans-serif;
-  cursor: pointer;
-  user-select: none;
-}
-
-#talk-btn.recording {
-  background: var(--accent);
-  color: #fff;
-}
-
-#talk-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-#send-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 9px;
-  background: var(--soft);
-  color: var(--muted);
-  cursor: pointer;
-}
-
-#send-btn:hover {
-  background: var(--line);
-  color: var(--fg);
-}
-
-#send-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* ---------- Status line under the input ---------- */
-
-#status-line {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 11.5px;
-  color: var(--muted);
-  padding: 8px 6px 0;
-}
-
-#status-mood {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-#status-mood i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--good);
-  box-shadow: 0 0 8px var(--good);
-}
-
-/* The dot colour per mood (happy is the green default). */
-#status-mood[data-mood="neutral"] i {
-  background: var(--muted);
-  box-shadow: none;
-}
-
-#status-mood[data-mood="angry"] i {
-  background: #e5484d;
-  box-shadow: 0 0 8px #e5484d;
-}
-
-#status-mood[data-mood="sad"] i {
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
-}
-
-#status-mood[data-mood="relaxed"] i,
-#status-mood[data-mood="surprised"] i {
-  background: var(--accent2);
-  box-shadow: 0 0 8px var(--accent2);
-}
-
-/* ---------- The live touches (plan 5 task 5) ---------- */
-
-/* Thinking line: a spinning star, a shimmering verb, a live timer. */
-.thinking {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-left: 2px;
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.thinking .spark {
-  width: 14px;
-  height: 14px;
-  color: var(--accent);
-  animation: spin 1.6s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.thinking .w {
-  background: linear-gradient(90deg, var(--muted) 30%, var(--fg) 50%, var(--muted) 70%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: shine 1.6s linear infinite;
-}
-
-@keyframes shine {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
-}
-
-.thinking .sec {
-  opacity: 0.7;
-}
-
-/* Detail line under a message; the little branch is drawn, not a character. */
-.detail {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.detail::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-left: 1.5px solid var(--muted);
-  border-bottom: 1.5px solid var(--muted);
-  opacity: 0.6;
-}
-
-/* Speaking glow rising from the bottom of the avatar window. */
+/* A blue glow rises at her feet while she speaks. */
 #avatar-panel .glow {
   position: absolute;
   left: 0;
-  right: 0;
+  right: 48%;
   bottom: 0;
   height: 45%;
-  z-index: 1;
   pointer-events: none;
   background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 70%);
   opacity: 0;
@@ -1190,41 +878,422 @@ body.light .message.error {
   }
 }
 
-/* Recording: the input box lights up and shows the live wave instead of the hint. */
-#send-form.rec {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent),
-    0 8px 30px color-mix(in srgb, var(--accent) 25%, transparent);
+#avatar-status {
+  position: absolute;
+  left: 24px;
+  right: 52%;
+  top: 90px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 10px 18px;
+  border-radius: 20px;
+  background: rgba(12, 17, 25, 0.82);
+  color: #fff;
+  font-size: 15px;
 }
 
-#send-form.rec .hint {
-  display: none;
-}
-
-.wave {
-  display: none;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-}
-
-#send-form.rec .wave {
+/* --- Top: level and place, Earlier lines, light or dark, End --- */
+.chat-top {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  top: 24px;
   display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.wave i {
-  width: 3px;
-  height: 4px;
-  border-radius: 3px;
-  background: var(--accent);
-  transition: height 0.08s;
+#place-tag {
+  margin-right: auto;
+  padding: 8px 16px;
+  border-radius: 99px;
+  background: rgba(12, 17, 25, 0.72);
+  color: #fff;
+  font-size: 14.5px;
+}
+
+.chat-top button {
+  height: 46px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(12, 17, 25, 0.72);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chat-top button:hover {
+  background: rgba(34, 44, 58, 0.9);
+}
+
+#theme-btn {
+  width: 46px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+#theme-btn .ic {
+  width: 20px;
+  height: 20px;
+}
+
+/* --- The lines --- */
+#chat-stack {
+  position: absolute;
+  left: var(--chat-left);
+  right: var(--chat-right);
+  top: 90px;
+  bottom: 164px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+#messages {
+  display: flex;
+  flex-direction: column;
+  gap: 34px; /* room for the name tag that sticks out of the card */
+}
+
+#messages > * {
+  pointer-events: auto;
+}
+
+#chat-view:not(.lines-open) #messages > :not(.now) {
+  display: none;
+}
+
+.message,
+.thinking {
+  animation: in 0.25s ease-out;
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The paper card: the tutor's line, the thinking line or an error. */
+.message.tutor,
+.message.error,
+.thinking {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 176px;
+  padding: 24px 36px 22px;
+  border: 9px solid var(--cover);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.45);
+}
+
+/* Her line on top, its buttons under it. */
+.message.tutor {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.message.tutor .who {
+  position: absolute;
+  left: 26px;
+  top: -34px;
+  padding: 5px 20px;
+  border-radius: 12px;
+  background: var(--book-blue);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1.6;
+  font-weight: 700;
+}
+
+.message.tutor .body {
+  flex: none;
+  min-width: 0;
+  padding-top: 9px; /* it scrolls, so a reading above the first line would be cut off */
+  max-height: max(90px, 100vh - 480px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a9bdd4 transparent;
+  font-family: "Klee", sans-serif;
+  font-size: 34px;
+  line-height: 1.75;
+  line-break: strict;
+  overflow-wrap: anywhere;
+}
+
+.message.tutor .body[data-size="m"] {
+  font-size: 29px;
+}
+
+.message.tutor .body[data-size="s"] {
+  font-size: 22px;
+}
+
+/* The English swaps into the same place. */
+.message.tutor .body.en {
+  font-family: inherit;
+  font-size: 24px;
+  line-height: 1.6;
+}
+
+.message.tutor .body.en[data-size="s"] {
+  font-size: 19px;
+}
+
+.message.tutor .tools {
+  flex: none;
+  display: flex;
+  gap: 12px;
+}
+
+.message.tutor .tools button {
+  height: 50px;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(15, 42, 74, 0.09);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.message.tutor .tools button:hover:not(:disabled) {
+  background: rgba(15, 42, 74, 0.18);
+}
+
+.message.tutor .tools button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.message.tutor .replay-btn {
+  width: 50px;
+  display: grid;
+  place-items: center;
+}
+
+.message.tutor .replay-btn .ic {
+  width: 26px;
+  height: 26px;
+  fill: currentColor;
+  stroke: none;
+  margin-left: 2px;
+}
+
+.message.tutor .english-toggle {
+  min-width: 102px;
+  padding: 0 20px;
+}
+
+/* A reading wider than its kanji must not spread the word apart (友 達): the base
+   text stays together, centred under its reading. (Chromium 128+, Firefox, Safari 18.2+;
+   older browsers keep the old spreading behaviour.) */
+ruby {
+  ruby-align: center;
+}
+
+/* Furigana: the text's own colour and big enough to read. */
+ruby rt {
+  font-size: max(0.42em, 11.5px);
+}
+
+/* The learner's line: a blue bubble on the right. Two lines at most, so it never
+   reaches her face (one line above a long answer); "Earlier lines" shows it all. */
+.message.learner {
+  align-self: flex-end;
+  max-width: min(640px, 80%);
+  padding: 11px 24px;
+  border-radius: 24px 24px 6px 24px;
+  background: var(--book-blue);
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.message.learner .body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 21px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.message.learner:has(+ .message.tutor .body[data-size="s"]) .body {
+  -webkit-line-clamp: 1;
+}
+
+.message.learner .heard {
+  display: none; /* shown in "Earlier lines" */
+}
+
+.message.error {
+  font-size: 19px;
+  line-height: 1.6;
+}
+
+.message.tutor.now + .message.error,
+.message.error:not(.now) {
+  min-height: 0;
+}
+
+/* Thinking: a turning star, a playful word and a timer, on the card's place. */
+.thinking {
+  gap: 14px;
+  color: var(--ink-muted);
+  font-size: 21px;
+}
+
+.thinking .spark {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: var(--book-blue);
+  animation: spin 1.6s linear infinite;
+}
+
+.thinking .sec {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- "Earlier lines": the whole conversation on one sheet of paper --- */
+.lines-open #messages {
+  min-height: 0;
+  height: 100%;
+  gap: 18px;
+  overflow-y: auto;
+  scrollbar-color: #a9bdd4 transparent;
+  padding: 26px 40px;
+  border: 9px solid var(--cover);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+.lines-open .message,
+.lines-open .thinking {
+  flex: none;
+  animation: none;
+}
+
+.lines-open .message.tutor,
+.lines-open .message.error,
+.lines-open .thinking {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.lines-open .message.tutor {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 16px;
+}
+
+.lines-open .message.tutor .who {
+  position: static;
+  grid-column: 1 / -1;
+  padding: 0;
+  background: none;
+  color: var(--book-blue);
+  font-size: 15px;
+}
+
+.lines-open .message.tutor .body,
+.lines-open .message.tutor .body[data-size] {
+  max-height: none;
+  font-size: 23px;
+}
+
+.lines-open .message.tutor .body.en {
+  font-size: 18px;
+}
+
+.lines-open .message.tutor .tools button {
+  height: 44px;
+}
+
+.lines-open .message.learner {
+  box-shadow: none;
+}
+
+.lines-open .message.learner .body {
+  display: block;
+}
+
+.lines-open .message.learner .heard {
+  display: block;
+  text-align: right;
+  font-size: 13px;
+  color: #dbe8f8;
+}
+
+.lines-open .message.error {
+  color: #b3262f;
+  font-size: 16px;
+}
+
+/* --- Bottom: talk, type, send --- */
+#send-form {
+  position: absolute;
+  left: var(--chat-left);
+  right: var(--chat-right);
+  bottom: 44px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
 }
 
 #talk-btn {
+  width: 92px;
+  height: 92px;
+  flex: none;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 35%, transparent);
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
   transition: transform 0.15s;
 }
 
-#talk-btn:active {
+#talk-btn .ic {
+  width: 36px;
+  height: 36px;
+}
+
+#talk-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, #fff);
+}
+
+#talk-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
 
@@ -1234,18 +1303,447 @@ body.light .message.error {
 
 @keyframes ring {
   from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 75%, transparent);
   }
   to {
-    box-shadow: 0 0 0 10px transparent;
+    box-shadow: 0 0 0 20px transparent;
+  }
+}
+
+#talk-btn:disabled,
+#send-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.talk-text {
+  min-width: 104px;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  line-height: 1.4;
+}
+
+.talk-text b {
+  font-size: 19px;
+}
+
+.talk-text .hint {
+  font-size: 14.5px;
+  color: #e1e7ef;
+}
+
+#send-form .line {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+#message-input {
+  display: block;
+  width: 100%;
+  height: 54px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(12, 17, 25, 0.8);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 500;
+}
+
+#message-input::placeholder {
+  color: #c9d2de;
+  opacity: 1;
+}
+
+#send-btn {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(12, 17, 25, 0.8);
+  color: #fff;
+  cursor: pointer;
+}
+
+#send-btn:hover:not(:disabled) {
+  background: rgba(34, 44, 58, 0.95);
+}
+
+#send-btn .ic {
+  width: 21px;
+  height: 21px;
+}
+
+/* While she listens, the text box shows how loud you are. */
+.wave {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 99px;
+  background: #0c1119;
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+#send-form.rec .wave {
+  display: flex;
+}
+
+.wave i {
+  width: 4px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: height 0.08s;
+}
+
+#send-form.rec .hint {
+  display: none;
+}
+
+#chat-provider-notice {
+  position: absolute;
+  left: var(--chat-left);
+  right: var(--chat-right);
+  bottom: 10px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #e1e7ef;
+}
+
+/* Low windows: a flatter card. */
+@media (max-height: 800px) {
+  #chat-stack {
+    top: 80px;
+    bottom: 142px;
+  }
+
+  .chat-top {
+    top: 16px;
+  }
+
+  .message.tutor,
+  .message.error,
+  .thinking {
+    min-height: 130px;
+  }
+
+  .message.tutor .body {
+    font-size: 30px;
+  }
+
+  .message.tutor .body[data-size="m"] {
+    font-size: 25px;
+  }
+
+  .message.tutor .body[data-size="s"] {
+    font-size: 19px;
+  }
+
+  #talk-btn {
+    width: 78px;
+    height: 78px;
+  }
+}
+
+/* Phone and narrow windows: smaller text. */
+@media (max-width: 900px) {
+  .message.tutor {
+    min-height: 0;
+    padding: 18px 22px 16px;
+  }
+
+  .message.tutor .body {
+    font-size: 27px;
+  }
+
+  .message.tutor .body[data-size="m"] {
+    font-size: 22px;
+  }
+
+  .message.tutor .body[data-size="s"] {
+    font-size: 18px;
+  }
+
+  .message.tutor .body.en {
+    font-size: 19px;
+  }
+
+  .message.tutor .tools button {
+    height: 44px;
+  }
+
+  .message.error,
+  .thinking {
+    min-height: 110px;
+    padding: 16px 22px;
+  }
+}
+
+@media (max-width: 760px) {
+  #chat-view {
+    --side: 10px;
+  }
+
+  .chat-top {
+    left: 10px;
+    right: 10px;
+    top: 10px;
+    gap: 6px;
+  }
+
+  #place-tag {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  .chat-top button {
+    height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  #theme-btn {
+    width: 44px;
+    padding: 0;
+  }
+
+  #chat-stack {
+    top: 66px;
+    bottom: 176px;
+  }
+
+  .message.learner {
+    max-width: 88%;
+  }
+
+  .message.learner .body {
+    font-size: 18px;
+  }
+
+  .lines-open #messages {
+    padding: 18px 16px;
+  }
+
+  .lines-open .message.tutor {
+    grid-template-columns: 1fr;
+  }
+
+  #send-form {
+    bottom: 62px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 6px 14px;
+    padding-left: 6px;
+  }
+
+  #talk-btn {
+    grid-row: 1 / 3;
+    width: 78px;
+    height: 78px;
+    margin-right: 4px;
+  }
+
+  .talk-text {
+    grid-column: 2 / 4;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .talk-text b {
+    font-size: 16px;
+  }
+
+  .talk-text .hint {
+    display: none; /* no Space bar on a phone */
+  }
+
+  #message-input {
+    height: 48px;
+    padding: 0 18px;
+    font-size: 16px;
+  }
+
+  #send-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  #chat-provider-notice {
+    font-size: 12px;
+  }
+}
+
+/* Upright phone or narrow window: too narrow for side by side. The paper table fills the
+   bottom, she stands behind it, and her line and the controls lie on it. */
+@media (max-width: 900px) and (orientation: portrait) {
+  #chat-view,
+  #chat-view:has(#avatar-panel[hidden]) {
+    --table: max(330px, 44vh);
+    --controls: 150px; /* the notice, the talk button and the text box */
+    --chat-left: 16px;
+    --chat-right: 16px;
+  }
+
+  #avatar-panel {
+    bottom: var(--table);
+  }
+
+  #avatar-panel canvas {
+    left: 50%;
+    width: 100%;
+  }
+
+  #avatar-panel .glow,
+  #avatar-status {
+    right: 0;
+  }
+
+  .chat-shade {
+    top: auto;
+    height: var(--table);
+    border-top: 9px solid var(--cover);
+    background: var(--paper);
+    box-shadow: 0 -14px 34px rgba(0, 0, 0, 0.35);
+  }
+
+  #chat-stack {
+    bottom: var(--controls);
+  }
+
+  #chat-view:not(.lines-open) :is(.message.tutor, .message.error, .thinking) {
+    height: calc(var(--table) - var(--controls) - 9px);
+    min-height: 0;
+    padding: 18px 0 4px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  #chat-view:not(.lines-open) .message.tutor .who {
+    left: 0;
+  }
+
+  .message.tutor .body {
+    flex: 0 1 auto;
+    max-height: none;
+  }
+
+  /* Her line and an error: the error floats above the table, her line stays on it. */
+  #chat-view:not(.lines-open) .message.tutor.now:has(+ .message.error.now) {
+    order: 1;
+  }
+
+  #chat-view:not(.lines-open) .message.tutor.now + .message.error.now {
+    height: auto;
+    padding: 12px 18px;
+    border-radius: 14px;
+    background: var(--paper);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  .talk-text {
+    color: var(--ink);
+  }
+
+  .talk-text .hint,
+  #chat-provider-notice {
+    color: var(--ink-muted);
+  }
+
+  #talk-btn,
+  #send-btn,
+  #send-btn:hover:not(:disabled) {
+    background: var(--book-blue);
+    color: #fff;
+  }
+
+  #message-input {
+    background: #fff;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1.5px #a9bdd4;
+  }
+
+  #message-input::placeholder {
+    color: #55657a;
+  }
+}
+
+/* A phone on its side: only her line fits; "Earlier lines" has yours. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #chat-stack {
+    top: 62px;
+    bottom: 128px;
+  }
+
+  #chat-view:not(.lines-open) .message.learner:has(~ :is(.tutor, .error, .thinking).now) {
+    display: none;
+  }
+
+  #chat-view:not(.lines-open) :is(.message.tutor, .message.error, .thinking) {
+    min-height: 0;
+    padding: 12px 18px;
+  }
+
+  #chat-view:not(.lines-open) .message.tutor {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .message.tutor .body {
+    flex: 1;
+    max-height: calc(100vh - 254px);
+  }
+
+  .message.tutor .body,
+  .message.tutor .body[data-size] {
+    font-size: 18px;
+  }
+
+  .message.tutor .english-toggle {
+    min-width: 0;
+    padding: 0 14px;
+  }
+
+  .talk-text .hint {
+    display: none;
+  }
+
+  /* Her line and an error share the little room there is. */
+  #chat-view:not(.lines-open) #messages:has(.tutor.now + .error.now) {
+    gap: 8px;
+  }
+
+  #chat-view:not(.lines-open) .message.tutor.now:has(+ .message.error.now) .body {
+    max-height: 62px;
+  }
+
+  #chat-view:not(.lines-open) .message.tutor.now:has(+ .message.error.now) .who {
+    display: none;
+  }
+
+  #chat-view:not(.lines-open) .message.tutor.now + .message.error.now {
+    padding: 6px 18px;
+    font-size: 15px;
+    line-height: 1.4;
   }
 }
 
 /* Reduced motion: the moving effects turn off. */
 @media (prefers-reduced-motion: reduce) {
   .message,
+  .thinking,
   .thinking .spark,
-  .thinking .w,
   #talk-btn.recording,
   #avatar-panel.speaking .glow {
     animation: none !important;
@@ -2105,17 +2603,6 @@ body.light #review-room {
 @media (max-width: 760px) {
   #app {
     --app-pad: 10px;
-  }
-
-  #chat-view {
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  #avatar-panel {
-    width: auto;
-    height: 38vh;
-    flex: none;
   }
 
   /* The notebook at phone width: one page under the other, no spine shadow

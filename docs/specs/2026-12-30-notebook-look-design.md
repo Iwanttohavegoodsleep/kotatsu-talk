@@ -31,11 +31,13 @@ The three screens look like three different apps, and the review is plain text o
 - The credits stay readable.
 
 ## Chat
-- The place fills the window with the tutor in the middle. The newest tutor line is large on a paper card in front, with the role name, play and English. The learner's last line is a blue bubble above it.
+- **Changed 2026-12-30 (developer):** the card in front of her cut her body in half. She now stands on the left with nothing over her, and the talk is on the right. `chat.png` shows the old layout; the rest of its look still holds.
+- The place fills the window. On the right, the newest tutor line is large on a paper card, with the role name, play and English. The learner's last line is a blue bubble above it, and the controls are below.
+- Upright phones are too narrow for that: a paper table fills the bottom with her line and the controls, and she stands behind it. With the avatar off, the talk is in the middle.
 - "Earlier lines" opens the whole conversation, with play and English for each line, and closes again.
 - Bottom: the round talk button, the text box and send. Top: level and place, "Earlier lines", light or dark, End.
 - "replied in 0.4s", the mood line and the speed line go away.
-- Long lines make the card scroll or shrink its text, never cover her face. Errors show on the card's place in plain English.
+- Long lines make the card scroll or shrink its text, never cover her. Errors show on the card's place in plain English.
 - Works with the avatar off and at phone width.
 
 ## Limits

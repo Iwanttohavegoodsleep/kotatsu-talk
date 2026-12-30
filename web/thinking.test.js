@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { THINKING_VERBS, pickVerb, formatElapsed, formatDetail } from "./thinking.js";
+import { THINKING_VERBS, pickVerb, formatElapsed } from "./thinking.js";
 
 test("THINKING_VERBS: at least 8 playful English verbs ending in …, no gendered words", () => {
   assert.ok(THINKING_VERBS.length >= 8);
@@ -21,9 +21,4 @@ test("formatElapsed: one decimal in seconds", () => {
   assert.equal(formatElapsed(1234), "(1.2s)");
   assert.equal(formatElapsed(0), "(0.0s)");
   assert.equal(formatElapsed(400), "(0.4s)");
-});
-
-test("formatDetail: with and without the voice time", () => {
-  assert.equal(formatDetail(1300, 400), "replied in 1.3s · voice 0.4s");
-  assert.equal(formatDetail(1300, null), "replied in 1.3s");
 });
