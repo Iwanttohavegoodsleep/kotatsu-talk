@@ -17,7 +17,7 @@ The three screens look like three different apps, and the review is plain text o
 ## Review
 - The open notebook. Left page: "Your review", what you did well, your fixes. Right page: phrases on a yellow note. Tabs "Review" and "Conversation" switch what the pages show. Buttons under the book.
 - **Red pen:** the learner's sentence is written once. The wrong part is struck out and the right part stands above it in red. A missing part is written above the gap. The words above never touch their neighbours.
-- **When red pen does not work** (more than half changed, or the new part needs furigana): the learner's sentence small and struck out, the better sentence under it.
+- **When red pen does not work** (more than half changed, or the new part needs furigana): the learner's sentence small and grey, the better sentence under it.
 - **Misheard** is not a mistake: never struck out, never red. "Misheard?" and the better sentence under it.
 - **Practising:** the sentence on the left page, the talk button on the right page. After the answer, the right page shows what was heard, the better sentence with furigana and play, and the next button.
 - Waiting, failed and skipped use the same book, with the conversation on the pages.

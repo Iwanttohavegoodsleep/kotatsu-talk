@@ -4,7 +4,7 @@
 Updated: 2026-12-30. Overwrite these lines, don't add history (skill `catchup`).
 
 - **Now:** the notebook look for all three screens. Spec `docs/specs/2026-12-30-notebook-look-design.md`, mockups `docs/mockups/2026-12-30-notebook/` (picked by the developer: Start B, Chat B, notebook without the red flower). Three jobs through the loop: 1 review, 2 starting page, 3 chat. Show each before pushing.
-- **Waiting on you:** nothing for the look. Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
+- **Waiting on you:** the Gemini key's monthly spending cap is reached (2026-12-30), so Cloud answers with an error: raise it at https://aistudio.google.com/spend or wait for the new month. Page tests now use a stand-in on this PC, never the real cloud. Older: may the GitHub branch `Iwanttohavegoodsleep/setup-redesign` be deleted? Also delete the PR bot in the Orca app on the VPS, if it is still there.
 - **Next:** maybe the Cloud reply time (about 4.5 s for a spoken turn, the goal is 3 s). After that: gestures that fit her words (Plan 6 Task 2).
 - **Not measured:** the new review prompt on the local model (it is turned off on this PC). On Cloud: `experiments/review_check.py --cloud`.
 - **Open jobs:** `notebook-review` (job 1, Mistral builds).
