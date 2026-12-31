@@ -97,3 +97,7 @@ All settings are listed in [setup details](docs/setup.md#environment-variables).
 - Avatar motions: 17 `.vrma` clips from 長生万屋's free pack (BOOTH 9262554, CC0), in `web/motions/` (see its README for the name map); used as the fallback when the optional Mixamo FBX clips (the developer's own downloads, not in git) are absent
 - 3D: [three.js](https://threejs.org/) 0.187.0, [@pixiv/three-vrm](https://github.com/pixiv/three-vrm) 3.6.1 and [@pixiv/three-vrm-animation](https://github.com/pixiv/three-vrm) 3.6.1 (all MIT), vendored in `web/vendor/`; FBXLoader and its dependencies (fflate, NURBSCurve) from three.js r187 (MIT), same folder
 - Scene pictures: backgrounds by Uncle Mugen (mugenjohncel), [Lemma Soft forums](https://lemmasoft.renai.us/forums/viewtopic.php?f=52&t=17302) (free for any use; the Cafe Memoria pictures allow only scaling, cropping, colour changes and filters; see `docs/decisions/2026-12-scene-pictures.md`)
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The avatar, voice, motions, pictures, fonts and libraries listed above or shipped in `web/` keep their own terms.
