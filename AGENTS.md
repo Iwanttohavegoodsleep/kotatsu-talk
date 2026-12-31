@@ -4,7 +4,7 @@ A local, spoken Japanese conversation tutor. Python 3.12 (FastAPI) server + plai
 The developer is learning to code with AI: keep explanations plain and short.
 `CLAUDE.md` imports this file.
 
-The app was called Japanese Tutor until 2026-12-29. The command, folder, GitHub repo, cache folder and browser database keep the name `japanese-tutor`: renaming them would lose saved avatars and downloaded models.
+The app was called Japanese Tutor until 2026-12-29. The GitHub repo is `kotatsu-talk` since 2026-12-31. The command, project folder, cache folder and browser database keep the name `japanese-tutor`: renaming them would lose saved avatars and downloaded models.
 
 ## Workflow
 

@@ -35,8 +35,8 @@ The review is written by a language model, so it can miss a mistake or correct s
 ## Install
 
 ```bash
-git clone https://github.com/Iwanttohavegoodsleep/japanese-tutor.git
-cd japanese-tutor
+git clone https://github.com/Iwanttohavegoodsleep/kotatsu-talk.git
+cd kotatsu-talk
 uv sync
 ollama pull qwen3.5:9b         # the language model, 6.6 GB
 uv run japanese-tutor-models   # speech recognition, about 700 MB to download
